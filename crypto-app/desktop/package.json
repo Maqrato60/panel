@@ -97,7 +97,13 @@
       "icon": "build/icon.png",
       "category": "public.app-category.finance"
     },
-    "publish": null
+    "publish": null,
+    "compression": "maximum",
+    "electronLanguages": [
+      "pl",
+      "en-US"
+    ],
+    "afterPack": "build/afterPack.js"
   },
   "repository": "https://github.com/maqrato60/panel"
 }

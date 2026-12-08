@@ -44,6 +44,7 @@ Docker (`Dockerfile`) serwuje tylko statyczne pliki: konta i Binance wtedy nie d
 - Instalator nie ma podpisu cyfrowego (certyfikat code signing jest płatny), więc Windows SmartScreen pokaże „System Windows ochronił ten komputer”. Kliknij wtedy **Więcej informacji → Uruchom mimo to**.
 
 **Skąd wziąć instalator:**
+- **Gotowy plik:** [pobierz/KryptoPortfel-Setup-3.1.0.exe](../pobierz/README.md)
 - GitHub → zakładka **Actions** → workflow **„KryptoPortfel – instalatory”** → *Run workflow*. Po kilku minutach w sekcji *Artifacts* będą do pobrania wersje Windows (`.exe`), macOS (`.dmg`) i Linux (`.AppImage`). Wypchnięcie tagu `v3.1.0` dołączy je do wydania (Releases).
 - Możesz też zbudować go samodzielnie:
   ```bash
