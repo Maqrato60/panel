@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KryptoPortfel</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">◆ KryptoPortfel</div>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-view="dashboard">Portfel</button>
+      <button class="tab" data-view="market">Rynek</button>
+      <button class="tab" data-view="transactions">Transakcje</button>
+      <button class="tab" data-view="alerts">Alerty</button>
+    </nav>
+    <div class="controls">
+      <span id="status" class="status" title="Źródło danych">…</span>
+      <select id="currency" aria-label="Waluta">
+        <option value="usd">USD</option>
+        <option value="pln">PLN</option>
+      </select>
+      <button id="refresh" class="icon-btn" title="Odśwież">⟳</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- PORTFEL -->
+    <section id="view-dashboard" class="view active">
+      <div class="cards">
+        <div class="card"><div class="label">Wartość portfela</div><div class="value" id="k-value">–</div><div class="sub" id="k-24h"></div></div>
+        <div class="card"><div class="label">Zainwestowano</div><div class="value" id="k-invested">–</div></div>
+        <div class="card"><div class="label">Niezrealizowany zysk/strata</div><div class="value" id="k-unreal">–</div><div class="sub" id="k-unreal-pct"></div></div>
+        <div class="card"><div class="label">Zrealizowany zysk/strata</div><div class="value" id="k-real">–</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <h2>Alokacja</h2>
+          <div class="donut-wrap">
+            <svg id="donut" viewBox="0 0 200 200" width="200" height="200"></svg>
+            <ul id="legend" class="legend"></ul>
+          </div>
+        </div>
+        <div class="panel">
+          <h2>Posiadane aktywa</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Moneta</th><th class="r">Ilość</th><th class="r">Śr. cena zakupu</th><th class="r">Cena</th><th class="r">Wartość</th><th class="r">Zysk/strata</th></tr></thead>
+              <tbody id="holdings"></tbody>
+            </table>
+          </div>
+          <p id="holdings-empty" class="empty">Brak aktywów. Dodaj pierwszą transakcję w zakładce <b>Transakcje</b>.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- RYNEK -->
+    <section id="view-market" class="view">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Top kryptowaluty</h2>
+          <div class="filters">
+            <label class="chk"><input type="checkbox" id="only-watch"> Tylko obserwowane ★</label>
+            <input id="search" type="search" placeholder="Szukaj…">
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th></th><th>#</th><th>Moneta</th><th class="r">Cena</th><th class="r">24h</th><th class="r">7d</th><th class="r hide-sm">Kapitalizacja</th><th class="hide-sm">7 dni</th></tr></thead>
+            <tbody id="market"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TRANSAKCJE -->
+    <section id="view-transactions" class="view">
+      <div class="grid-2">
+        <div class="panel">
+          <h2>Nowa transakcja</h2>
+          <form id="tx-form" class="form">
+            <div class="seg">
+              <label><input type="radio" name="type" value="buy" checked><span>Kupno</span></label>
+              <label><input type="radio" name="type" value="sell"><span>Sprzedaż</span></label>
+            </div>
+            <label>Moneta
+              <select id="tx-coin" required></select>
+            </label>
+            <div class="row">
+              <label>Ilość <input id="tx-amount" type="number" step="any" min="0" required></label>
+              <label>Cena za 1 szt. (<span class="cur-label">USD</span>)
+                <input id="tx-price" type="number" step="any" min="0" required>
+              </label>
+            </div>
+            <div class="row">
+              <label>Prowizja (<span class="cur-label">USD</span>) <input id="tx-fee" type="number" step="any" min="0" value="0"></label>
+              <label>Data <input id="tx-date" type="date" required></label>
+            </div>
+            <label>Notatka <input id="tx-note" type="text" maxlength="120" placeholder="np. Binance, DCA"></label>
+            <div class="total">Razem: <b id="tx-total">–</b></div>
+            <p id="tx-error" class="error" hidden></p>
+            <button type="submit" class="btn primary">Dodaj transakcję</button>
+          </form>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Historia</h2>
+            <div class="filters">
+              <button id="export" class="btn small">Eksport</button>
+              <label class="btn small">Import<input id="import" type="file" accept="application/json" hidden></label>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Data</th><th>Typ</th><th>Moneta</th><th class="r">Ilość</th><th class="r">Cena</th><th class="r">Razem</th><th></th></tr></thead>
+              <tbody id="tx-list"></tbody>
+            </table>
+          </div>
+          <p id="tx-empty" class="empty">Brak transakcji.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ALERTY -->
+    <section id="view-alerts" class="view">
+      <div class="grid-2">
+        <div class="panel">
+          <h2>Nowy alert cenowy</h2>
+          <form id="alert-form" class="form">
+            <label>Moneta <select id="al-coin" required></select></label>
+            <div class="row">
+              <label>Warunek
+                <select id="al-dir"><option value="above">Cena powyżej</option><option value="below">Cena poniżej</option></select>
+              </label>
+              <label>Cena (<span class="cur-label">USD</span>) <input id="al-price" type="number" step="any" min="0" required></label>
+            </div>
+            <button type="submit" class="btn primary">Dodaj alert</button>
+            <p class="hint">Alerty są sprawdzane przy każdym odświeżeniu kursów (co 60 s), gdy aplikacja jest otwarta.</p>
+          </form>
+        </div>
+        <div class="panel">
+          <h2>Aktywne alerty</h2>
+          <ul id="alert-list" class="alert-list"></ul>
+          <p id="alert-empty" class="empty">Brak alertów.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Szczegóły monety -->
+  <dialog id="coin-dialog">
+    <div class="dlg-head">
+      <div id="dlg-title" class="dlg-title"></div>
+      <button class="icon-btn" id="dlg-close" aria-label="Zamknij">✕</button>
+    </div>
+    <div class="dlg-price"><span id="dlg-price"></span> <span id="dlg-change"></span></div>
+    <div class="ranges">
+      <button data-days="1">24h</button><button data-days="7" class="active">7d</button><button data-days="30">30d</button><button data-days="365">1r</button>
+    </div>
+    <div class="chart-box">
+      <svg id="chart" viewBox="0 0 640 260" preserveAspectRatio="none"></svg>
+      <div id="chart-tip" class="chart-tip" hidden></div>
+    </div>
+    <div id="dlg-stats" class="dlg-stats"></div>
+    <div class="dlg-actions">
+      <button id="dlg-buy" class="btn primary">Dodaj transakcję</button>
+      <button id="dlg-watch" class="btn">☆ Obserwuj</button>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <footer>
+    Dane: CoinGecko. Aplikacja służy do śledzenia portfela i nie jest poradą inwestycyjną. Dane zapisują się tylko w Twojej przeglądarce.
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
