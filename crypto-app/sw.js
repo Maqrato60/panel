@@ -1,12 +1,13 @@
 /* Service worker KryptoPortfela: aplikacja działa offline,
  * a nowa wersja instaluje się w tle i czeka na potwierdzenie użytkownika.
  * Przy każdej zmianie plików aplikacji podnieś VERSION (razem z APP_VERSION w js/core.js). */
-const VERSION = '2.0.0';
+const VERSION = '3.0.0';
 const SHELL_CACHE = 'kryptoportfel-shell-' + VERSION;
 const IMG_CACHE = 'kryptoportfel-img';
 const SHELL = [
   './', './index.html', './style.css', './manifest.webmanifest',
-  './js/vendor/qrcode.js', './js/core.js', './js/portfolio.js', './js/trade.js', './js/wallets.js', './js/main.js',
+  './js/vendor/qrcode.js', './js/vendor/wallet-lib.js', './js/core.js', './js/portfolio.js', './js/trade.js', './js/wallets.js',
+  './js/account.js', './js/exchange.js', './js/mywallet.js', './js/main.js',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png',
 ];
 
@@ -32,6 +33,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
 
   // pliki aplikacji: najpierw z pamięci (działa offline)
+  if (url.origin === self.location.origin && url.pathname.includes('/api/')) return; // konta i giełda – zawsze sieć
   if (url.origin === self.location.origin) {
     e.respondWith(
       caches.match(req, { ignoreSearch: req.mode === 'navigate' }).then((hit) => hit || fetch(req)),

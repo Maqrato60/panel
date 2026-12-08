@@ -13,7 +13,9 @@ function renderAll() {
   renderWallets();
   renderTransactions();
   renderAlerts();
+  renderMyWallet();
   renderSettings();
+  renderAccount();
 }
 
 let whatsNewShown = false;
@@ -285,7 +287,12 @@ function registerSW() {
 /* ---------- Zdarzenia ---------- */
 function bindMain() {
   $$('[data-view]').forEach((b) => b.addEventListener('click', () => showView(b.dataset.view)));
-  $('#refresh').addEventListener('click', () => { loadMarket(); if (state.data.wallets.length) refreshWallets(); });
+  $('#refresh').addEventListener('click', () => {
+    loadMarket();
+    if (state.data.wallets.length) refreshWallets();
+    if (mw.vault) refreshOwnBalances();
+    if (tradeMode() === 'binance') refreshExchange();
+  });
   $('#whatsnew-open').addEventListener('click', () => showWhatsNew(true));
   $('#currency').value = state.data.currency;
   $('#currency').addEventListener('change', (e) => {
@@ -404,6 +411,9 @@ function init() {
   bindAlerts();
   bindTrade();
   bindWallets();
+  bindAccount();
+  bindExchange();
+  bindMyWallet();
   bindMain();
   showView(new URLSearchParams(location.search).get('tab') || state.data.tab || 'dashboard');
 
@@ -414,12 +424,21 @@ function init() {
     updateStatus();
     renderAll(); // natychmiastowy start z zapisanymi kursami
   }
-  loadMarket().then(() => {
-    if (!$('#tx-price').value) fillCurrentPrice();
-    if (state.data.wallets.length) refreshWallets();
+  initAccount().then(() => {
+    loadMarket().then(() => {
+      if (!$('#tx-price').value) fillCurrentPrice();
+      if (state.data.wallets.length) refreshWallets();
+      if (mw.vault) refreshOwnBalances();
+      if (tradeMode() === 'binance') refreshExchange();
+    });
   });
   setInterval(() => { if (!document.hidden) loadMarket(); }, REFRESH_MS);
-  setInterval(() => { if (!document.hidden && state.data.wallets.length) refreshWallets(); }, 5 * 60_000);
+  setInterval(() => {
+    if (document.hidden) return;
+    if (state.data.wallets.length) refreshWallets();
+    if (mw.vault) refreshOwnBalances();
+    if (isReal()) refreshExchange();
+  }, 5 * 60_000);
   registerSW();
 }
 

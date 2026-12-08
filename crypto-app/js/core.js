@@ -5,8 +5,17 @@
  * Wszystkie kwoty przechowywane są wewnętrznie w USD.
  * ========================================================= */
 
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '3.0.0';
 const CHANGELOG = [
+  {
+    v: '3.0.0', date: '2026-12-08', items: [
+      'Konta użytkowników: rejestracja, logowanie i synchronizacja danych',
+      'Prawdziwy handel na Binance (oraz Binance Testnet) – klucze API szyfrowane Twoim hasłem',
+      'Mój portfel: własne klucze BTC, ETH i BNB – odbieranie i wysyłanie, fraza seed zgodna z Exodusem/Ledgerem',
+      'Sieć testowa dla portfela i giełdy – bezpieczna nauka bez prawdziwych pieniędzy',
+      'Nowa nawigacja i potwierdzenia przed każdą prawdziwą operacją',
+    ],
+  },
   {
     v: '2.0.0', date: '2026-12-08', items: [
       'Aplikacja do zainstalowania (PWA) – działa w osobnym oknie i offline',
@@ -88,6 +97,7 @@ function saveData() {
   } catch (e) {
     toast('Nie udało się zapisać danych (brak miejsca w przeglądarce?)');
   }
+  if (typeof onDataSaved === 'function') onDataSaved();
 }
 
 /* ---------- Pomocnicze ---------- */

@@ -173,21 +173,30 @@ function renderWallets() {
   $('#w-empty').hidden = ws.length > 0;
 }
 
+function showReceive({ title, address, uri, explorer, warn }) {
+  const qr = qrcode(0, 'M');
+  qr.addData(uri ? `${uri}:${address}` : address);
+  qr.make();
+  $('#rc-qr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 3, scalable: true });
+  $('#rc-title').textContent = title;
+  $('#rc-addr').textContent = address;
+  $('#rc-warn').textContent = warn;
+  $('#rc-explorer').href = explorer;
+  $('#rc-copy').dataset.addr = address;
+  $('#receive-dialog').showModal();
+}
+
 function openReceive(id) {
   const w = state.data.wallets.find((x) => x.id === id);
   if (!w) return;
   const net = NETWORKS[w.network];
-  const payload = net.uri ? `${net.uri}:${w.address}` : w.address;
-  const qr = qrcode(0, 'M');
-  qr.addData(payload);
-  qr.make();
-  $('#rc-qr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 3, scalable: true });
-  $('#rc-title').textContent = `Odbierz ${net.symbol} – ${w.label || net.name}`;
-  $('#rc-addr').textContent = w.address;
-  $('#rc-warn').textContent = `Wysyłaj na ten adres wyłącznie ${net.symbol} w sieci ${net.name}. Inne monety lub sieci mogą przepaść bezpowrotnie.`;
-  $('#rc-explorer').href = net.explorer(w.address);
-  $('#rc-copy').dataset.addr = w.address;
-  $('#receive-dialog').showModal();
+  showReceive({
+    title: `Odbierz ${net.symbol} – ${w.label || net.name}`,
+    address: w.address,
+    uri: net.uri,
+    explorer: net.explorer(w.address),
+    warn: `Wysyłaj na ten adres wyłącznie ${net.symbol} w sieci ${net.name}. Inne monety lub sieci mogą przepaść bezpowrotnie.`,
+  });
 }
 
 async function copyText(text) {

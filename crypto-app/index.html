@@ -11,16 +11,18 @@
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.coingecko.com https://mempool.space https://litecoinspace.org https://api.blockchair.com https://ethereum-rpc.publicnode.com https://bsc-rpc.publicnode.com https://solana-rpc.publicnode.com https://ethereum-sepolia-rpc.publicnode.com https://bsc-testnet-rpc.publicnode.com https://coin-images.coingecko.com https://assets.coingecko.com; base-uri 'none'; form-action 'self'; object-src 'none'">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="topbar">
     <div class="brand"><img src="icons/icon.svg" alt="" width="26" height="26"> <span>KryptoPortfel</span></div>
     <nav class="tabs">
-      <button data-view="dashboard">Portfel</button>
+      <button data-view="dashboard">Przegląd</button>
       <button data-view="market">Rynek</button>
       <button data-view="trade">Handel</button>
-      <button data-view="wallets">Portfele</button>
+      <button data-view="mywallet">Portfel</button>
+      <button data-view="wallets">Adresy</button>
       <button data-view="transactions">Transakcje</button>
       <button data-view="alerts">Alerty</button>
       <button data-view="settings">Ustawienia</button>
@@ -28,6 +30,7 @@
     <div class="controls">
       <span id="status" class="status">…</span>
       <button class="btn small install-btn" hidden>⬇ Zainstaluj</button>
+      <button id="account-btn" class="btn small" hidden>👤 Zaloguj</button>
       <button id="whatsnew-open" class="icon-btn" title="Co nowego">✦</button>
       <select id="currency" aria-label="Waluta">
         <option value="usd">USD</option>
@@ -118,16 +121,65 @@
 
     <!-- ================= HANDEL (DEMO) ================= -->
     <section id="view-trade" class="view">
-      <p class="info-box">🎮 <b>Konto demo</b> – handlujesz wirtualnymi pieniędzmi po prawdziwych cenach rynkowych. Idealne do nauki i testowania strategii bez ryzyka.</p>
+      <div class="mode-row">
+        <div class="ranges big" id="trade-mode"><button data-mode="demo">🎮 Konto demo</button><button data-mode="binance">💱 Binance (prawdziwe)</button></div>
+      </div>
+      <p class="info-box demo-only">🎮 <b>Konto demo</b> – handlujesz wirtualnymi pieniędzmi po prawdziwych cenach rynkowych. Idealne do nauki i testowania strategii bez ryzyka.</p>
       <p id="t-offline" class="warn-box" hidden>Brak aktualnych kursów (offline lub tryb demo) – składanie zleceń jest wstrzymane do czasu połączenia.</p>
-      <div class="cards">
+      <div class="bn-only" hidden>
+        <div id="bn-state"></div>
+        <div id="bn-connect" class="grid-2 even" hidden>
+          <div class="panel">
+            <h2>Podłącz konto Binance</h2>
+            <form id="bn-connect-form" class="form" autocomplete="off">
+              <label class="chk"><input type="checkbox" id="bn-testnet" checked> Binance <b>Testnet</b> (pieniądze testowe – polecane na start)</label>
+              <label>API Key <input type="text" id="bn-key-in" class="mono" spellcheck="false" required></label>
+              <label>Secret Key <input type="password" id="bn-secret-in" class="mono" autocomplete="off" required></label>
+              <p id="bn-error" class="error" hidden></p>
+              <button type="submit" class="btn primary">Połącz z Binance</button>
+            </form>
+            <p class="muted small">Sekret jest szyfrowany Twoim hasłem i przechowywany tylko na serwerze aplikacji na Twoim komputerze. Przeglądarka go nie zna.</p>
+          </div>
+          <div class="panel">
+            <h2>Jak zdobyć klucz API?</h2>
+            <p><b>Testnet (bez ryzyka):</b></p>
+            <ol class="wn-list small">
+              <li>Wejdź na <b>testnet.binance.vision</b> i zaloguj się (GitHub).</li>
+              <li>Kliknij <i>Generate HMAC_SHA256 Key</i>, skopiuj API Key i Secret Key.</li>
+              <li>Dostaniesz testowe monety do ćwiczeń.</li>
+            </ol>
+            <p><b>Prawdziwe konto:</b></p>
+            <ol class="wn-list small">
+              <li>Binance → Profil → <i>API Management</i> → <i>Create API</i> (System generated).</li>
+              <li>Zaznacz <b>tylko</b> „Enable Reading” i „Enable Spot &amp; Margin Trading”.</li>
+              <li><b>NIE</b> włączaj wypłat (Withdrawals) – aplikacja i tak odrzuci taki klucz.</li>
+              <li>Najlepiej ogranicz klucz do swojego adresu IP (Restrict access to trusted IPs).</li>
+            </ol>
+          </div>
+        </div>
+        <div id="bn-connected" hidden>
+          <div class="bn-head">
+            <span id="bn-badge" class="badge-big"></span>
+            <span id="bn-key" class="muted small"></span>
+            <span class="grow"></span>
+            <button id="bn-refresh" class="btn small">⟳ Odśwież</button>
+            <button id="bn-disconnect" class="btn small danger">Odłącz</button>
+          </div>
+          <div class="cards">
+            <div class="card"><div class="label">Wartość konta Binance</div><div class="value" id="bn-value">–</div><div class="sub muted">wg bieżących kursów</div></div>
+            <div class="card"><div class="label">Wolne USDT</div><div class="value" id="bn-usdt">–</div><div class="sub muted">do zakupów</div></div>
+            <div class="card"><div class="label">Otwarte zlecenia</div><div class="value" id="bn-open-count">0</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="cards demo-only">
         <div class="card"><div class="label">Wartość konta</div><div class="value" id="t-equity">–</div><div class="sub muted" id="t-start"></div></div>
         <div class="card"><div class="label">Zysk/strata łącznie</div><div class="value" id="t-pnl">–</div><div class="sub" id="t-pnl-pct"></div></div>
         <div class="card"><div class="label">Wolna gotówka</div><div class="value" id="t-cash">–</div><div class="sub muted" id="t-reserved"></div></div>
         <div class="card"><div class="label">Zrealizowany zysk/strata</div><div class="value" id="t-realized">–</div><div class="sub muted" id="t-fees"></div></div>
       </div>
       <div class="grid-2">
-        <div class="panel">
+        <div class="panel" id="order-panel">
           <h2>Złóż zlecenie</h2>
           <form id="trade-form" class="form" autocomplete="off">
             <div class="seg">
@@ -159,7 +211,33 @@
             <button type="submit" id="t-submit" class="btn buy">Kup</button>
           </form>
         </div>
-        <div class="stack">
+        <div class="stack" id="bn-stack" hidden>
+          <div class="panel" id="bn-panels">
+            <h2>Saldo na Binance</h2>
+            <div class="table-wrap"><table>
+              <thead><tr><th>Aktywo</th><th class="r">Dostępne</th><th class="r hide-sm">W zleceniach</th><th class="r">Wartość</th></tr></thead>
+              <tbody id="bn-balances"></tbody>
+            </table></div>
+            <p id="bn-bal-empty" class="empty">Brak środków na koncie.</p>
+          </div>
+          <div class="panel">
+            <h2>Otwarte zlecenia</h2>
+            <div class="table-wrap"><table>
+              <thead><tr><th>Typ</th><th>Para</th><th class="r">Ilość</th><th class="r">Cena</th><th></th></tr></thead>
+              <tbody id="bn-open"></tbody>
+            </table></div>
+            <p id="bn-open-empty" class="empty">Brak otwartych zleceń.</p>
+          </div>
+          <div class="panel">
+            <h2>Historia zleceń <span id="bn-hist-pair" class="muted small"></span></h2>
+            <div class="table-wrap"><table>
+              <thead><tr><th>Data</th><th>Typ</th><th class="r">Ilość</th><th class="r">Cena</th><th>Status</th></tr></thead>
+              <tbody id="bn-history"></tbody>
+            </table></div>
+            <p id="bn-hist-empty" class="empty">Brak zleceń dla tej pary.</p>
+          </div>
+        </div>
+        <div class="stack demo-only">
           <div class="panel">
             <h2>Pozycje</h2>
             <div class="table-wrap">
@@ -194,7 +272,12 @@
       </div>
     </section>
 
-    <!-- ================= PORTFELE (ADRESY) ================= -->
+    <!-- ================= MÓJ PORTFEL (WŁASNE KLUCZE) ================= -->
+    <section id="view-mywallet" class="view">
+      <div id="mw-root"></div>
+    </section>
+
+    <!-- ================= ADRESY (PODGLĄD) ================= -->
     <section id="view-wallets" class="view">
       <div class="cards">
         <div class="card"><div class="label">Łącznie na adresach</div><div class="value" id="w-total">–</div><div class="sub muted" id="w-count"></div></div>
@@ -296,8 +379,17 @@
 
     <!-- ================= USTAWIENIA ================= -->
     <section id="view-settings" class="view">
+      <div class="more-tiles">
+        <button data-view="wallets">👁 Adresy (podgląd)</button>
+        <button data-view="transactions">🧾 Transakcje</button>
+        <button data-view="alerts">🔔 Alerty</button>
+      </div>
       <div class="grid-2 even">
         <div class="stack">
+          <div class="panel">
+            <h2>Konto</h2>
+            <div id="acc-box"></div>
+          </div>
           <div class="panel">
             <h2>Aplikacja</h2>
             <div class="set-row"><span>Wersja</span><b id="set-version"></b></div>
@@ -335,13 +427,11 @@
   </main>
 
   <nav class="bottom-nav">
-    <button data-view="dashboard"><span>💼</span>Portfel</button>
+    <button data-view="dashboard"><span>💼</span>Przegląd</button>
     <button data-view="market"><span>📈</span>Rynek</button>
     <button data-view="trade"><span>🔄</span>Handel</button>
-    <button data-view="wallets"><span>👛</span>Portfele</button>
-    <button data-view="transactions"><span>🧾</span>Historia</button>
-    <button data-view="alerts"><span>🔔</span>Alerty</button>
-    <button data-view="settings"><span>⚙️</span>Więcej</button>
+    <button data-view="mywallet"><span>👛</span>Portfel</button>
+    <button data-view="settings"><span>☰</span>Więcej</button>
   </nav>
 
   <!-- Szczegóły monety -->
@@ -394,18 +484,68 @@
     </div>
   </dialog>
 
+  <!-- Logowanie / rejestracja -->
+  <dialog id="auth-dialog" class="narrow">
+    <div class="dlg-head">
+      <div class="ranges big" id="au-tabs"><button data-kind="login">Logowanie</button><button data-kind="register">Nowe konto</button></div>
+      <button class="icon-btn" id="au-close" aria-label="Zamknij">✕</button>
+    </div>
+    <form id="auth-form" class="form" style="margin-top:16px">
+      <label>E-mail <input type="email" id="au-email" autocomplete="username" required></label>
+      <label>Hasło <input type="password" id="au-pass" autocomplete="current-password" required></label>
+      <div id="au-pass2-row" hidden><label>Powtórz hasło <input type="password" id="au-pass2" autocomplete="new-password"></label></div>
+      <p id="au-hint" class="muted small" hidden>Minimum 10 znaków. Hasło szyfruje też Twoje klucze giełdy – nie da się go odzyskać, więc go nie zapomnij.</p>
+      <p id="au-error" class="error" hidden></p>
+      <button type="submit" id="au-submit" class="btn primary">Zaloguj się</button>
+    </form>
+  </dialog>
+
+  <!-- Potwierdzenie -->
+  <dialog id="confirm-dialog" class="narrow">
+    <div class="dlg-head"><div class="dlg-title" id="cf-title"></div></div>
+    <div id="cf-body" class="cf-body"></div>
+    <div class="dlg-actions"><button id="cf-cancel" class="btn">Anuluj</button><button id="cf-ok" class="btn primary">OK</button></div>
+  </dialog>
+
+  <!-- Wysyłka z własnego portfela -->
+  <dialog id="send-dialog" class="narrow">
+    <div class="dlg-head">
+      <div class="dlg-title" id="sd-title">Wyślij</div>
+      <button class="icon-btn" id="sd-close" aria-label="Zamknij">✕</button>
+    </div>
+    <p id="sd-net" class="muted small"></p>
+    <div id="sd-form" class="form">
+      <label>Adres odbiorcy <input type="text" id="sd-to" class="mono" autocomplete="off" spellcheck="false" autocapitalize="none"></label>
+      <label>Kwota (<span id="sd-unit"></span>) <input type="text" id="sd-amount" inputmode="decimal" autocomplete="off" placeholder="0.00"></label>
+      <div class="sd-row"><span id="sd-avail" class="muted small"></span><label class="chk small"><input type="checkbox" id="sd-max"> Wyślij wszystko</label></div>
+      <div id="sd-fee-row"><label>Opłata sieciowa <select id="sd-fee"></select></label></div>
+      <button id="sd-check" class="btn primary" type="button">Sprawdź i oblicz opłatę</button>
+      <div id="sd-preview"></div>
+      <div id="sd-step2" hidden>
+        <label class="form-label">Hasło portfela <input type="password" id="sd-pass" autocomplete="current-password"></label>
+        <button id="sd-send" class="btn sell" type="button">Wyślij teraz</button>
+      </div>
+      <p id="sd-error" class="error" hidden></p>
+    </div>
+    <div id="sd-done" hidden></div>
+  </dialog>
+
   <div id="toast" class="toast" hidden></div>
 
   <footer>
-    Kursy: CoinGecko · Salda: mempool.space, publicnode, litecoinspace, Blockchair.
-    Aplikacja nie jest poradą inwestycyjną. Dane zapisują się tylko na tym urządzeniu.
+    Kursy: CoinGecko · Salda i transakcje: mempool.space, publicnode, litecoinspace, Blockchair · Handel: Binance.
+    Aplikacja nie jest poradą inwestycyjną. Dane są na tym urządzeniu (a po zalogowaniu także na Twoim serwerze). Fraza portfela nigdy nie opuszcza urządzenia.
   </footer>
 
   <script src="js/vendor/qrcode.js"></script>
+  <script src="js/vendor/wallet-lib.js"></script>
   <script src="js/core.js"></script>
   <script src="js/portfolio.js"></script>
   <script src="js/trade.js"></script>
   <script src="js/wallets.js"></script>
+  <script src="js/account.js"></script>
+  <script src="js/exchange.js"></script>
+  <script src="js/mywallet.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

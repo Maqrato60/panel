@@ -50,6 +50,11 @@ function computePortfolio() {
     r.walletQty += w.balance;
     rows.set(net.coinId, r);
   }
+  for (const h of ownHoldings()) {
+    const r = rows.get(h.coinId) || { coinId: h.coinId, txQty: 0, cost: 0, walletQty: 0 };
+    r.walletQty += h.qty;
+    rows.set(h.coinId, r);
+  }
   const list = [...rows.values()].map((r) => {
     const coin = state.byId.get(r.coinId);
     const price = coin?.current_price ?? null;

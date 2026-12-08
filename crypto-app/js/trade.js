@@ -137,7 +137,7 @@ function resetAccount(startUsd) {
 
 /* ---------- Widok ---------- */
 const tradeSide = () => document.querySelector('input[name=tside]:checked').value;
-const tradeMode = () => document.querySelector('input[name=tmode]:checked').value;
+const amountMode = () => document.querySelector('input[name=tmode]:checked').value;
 
 function tradeInputs() {
   const coin = state.byId.get($('#t-coin').value);
@@ -145,7 +145,7 @@ function tradeInputs() {
   const raw = parseFloat($('#t-amount').value) || 0;
   const limitUsd = fromDisp(parseFloat($('#t-limit').value) || 0);
   const execPrice = type === 'limit' ? limitUsd : coin?.current_price || 0;
-  const amount = tradeMode() === 'qty' ? raw : execPrice ? fromDisp(raw) / execPrice : 0;
+  const amount = amountMode() === 'qty' ? raw : execPrice ? fromDisp(raw) / execPrice : 0;
   return { coin, type, side: tradeSide(), amount, limitUsd, execPrice };
 }
 
@@ -153,29 +153,31 @@ function updateTradeForm() {
   const { coin, type, side, amount, execPrice } = tradeInputs();
   const sym = coin?.symbol.toUpperCase() || '';
   $('#t-limit-row').hidden = type !== 'limit';
-  $('#t-unit').textContent = tradeMode() === 'qty' ? sym : curCode();
+  $('#t-unit').textContent = amountMode() === 'qty' ? sym : curCode();
   $('#t-mode-qty').textContent = sym || 'Ilość';
   $('#t-mode-val').textContent = curCode();
-  const avail = coin ? availableQty(coin.id) : 0;
+  const avail = coin ? tradeAvail(coin.id) : 0;
+  const cash = tradeCash();
+  const real = isReal();
   $('#t-coin-info').innerHTML = coin
     ? `Cena: <b>${fmtMoney(coin.current_price)}</b> ${fmtPct(coin.price_change_percentage_24h_in_currency)} · ${side === 'buy'
-      ? `Gotówka: <b>${fmtMoney(state.data.account.cashUsd, { digits: 2 })}</b>`
+      ? (real ? `USDT: <b>${fmtNum(cash, 2)}</b>` : `Gotówka: <b>${fmtMoney(cash, { digits: 2 })}</b>`)
       : `Dostępne: <b>${fmtNum(avail)} ${esc(sym)}</b>`}`
     : '';
   const submit = $('#t-submit');
-  submit.textContent = `${side === 'buy' ? 'Kup' : 'Sprzedaj'} ${sym}`;
+  submit.textContent = `${side === 'buy' ? 'Kup' : 'Sprzedaj'} ${sym}${real ? (ex.status.testnet ? ' (Testnet)' : ' – prawdziwe zlecenie') : ''}`;
   submit.className = 'btn ' + (side === 'buy' ? 'buy' : 'sell');
 
   const value = amount * execPrice;
   const fee = value * TRADE_FEE;
-  const cashAfter = side === 'buy' ? state.data.account.cashUsd - value - fee : state.data.account.cashUsd + value - fee;
+  const cashAfter = side === 'buy' ? cash - value - fee : cash + value - fee;
   $('#t-summary').innerHTML = amount > 0 && execPrice > 0 ? `
     <div><span>Ilość</span><b>${fmtNum(amount)} ${esc(sym)}</b></div>
     <div><span>Cena${type === 'limit' ? ' (limit)' : ' (rynkowa)'}</span><b>${fmtMoney(execPrice)}</b></div>
     <div><span>Wartość</span><b>${fmtMoney(value, { digits: 2 })}</b></div>
-    <div><span>Prowizja 0,1%</span><b>${fmtMoney(fee, { digits: 2 })}</b></div>
+    <div><span>Prowizja ${real ? '~' : ''}0,1%</span><b>${fmtMoney(fee, { digits: 2 })}</b></div>
     <div><span>${side === 'buy' ? 'Do zapłaty' : 'Otrzymasz'}</span><b>${fmtMoney(side === 'buy' ? value + fee : value - fee, { digits: 2 })}</b></div>
-    <div><span>Gotówka po transakcji</span><b>${fmtMoney(cashAfter, { digits: 2 })}</b></div>` : '<div class="muted">Wpisz ilość, aby zobaczyć podsumowanie.</div>';
+    <div><span>${real ? 'USDT po transakcji (szac.)' : 'Gotówka po transakcji'}</span><b>${real ? fmtNum(cashAfter, 2) + ' USDT' : fmtMoney(cashAfter, { digits: 2 })}</b></div>` : '<div class="muted">Wpisz ilość, aby zobaczyć podsumowanie.</div>';
 }
 
 function setTradeCoin(coinId, side) {
@@ -203,7 +205,7 @@ function renderTrade() {
   $('#t-reserved').textContent = t.reservedCash > 0 ? `zablokowane w zleceniach: ${fmtMoney(t.reservedCash, { digits: 2 })}` : '';
   $('#t-realized').innerHTML = signedMoney(t.realized);
   $('#t-fees').textContent = `prowizje łącznie: ${fmtMoney(t.fees, { digits: 2 })}`;
-  $('#t-offline').hidden = isLive();
+  $('#t-offline').hidden = isLive() || tradeMode() === 'binance';
 
   $('#t-positions').innerHTML = t.positions.map((p) => `<tr class="clickable" data-coin="${esc(p.coinId)}">
       <td>${coinCell(p.coin || { name: p.coinId, symbol: '?' })}</td>
@@ -239,6 +241,7 @@ function renderTrade() {
       <td class="r hide-sm">${o.status === 'filled' ? fmtMoney(o.amount * o.fillPriceUsd, { digits: 2 }) : '–'}</td>
     </tr>`).join('');
   $('#t-hist-empty').hidden = hist.length > 0;
+  renderExchange();
   updateTradeForm();
 }
 
@@ -253,14 +256,15 @@ function bindTrade() {
     const pct = +b.dataset.pct / 100;
     const { coin, side, execPrice } = tradeInputs();
     if (!coin || !execPrice) return;
-    let qty = side === 'buy' ? (state.data.account.cashUsd / (execPrice * (1 + TRADE_FEE))) * pct : availableQty(coin.id) * pct;
+    let qty = side === 'buy' ? (tradeCash() / (execPrice * (1 + TRADE_FEE))) * pct : tradeAvail(coin.id) * pct;
     qty = Math.floor(qty * 1e8) / 1e8; // zaokrąglenie w dół, żeby nie przekroczyć salda
-    $('#t-amount').value = tradeMode() === 'qty' ? qty : +(toDisp(qty * execPrice)).toFixed(2);
+    $('#t-amount').value = amountMode() === 'qty' ? qty : +(toDisp(qty * execPrice)).toFixed(2);
     updateTradeForm();
   }));
 
   $('#trade-form').addEventListener('submit', (e) => {
     e.preventDefault();
+    if (tradeMode() === 'binance') { submitRealOrder(); return; }
     const err = $('#t-error');
     const { coin, type, side, amount, limitUsd } = tradeInputs();
     try {

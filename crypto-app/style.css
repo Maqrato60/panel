@@ -298,3 +298,43 @@ footer { color: var(--muted); font-size: 12px; text-align: center; padding: 16px
   .brand span { display: none; }
   .bottom-nav button { font-size: 9px; }
 }
+
+/* ---------- v3: konta, giełda, własny portfel ---------- */
+textarea {
+  background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px;
+  width: 100%; outline: none; resize: vertical; display: block; margin-top: 6px; color: var(--text); font-size: 14px;
+}
+textarea:focus { border-color: var(--accent); }
+.mode-row { display: flex; justify-content: center; margin-bottom: 16px; }
+.ranges.big button { padding: 8px 16px; font-size: 14px; }
+.badge-big { font-weight: 800; font-size: 12px; padding: 6px 12px; border-radius: 8px; letter-spacing: .02em; }
+.badge-big.real { background: rgba(239,68,68,.15); color: #fca5a5; border: 1px solid rgba(239,68,68,.5); }
+.badge-big.test { background: rgba(245,158,11,.12); color: #fcd34d; border: 1px solid rgba(245,158,11,.45); }
+.bn-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+.center { text-align: center; }
+.btn-row.center { justify-content: center; }
+.more-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+.more-tiles button {
+  background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 8px;
+  cursor: pointer; font-size: 13px;
+}
+.more-tiles button:hover, .more-tiles button.active { border-color: var(--accent); }
+.narrow-panel { max-width: 620px; margin: 0 auto 16px; }
+.seed-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 0; margin: 16px 0; list-style: none; counter-reset: w;
+}
+.seed-grid li {
+  counter-increment: w; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px;
+  font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 15px; user-select: none;
+}
+.seed-grid li::before { content: counter(w) ". "; color: var(--muted); font-size: 12px; }
+.wallet-card.own { background: linear-gradient(180deg, var(--panel-2), rgba(24,32,51,.6)); }
+.sd-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.addr-inline { word-break: break-all; text-align: right; font-size: 12px; max-width: 70%; }
+.cf-body { margin: 12px 0; line-height: 1.5; }
+.cf-body .summary { margin-bottom: 10px; }
+#send-dialog .summary { margin-top: 4px; }
+@media (max-width: 760px) {
+  .seed-grid { grid-template-columns: repeat(2, 1fr); }
+  .ranges.big button { padding: 8px 10px; font-size: 13px; }
+}

@@ -1,53 +1,68 @@
-# KryptoPortfel 2.0
+# KryptoPortfel 3.0
 
-Aplikacja do śledzenia kryptowalut, którą instalujesz na swoim komputerze lub telefonie (PWA). Działa lokalnie i offline, a wszystkie dane trzyma na Twoim urządzeniu.
+Aplikacja do kryptowalut instalowana na komputerze lub telefonie (PWA). Pozwala śledzić rynek i portfel, handlować na koncie demo albo na prawdziwym Binance, a także trzymać własny portfel BTC, ETH i BNB z kluczami tylko na Twoim urządzeniu.
+
+> ⚠️ **Zacznij od sieci testowych.** Prawdziwy handel i własny portfel działają na prawdziwych pieniądzach. Najpierw przećwicz wszystko na **Binance Testnet** i w portfelu w trybie **testnet**. Kod portfela nie przeszedł audytu bezpieczeństwa, więc większe kwoty trzymaj na portfelu sprzętowym (Ledger, Trezor).
 
 ## Funkcje
 
 | Zakładka | Co robi |
 |---|---|
-| **Portfel** | Łączna wartość (transakcje + adresy), zysk/strata, zmiana 24h, wykres wartości w czasie, alokacja |
-| **Rynek** | Top 100 kryptowalut na żywo, kapitalizacja rynku, dominacja BTC, kurs USD/PLN, liderzy wzrostów i spadków, obserwowane ★, wykresy 24h/7d/30d/1r |
-| **Handel** | Konto demo: kupno i sprzedaż wirtualnymi pieniędzmi po prawdziwych cenach. Zlecenia rynkowe i z limitem, prowizja 0,1%, pozycje, historia |
-| **Portfele** | Twoje adresy BTC, ETH, BNB (BSC), SOL, LTC, DOGE: saldo prosto z blockchaina, kod QR do odbioru, link do eksploratora |
-| **Transakcje** | Ręczny zapis prawdziwych zakupów i sprzedaży (średnia cena zakupu, zysk) |
-| **Alerty** | Powiadomienie, gdy cena przebije próg |
-| **Ustawienia** | Instalacja, aktualizacje, kopia zapasowa (eksport/import), reset konta demo, historia zmian |
+| **Przegląd** | Łączna wartość (transakcje, adresy i własny portfel), zysk/strata, wykres wartości w czasie, alokacja |
+| **Rynek** | Top 100 kryptowalut na żywo, dominacja BTC, kurs USD/PLN, wzrosty i spadki, obserwowane ★, wykresy |
+| **Handel** | **Konto demo** (wirtualne pieniądze) albo **Binance (prawdziwe)**: zlecenia rynkowe i z limitem, saldo, otwarte zlecenia, historia. Obsługuje też Binance Testnet |
+| **Portfel** | **Własny portfel z kluczami:** tworzenie i odtwarzanie z frazy 12/24 słów, odbiór (QR), wysyłka BTC/ETH/BNB, tryb testnet |
+| **Adresy** | Podgląd sald dowolnych adresów (BTC, ETH, BSC, SOL, LTC, DOGE), tylko do odczytu |
+| **Transakcje / Alerty** | Ręczny zapis zakupów i sprzedaży, powiadomienia o cenach |
+| **Ustawienia** | **Konto** (logowanie, synchronizacja, zmiana hasła), instalacja, aktualizacje, kopia zapasowa |
 
-**Po każdym wejściu** aplikacja pokazuje okno „Co nowego”: zmianę wartości portfela i konta demo od ostatniej wizyty, ruchy cen Twoich monet, zrealizowane zlecenia, alerty i sytuację na rynku. Gdy wyjdzie nowa wersja, pojawia się pasek „Zaktualizuj teraz”.
+Po każdym wejściu pojawia się okno „Co nowego” ze zmianami portfela i rynku od ostatniej wizyty. Gdy wyjdzie nowa wersja aplikacji, wyświetla się pasek „Zaktualizuj teraz”.
 
-**Wszystko się zapisuje** w pamięci przeglądarki na tym urządzeniu: transakcje, adresy, konto demo, alerty, obserwowane, ostatnia zakładka i ostatnie kursy. Dzięki temu aplikacja startuje od razu, także bez internetu.
+## Uruchomienie
 
-## Uruchomienie i instalacja (jak aplikacja na pulpicie)
+Potrzebny jest **Node.js 18+** (https://nodejs.org).
 
-1. Uruchom lokalny serwer:
-   - **Windows:** dwuklik `start.bat`
-   - **macOS / Linux:** `./start.sh`
-   - albo ręcznie: `node serve.js` (lub `python3 -m http.server 8080`)
-2. Otwórz **http://localhost:8080** w Chrome lub Edge.
-3. Kliknij **„⬇ Zainstaluj”** (w aplikacji albo ikonę w pasku adresu).
+1. **Windows:** dwuklik `start.bat`. **macOS / Linux:** `./start.sh`. Możesz też ręcznie: `node serve.js`
+2. Otwórz **http://localhost:8080** i kliknij **„⬇ Zainstaluj”**.
 
-Po instalacji KryptoPortfel ma własne okno i ikonę w menu Start lub w Docku. Działa też offline, nawet bez uruchomionego serwera. Dane są przypisane do adresu `http://localhost:8080`, więc zawsze używaj tego samego portu.
+Serwer nasłuchuje tylko na `127.0.0.1` (Twój komputer). Zmienne środowiskowe:
 
-**Na telefonie** instalacja wymaga adresu HTTPS, więc aplikację trzeba opublikować, np. na GitHub Pages albo przez Docker za HTTPS. Potem w Chrome wybierz „Zainstaluj”, a w Safari Udostępnij → „Do ekranu początkowego”.
+| Zmienna | Domyślnie | Opis |
+|---|---|---|
+| `PORT` | `8080` | port |
+| `HOST` | `127.0.0.1` | ustaw `0.0.0.0` tylko za HTTPS (reverse proxy) |
+| `KP_DATA_DIR` | `./data` | folder z kontami i danymi (**rób jego kopię zapasową**) |
 
-Docker:
+Docker (`Dockerfile`) serwuje tylko statyczne pliki: konta i Binance wtedy nie działają, a portfel i reszta tak.
 
-```bash
-docker build -t kryptoportfel crypto-app
-docker run -p 8080:80 kryptoportfel
-```
+## Konta i synchronizacja
 
-## Bezpieczeństwo
+- Konto zakładasz w aplikacji (👤 **Zaloguj** → *Załóż konto*). Hasło musi mieć min. 10 znaków.
+- Transakcje, adresy, konto demo, alerty i obserwowane synchronizują się z serwerem. Po zalogowaniu na innym urządzeniu (przez ten sam serwer) dane się pojawią.
+- Hasła są haszowane algorytmem **scrypt**. Sesja jest w ciasteczku HttpOnly/SameSite=Strict. Logowanie jest ograniczone (5 prób na 15 min). Dane leżą w `data/` z prawami 0600.
+- Fraza własnego portfela **nigdy** nie jest wysyłana na serwer.
 
-- Zakładka **Portfele** przechowuje wyłącznie **adresy publiczne**, tylko do podglądu salda i odbioru środków. Aplikacja nie generuje kluczy prywatnych i nie wysyła kryptowalut. Do tego używaj Exodusa lub portfela sprzętowego.
-- Jeśli wkleisz frazę seed albo klucz prywatny, aplikacja ostrzeże Cię i nie zapisze go.
-- **Handel** odbywa się na koncie demo (wirtualne pieniądze). Prawdziwe kupno wymaga konta na giełdzie.
-- Nie ma żadnego serwera z Twoimi danymi. Do zewnętrznych serwisów trafiają tylko zapytania o kursy (CoinGecko) i o salda Twoich adresów (mempool.space, publicnode.com, litecoinspace.org, blockchair.com).
+## Prawdziwy handel na Binance
+
+1. Najpierw testnet: zaloguj się na https://testnet.binance.vision (konto GitHub) i wygeneruj klucz HMAC.
+2. Na prawdziwym koncie: Binance → *Zarządzanie API* → utwórz klucz z uprawnieniami **Odczyt + Handel spot**. **Nie włączaj wypłat** (aplikacja odrzuci taki klucz). Najlepiej ogranicz klucz do swojego adresu IP.
+3. W aplikacji: zaloguj się na konto, przejdź do **Handel → Binance (prawdziwe)**, wklej klucz i sekret.
+
+Sekret jest szyfrowany AES-256-GCM kluczem wyprowadzonym z Twojego hasła do konta i nigdy nie wraca do przeglądarki. Zlecenia podpisuje serwer. Przed każdym zleceniem pojawia się okno potwierdzenia, a ilość i cena są zaokrąglane do reguł pary (LOT_SIZE, PRICE_FILTER, min. wartość).
+
+## Własny portfel – bezpieczeństwo
+
+- Standard **BIP39/BIP32**: BTC `m/84'/0'/0'/0/0` (bc1…), ETH i BNB `m/44'/60'/0'/0/0`. Tę samą frazę odtworzysz w Exodusie, Trezorze czy Ledgerze.
+- Fraza jest szyfrowana Twoim hasłem portfela (PBKDF2-SHA256 600 000 iteracji + AES-256-GCM) i zapisana **tylko w tej przeglądarce**. Wyczyszczenie danych przeglądarki bez zapisanej frazy oznacza **utratę środków**.
+- Każda wysyłka wymaga hasła i pokazuje podgląd z opłatą. Transakcja jest podpisywana lokalnie, potem wysyłana do mempool.space (BTC) albo publicnode.com (ETH/BSC).
+- Testnet: Bitcoin Testnet4, Ethereum Sepolia, BSC Testnet. Darmowe monety zdobędziesz w „faucetach”.
 
 ## Dla programisty
 
-- Czysty HTML, CSS i JS, bez kompilacji. Kod jest w `js/`: `core.js` (stan, API, formatowanie), `portfolio.js`, `trade.js`, `wallets.js`, `main.js`.
-- Kod QR: biblioteka `qrcode-generator` (MIT), w `js/vendor/`.
-- Przy każdej zmianie plików podnieś wersję w **dwóch miejscach**: `APP_VERSION` w `js/core.js` i `VERSION` w `sw.js`. Dopisz też wpis do `CHANGELOG`. Użytkownicy zobaczą wtedy pasek aktualizacji i listę zmian.
-- Transakcje w PLN są przeliczane po bieżącym kursie USD/PLN, bez kursu historycznego.
+- Front: czysty HTML, CSS i JS (`js/`). Serwer: Node bez zależności (`server/`: `index.js`, `auth.js`, `store.js`, `binance.js`).
+- Biblioteka kryptograficzna portfela to `js/vendor/wallet-lib.js`, zbudowana z `wallet-build/` (@scure/bip39, @scure/bip32, @scure/btc-signer, ethers). Przebudowa:
+  ```bash
+  cd wallet-build && npm ci && npm run build
+  ```
+- Przy każdej zmianie podnieś wersję w `APP_VERSION` (`js/core.js`) i `VERSION` (`sw.js`) oraz dopisz wpis do `CHANGELOG`.
+- Binance można przekierować na atrapę zmiennymi `BINANCE_BASE` i `BINANCE_TESTNET_BASE` (do testów).
