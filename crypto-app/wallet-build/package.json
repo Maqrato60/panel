@@ -1,0 +1,17 @@
+{
+  "name": "kryptoportfel-wallet-lib",
+  "private": true,
+  "description": "Buduje js/vendor/wallet-lib.js z audytowanych bibliotek (@scure, ethers).",
+  "scripts": {
+    "build": "esbuild src/index.js --bundle --minify --format=iife --global-name=WalletLib --target=es2020 --legal-comments=eof --outfile=../js/vendor/wallet-lib.js"
+  },
+  "dependencies": {
+    "@scure/bip32": "2.4.0",
+    "@scure/bip39": "2.4.0",
+    "@scure/btc-signer": "2.4.1",
+    "ethers": "6.17.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

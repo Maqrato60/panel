@@ -1,0 +1,109 @@
+{
+  "name": "kryptoportfel",
+  "productName": "KryptoPortfel",
+  "version": "3.1.0",
+  "description": "KryptoPortfel – rynek, handel i własny portfel kryptowalut",
+  "author": "KryptoPortfel",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis --x64",
+    "dist:linux": "electron-builder --linux AppImage --x64",
+    "dist:mac": "electron-builder --mac dmg"
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "pl.kryptoportfel.app",
+    "productName": "KryptoPortfel",
+    "copyright": "© 2026 KryptoPortfel",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "splash.html",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "..",
+        "to": "web",
+        "filter": [
+          "index.html",
+          "style.css",
+          "manifest.webmanifest",
+          "sw.js",
+          "js/**",
+          "icons/**",
+          "server/**"
+        ]
+      }
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "KryptoPortfel-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "KryptoPortfel",
+      "uninstallDisplayName": "KryptoPortfel",
+      "license": "build/license.txt",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "installerSidebar": "build/installerSidebar.bmp",
+      "uninstallerSidebar": "build/installerSidebar.bmp",
+      "installerLanguages": [
+        "pl_PL"
+      ],
+      "multiLanguageInstaller": true,
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "include": "build/installer.nsh",
+      "displayLanguageSelector": false
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "icon": "build/icon.png",
+      "category": "Finance",
+      "artifactName": "KryptoPortfel-${version}.${ext}"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.finance"
+    },
+    "publish": null,
+    "compression": "maximum",
+    "electronLanguages": [
+      "pl",
+      "en-US"
+    ],
+    "afterPack": "build/afterPack.js"
+  },
+  "repository": "https://github.com/maqrato60/panel"
+}
