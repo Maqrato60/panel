@@ -5,8 +5,15 @@
  * Wszystkie kwoty przechowywane są wewnętrznie w USD.
  * ========================================================= */
 
-const APP_VERSION = '3.0.0';
+const APP_VERSION = '3.1.0';
 const CHANGELOG = [
+  {
+    v: '3.1.0', date: '2026-12-08', items: [
+      'Aplikacja na komputer z instalatorem (Windows): własne okno, skróty na pulpicie i w menu Start, deinstalator',
+      'Wbudowany serwer kont – nie trzeba już uruchamiać start.bat',
+      'Nowe powitanie opisujące handel na Binance i własny portfel',
+    ],
+  },
   {
     v: '3.0.0', date: '2026-12-08', items: [
       'Konta użytkowników: rejestracja, logowanie i synchronizacja danych',

@@ -1,7 +1,7 @@
 /* Service worker KryptoPortfela: aplikacja działa offline,
  * a nowa wersja instaluje się w tle i czeka na potwierdzenie użytkownika.
  * Przy każdej zmianie plików aplikacji podnieś VERSION (razem z APP_VERSION w js/core.js). */
-const VERSION = '3.0.0';
+const VERSION = '3.1.0';
 const SHELL_CACHE = 'kryptoportfel-shell-' + VERSION;
 const IMG_CACHE = 'kryptoportfel-img';
 const SHELL = [

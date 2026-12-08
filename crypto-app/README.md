@@ -1,4 +1,4 @@
-# KryptoPortfel 3.0
+# KryptoPortfel 3.1
 
 Aplikacja do kryptowalut instalowana na komputerze lub telefonie (PWA). Pozwala śledzić rynek i portfel, handlować na koncie demo albo na prawdziwym Binance, a także trzymać własny portfel BTC, ETH i BNB z kluczami tylko na Twoim urządzeniu.
 
@@ -34,6 +34,25 @@ Serwer nasłuchuje tylko na `127.0.0.1` (Twój komputer). Zmienne środowiskowe:
 | `KP_DATA_DIR` | `./data` | folder z kontami i danymi (**rób jego kopię zapasową**) |
 
 Docker (`Dockerfile`) serwuje tylko statyczne pliki: konta i Binance wtedy nie działają, a portfel i reszta tak.
+
+## Instalator na komputer (jak Steam)
+
+`KryptoPortfel-Setup-3.1.0.exe` to klasyczny kreator instalacji po polsku: powitanie, umowa licencyjna, wybór „tylko dla mnie / dla wszystkich”, wybór folderu, pasek postępu i na koniec „Uruchom KryptoPortfel”. Instalator tworzy skróty na Pulpicie i w Menu Start oraz wpis w **Ustawienia → Aplikacje** z deinstalatorem.
+
+- Aplikacja ma **własne okno** (Electron) i **wbudowany serwer kont**, więc nie potrzeba Node.js ani `start.bat`.
+- Dane są w `%APPDATA%\KryptoPortfel` (konta w `data\`, portfel i ustawienia w danych okna). **Odinstalowanie ich nie usuwa.**
+- Instalator nie ma podpisu cyfrowego (certyfikat code signing jest płatny), więc Windows SmartScreen pokaże „System Windows ochronił ten komputer”. Kliknij wtedy **Więcej informacji → Uruchom mimo to**.
+
+**Skąd wziąć instalator:**
+- GitHub → zakładka **Actions** → workflow **„KryptoPortfel – instalatory”** → *Run workflow*. Po kilku minutach w sekcji *Artifacts* będą do pobrania wersje Windows (`.exe`), macOS (`.dmg`) i Linux (`.AppImage`). Wypchnięcie tagu `v3.1.0` dołączy je do wydania (Releases).
+- Możesz też zbudować go samodzielnie:
+  ```bash
+  cd crypto-app/desktop
+  npm ci
+  npm run dist:win      # na Windowsie (na Linuksie potrzebny Wine)
+  npm start             # uruchomienie bez instalacji
+  ```
+  Gotowy plik pojawi się w `crypto-app/desktop/dist/`. Grafiki instalatora (ikona, pasek boczny) i teksty (licencja, strona powitalna) są w `desktop/build/`.
 
 ## Konta i synchronizacja
 

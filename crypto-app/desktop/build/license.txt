@@ -1,0 +1,21 @@
+KRYPTOPORTFEL – WARUNKI KORZYSTANIA
+
+Przeczytaj uważnie przed instalacją.
+
+1. KryptoPortfel służy do śledzenia rynku kryptowalut, handlu na giełdzie Binance za pomocą Twojego klucza API oraz do obsługi własnego portfela kryptowalut (BTC, ETH, BNB).
+
+2. Aplikacja NIE jest poradą inwestycyjną. Kryptowaluty są bardzo zmienne – możesz stracić całość zainwestowanych środków.
+
+3. Własny portfel: fraza odzyskiwania (12/24 słowa) jest przechowywana wyłącznie na Twoim komputerze, zaszyfrowana Twoim hasłem. Jeśli ją zgubisz, NIKT nie odzyska Twoich środków. Transakcji w blockchainie nie da się cofnąć.
+
+4. Kod portfela nie przeszedł niezależnego audytu bezpieczeństwa. Większe kwoty przechowuj na portfelu sprzętowym. Zacznij od sieci testowej.
+
+5. Handel na Binance: używaj kluczy API wyłącznie z uprawnieniami Odczyt i Handel spot. Aplikacja odrzuca klucze z włączonymi wypłatami. Zawsze przetestuj działanie na Binance Testnet.
+
+6. Dane kont są zapisywane lokalnie w folderze danych aplikacji (%APPDATA%\KryptoPortfel). Odinstalowanie programu NIE usuwa tych danych.
+
+7. Oprogramowanie jest dostarczane „TAK JAK JEST”, bez jakichkolwiek gwarancji. Autorzy nie ponoszą odpowiedzialności za utratę środków, błędy giełd, sieci blockchain ani usług zewnętrznych (CoinGecko, mempool.space, publicnode.com, Binance).
+
+Klikając „Zgadzam się”, potwierdzasz, że rozumiesz powyższe ryzyka.
+
+Biblioteki open source: Electron (MIT), ethers (MIT), @scure/bip32, @scure/bip39, @scure/btc-signer (MIT), qrcode-generator (MIT).

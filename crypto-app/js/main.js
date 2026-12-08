@@ -122,12 +122,12 @@ function showWhatsNew(force = false) {
     parts.push(`<p>Witaj w <b>KryptoPortfelu</b>! Oto, co możesz tu robić:</p>
       <ul class="wn-list">
         <li><b>Rynek</b> – kursy 100 największych kryptowalut na żywo, wykresy, obserwowane ★</li>
-        <li><b>Handel</b> – kupuj i sprzedawaj na koncie demo (wirtualne ${fmtMoney(state.data.account.startUsd, { digits: 0 })}, prawdziwe ceny)</li>
-        <li><b>Portfele</b> – dodaj swoje adresy BTC, ETH, SOL… i śledź saldo jak w Exodusie, z kodem QR do odbioru</li>
-        <li><b>Transakcje</b> – zapisz swoje prawdziwe zakupy i licz zysk</li>
-        <li><b>Alerty</b> – powiadomienie, gdy cena przebije próg</li>
+        <li><b>Handel</b> – ćwicz na koncie demo (wirtualne ${fmtMoney(state.data.account.startUsd, { digits: 0 })}, prawdziwe ceny) albo handluj na prawdziwym <b>Binance</b> (najpierw Testnet)</li>
+        <li><b>Portfel</b> – własny portfel BTC, ETH i BNB: utwórz go lub odtwórz z frazy, odbieraj i wysyłaj kryptowaluty</li>
+        <li><b>Adresy</b> – podgląd sald dowolnych adresów BTC, ETH, SOL… z kodem QR</li>
+        <li><b>Transakcje</b> i <b>Alerty</b> – zapisuj zakupy, licz zysk i ustaw powiadomienia o cenach</li>
       </ul>
-      <p class="muted small">Wszystko zapisuje się lokalnie na tym urządzeniu. Za każdym razem, gdy wrócisz, zobaczysz tu podsumowanie zmian.</p>`);
+      <p class="muted small">Dane zapisują się na tym urządzeniu. Załóż konto (👤 Zaloguj), aby synchronizować je między urządzeniami. Przy każdym powrocie zobaczysz tu podsumowanie zmian.</p>`);
   } else if (versionChanged) {
     const newer = CHANGELOG.filter((c) => !seen || c.v > seen);
     parts.push(`<h3>Nowa wersja ${esc(APP_VERSION)}</h3><ul class="wn-list">${newer.flatMap((c) => c.items).map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`);
@@ -197,8 +197,8 @@ function renderSettings() {
   const used = new Blob([localStorage.getItem(STORE_KEY) || '', localStorage.getItem(CACHE_KEY) || '']).size;
   $('#set-storage').textContent = `${(used / 1024).toFixed(0)} KB`;
   $('#changelog').innerHTML = CHANGELOG.map((c) => `<li><b>${esc(c.v)}</b> <span class="muted small">${esc(c.date)}</span><ul>${c.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></li>`).join('');
-  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  $('#install-state').textContent = standalone ? '✓ Uruchomiona jako zainstalowana aplikacja'
+  const standalone = IS_DESKTOP || window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  $('#install-state').textContent = IS_DESKTOP ? '✓ Aplikacja desktopowa (zainstalowana instalatorem)' : standalone ? '✓ Uruchomiona jako zainstalowana aplikacja'
     : location.protocol === 'file:' ? 'Aby zainstalować, uruchom aplikację przez start.sh / start.bat (adres http://localhost:8080)'
       : deferredPrompt ? 'Możesz zainstalować aplikację na tym urządzeniu.'
         : 'W Chrome/Edge: ikona instalacji w pasku adresu. Na iPhonie: Udostępnij → „Do ekranu początkowego”.';
@@ -235,11 +235,13 @@ async function importAll(file) {
 }
 
 /* ---------- Instalacja i aktualizacje (PWA) ---------- */
+const IS_DESKTOP = /\bElectron\//.test(navigator.userAgent) || new URLSearchParams(location.search).has('desktop');
 let deferredPrompt = null;
 let swReg = null;
 let updateRequested = false;
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
+  if (IS_DESKTOP) return;
   deferredPrompt = e;
   $$('.install-btn').forEach((b) => (b.hidden = false));
   renderSettings();
