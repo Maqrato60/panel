@@ -2,37 +2,68 @@
 <html lang="pl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>KryptoPortfel</title>
+  <meta name="description" content="Portfel kryptowalut: kursy na żywo, handel demo, adresy BTC/ETH/SOL z saldem i kodem QR.">
+  <meta name="theme-color" content="#0b0f17">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">◆ KryptoPortfel</div>
-    <nav class="tabs" role="tablist">
-      <button class="tab active" data-view="dashboard">Portfel</button>
-      <button class="tab" data-view="market">Rynek</button>
-      <button class="tab" data-view="transactions">Transakcje</button>
-      <button class="tab" data-view="alerts">Alerty</button>
+    <div class="brand"><img src="icons/icon.svg" alt="" width="26" height="26"> <span>KryptoPortfel</span></div>
+    <nav class="tabs">
+      <button data-view="dashboard">Portfel</button>
+      <button data-view="market">Rynek</button>
+      <button data-view="trade">Handel</button>
+      <button data-view="wallets">Portfele</button>
+      <button data-view="transactions">Transakcje</button>
+      <button data-view="alerts">Alerty</button>
+      <button data-view="settings">Ustawienia</button>
     </nav>
     <div class="controls">
-      <span id="status" class="status" title="Źródło danych">…</span>
+      <span id="status" class="status">…</span>
+      <button class="btn small install-btn" hidden>⬇ Zainstaluj</button>
+      <button id="whatsnew-open" class="icon-btn" title="Co nowego">✦</button>
       <select id="currency" aria-label="Waluta">
         <option value="usd">USD</option>
         <option value="pln">PLN</option>
       </select>
-      <button id="refresh" class="icon-btn" title="Odśwież">⟳</button>
+      <button id="refresh" class="icon-btn" title="Odśwież kursy i salda">⟳</button>
     </div>
   </header>
 
+  <div id="update-banner" class="banner" hidden>
+    Dostępna jest nowa wersja aplikacji. <button id="update-btn" class="btn small primary">Zaktualizuj teraz</button>
+  </div>
+
   <main>
-    <!-- PORTFEL -->
-    <section id="view-dashboard" class="view active">
+    <!-- ================= PORTFEL ================= -->
+    <section id="view-dashboard" class="view">
       <div class="cards">
         <div class="card"><div class="label">Wartość portfela</div><div class="value" id="k-value">–</div><div class="sub" id="k-24h"></div></div>
-        <div class="card"><div class="label">Zainwestowano</div><div class="value" id="k-invested">–</div></div>
+        <div class="card"><div class="label">Zainwestowano</div><div class="value" id="k-invested">–</div><div class="sub muted">wg zapisanych transakcji</div></div>
         <div class="card"><div class="label">Niezrealizowany zysk/strata</div><div class="value" id="k-unreal">–</div><div class="sub" id="k-unreal-pct"></div></div>
         <div class="card"><div class="label">Zrealizowany zysk/strata</div><div class="value" id="k-real">–</div></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Wartość w czasie <span id="pf-chart-change" class="small"></span></h2>
+          <div class="filters">
+            <div class="ranges" id="pf-series"><button data-series="v">Portfel</button><button data-series="e">Konto demo</button></div>
+            <div class="ranges" id="pf-ranges"><button data-days="1">24h</button><button data-days="7">7d</button><button data-days="30">30d</button><button data-days="0">Wszystko</button></div>
+          </div>
+        </div>
+        <div id="pf-chart-box" class="chart-box short">
+          <svg id="pf-chart" preserveAspectRatio="none"></svg>
+          <div id="pf-tip" class="chart-tip" hidden></div>
+        </div>
+        <p id="pf-chart-empty" class="empty">Historia wartości buduje się automatycznie: aplikacja zapisuje wartość portfela przy każdej wizycie (co najwyżej co 30 min).</p>
       </div>
 
       <div class="grid-2">
@@ -47,20 +78,30 @@
           <h2>Posiadane aktywa</h2>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Moneta</th><th class="r">Ilość</th><th class="r">Śr. cena zakupu</th><th class="r">Cena</th><th class="r">Wartość</th><th class="r">Zysk/strata</th></tr></thead>
+              <thead><tr><th>Moneta</th><th class="r">Ilość</th><th class="r hide-sm">Śr. cena zakupu</th><th class="r">Cena</th><th class="r">Wartość</th><th class="r">Zysk/strata</th></tr></thead>
               <tbody id="holdings"></tbody>
             </table>
           </div>
-          <p id="holdings-empty" class="empty">Brak aktywów. Dodaj pierwszą transakcję w zakładce <b>Transakcje</b>.</p>
+          <p id="holdings-empty" class="empty">Brak aktywów. Dodaj adres w zakładce <b>Portfele</b> albo zapisz zakup w <b>Transakcjach</b>.</p>
         </div>
       </div>
     </section>
 
-    <!-- RYNEK -->
+    <!-- ================= RYNEK ================= -->
     <section id="view-market" class="view">
+      <div class="cards">
+        <div class="card"><div class="label">Kapitalizacja rynku</div><div class="value" id="g-cap">–</div><div class="sub" id="g-cap-ch"></div></div>
+        <div class="card"><div class="label">Wolumen 24h</div><div class="value" id="g-vol">–</div></div>
+        <div class="card"><div class="label">Dominacja BTC</div><div class="value" id="g-btc">–</div></div>
+        <div class="card"><div class="label">Kurs USD/PLN</div><div class="value" id="g-pln">–</div></div>
+      </div>
+      <div class="grid-2 even">
+        <div class="panel"><h2>🚀 Najwięcej zyskują (24h)</h2><div id="gainers" class="chips"></div></div>
+        <div class="panel"><h2>📉 Najwięcej tracą (24h)</h2><div id="losers" class="chips"></div></div>
+      </div>
       <div class="panel">
         <div class="panel-head">
-          <h2>Top kryptowaluty</h2>
+          <h2>Top 100 kryptowalut</h2>
           <div class="filters">
             <label class="chk"><input type="checkbox" id="only-watch"> Tylko obserwowane ★</label>
             <input id="search" type="search" placeholder="Szukaj…">
@@ -68,31 +109,142 @@
         </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th></th><th>#</th><th>Moneta</th><th class="r">Cena</th><th class="r">24h</th><th class="r">7d</th><th class="r hide-sm">Kapitalizacja</th><th class="hide-sm">7 dni</th></tr></thead>
+            <thead><tr><th></th><th class="hide-sm">#</th><th>Moneta</th><th class="r">Cena</th><th class="r">24h</th><th class="r hide-sm">7d</th><th class="r hide-sm">Kapitalizacja</th><th class="hide-sm">7 dni</th></tr></thead>
             <tbody id="market"></tbody>
           </table>
         </div>
       </div>
     </section>
 
-    <!-- TRANSAKCJE -->
+    <!-- ================= HANDEL (DEMO) ================= -->
+    <section id="view-trade" class="view">
+      <p class="info-box">🎮 <b>Konto demo</b> – handlujesz wirtualnymi pieniędzmi po prawdziwych cenach rynkowych. Idealne do nauki i testowania strategii bez ryzyka.</p>
+      <p id="t-offline" class="warn-box" hidden>Brak aktualnych kursów (offline lub tryb demo) – składanie zleceń jest wstrzymane do czasu połączenia.</p>
+      <div class="cards">
+        <div class="card"><div class="label">Wartość konta</div><div class="value" id="t-equity">–</div><div class="sub muted" id="t-start"></div></div>
+        <div class="card"><div class="label">Zysk/strata łącznie</div><div class="value" id="t-pnl">–</div><div class="sub" id="t-pnl-pct"></div></div>
+        <div class="card"><div class="label">Wolna gotówka</div><div class="value" id="t-cash">–</div><div class="sub muted" id="t-reserved"></div></div>
+        <div class="card"><div class="label">Zrealizowany zysk/strata</div><div class="value" id="t-realized">–</div><div class="sub muted" id="t-fees"></div></div>
+      </div>
+      <div class="grid-2">
+        <div class="panel">
+          <h2>Złóż zlecenie</h2>
+          <form id="trade-form" class="form" autocomplete="off">
+            <div class="seg">
+              <label><input type="radio" name="tside" value="buy" checked><span>Kup</span></label>
+              <label><input type="radio" name="tside" value="sell"><span>Sprzedaj</span></label>
+            </div>
+            <label>Moneta <select id="t-coin"></select></label>
+            <div id="t-coin-info" class="coin-info"></div>
+            <label>Rodzaj zlecenia
+              <select id="t-type">
+                <option value="market">Rynkowe – natychmiast po bieżącej cenie</option>
+                <option value="limit">Z limitem – gdy cena dojdzie do mojej</option>
+              </select>
+            </label>
+            <div id="t-limit-row" hidden>
+              <label>Cena limitu (<span class="cur-label">USD</span>) <input id="t-limit" type="number" step="any" min="0"></label>
+            </div>
+            <div class="seg mini">
+              <label><input type="radio" name="tmode" value="qty" checked><span id="t-mode-qty">Ilość</span></label>
+              <label><input type="radio" name="tmode" value="value"><span id="t-mode-val">USD</span></label>
+            </div>
+            <label>Ilość (<span id="t-unit">–</span>) <input id="t-amount" type="number" step="any" min="0" inputmode="decimal" placeholder="0"></label>
+            <div class="pct-row">
+              <button type="button" data-pct="25">25%</button><button type="button" data-pct="50">50%</button>
+              <button type="button" data-pct="75">75%</button><button type="button" data-pct="100">Max</button>
+            </div>
+            <div id="t-summary" class="summary"></div>
+            <p id="t-error" class="error" hidden></p>
+            <button type="submit" id="t-submit" class="btn buy">Kup</button>
+          </form>
+        </div>
+        <div class="stack">
+          <div class="panel">
+            <h2>Pozycje</h2>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Moneta</th><th class="r">Ilość</th><th class="r hide-sm">Śr. cena</th><th class="r">Wartość</th><th class="r">Zysk/strata</th><th></th></tr></thead>
+                <tbody id="t-positions"></tbody>
+              </table>
+            </div>
+            <p id="t-pos-empty" class="empty">Nie masz jeszcze żadnych pozycji. Kup coś po lewej!</p>
+          </div>
+          <div class="panel">
+            <h2>Otwarte zlecenia z limitem</h2>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Typ</th><th>Moneta</th><th class="r">Ilość</th><th class="r">Limit</th><th></th></tr></thead>
+                <tbody id="t-open"></tbody>
+              </table>
+            </div>
+            <p id="t-open-empty" class="empty">Brak otwartych zleceń.</p>
+          </div>
+          <div class="panel">
+            <h2>Historia zleceń</h2>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Data</th><th>Typ</th><th>Moneta</th><th class="r">Ilość</th><th class="r">Cena</th><th class="r hide-sm">Wartość</th></tr></thead>
+                <tbody id="t-history"></tbody>
+              </table>
+            </div>
+            <p id="t-hist-empty" class="empty">Brak zleceń.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= PORTFELE (ADRESY) ================= -->
+    <section id="view-wallets" class="view">
+      <div class="cards">
+        <div class="card"><div class="label">Łącznie na adresach</div><div class="value" id="w-total">–</div><div class="sub muted" id="w-count"></div></div>
+      </div>
+      <div class="grid-2">
+        <div class="panel">
+          <h2>Dodaj adres</h2>
+          <form id="wallet-form" class="form" autocomplete="off">
+            <label>Adres publiczny
+              <input id="w-address" type="text" class="mono" placeholder="np. bc1q… / 0x… / D…" spellcheck="false" required>
+            </label>
+            <div id="w-hint" class="small"></div>
+            <label>Sieć <select id="w-network"></select></label>
+            <label>Nazwa (opcjonalnie) <input id="w-label" type="text" maxlength="40" placeholder="np. Exodus BTC, Ledger, Oszczędności"></label>
+            <label class="chk"><input type="checkbox" id="w-include" checked> Wliczaj saldo do wartości portfela</label>
+            <p id="w-error" class="error" hidden></p>
+            <button type="submit" class="btn primary">Dodaj adres</button>
+          </form>
+          <div class="info-box small">
+            🔒 <b>Bezpieczeństwo:</b> aplikacja przechowuje tylko <b>adresy publiczne</b> (podgląd salda i odbiór).
+            Nigdy nie wpisuj tu frazy seed (12/24 słowa) ani klucza prywatnego – żadna uczciwa aplikacja o to nie prosi.
+            Adres skopiujesz np. w Exodusie: wybierz monetę → <i>Odbierz</i>.
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Twoje adresy</h2>
+            <button id="w-refresh-all" class="btn small">⟳ Odśwież salda</button>
+          </div>
+          <div id="w-list" class="wallet-list"></div>
+          <p id="w-empty" class="empty">Nie dodano jeszcze żadnego adresu.<br>Obsługiwane: Bitcoin, Ethereum, BNB Smart Chain, Solana, Litecoin, Dogecoin.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TRANSAKCJE ================= -->
     <section id="view-transactions" class="view">
+      <p class="info-box">Zapisuj tu swoje <b>prawdziwe</b> zakupy i sprzedaże (np. z giełdy), aby śledzić zysk i średnią cenę zakupu.</p>
       <div class="grid-2">
         <div class="panel">
           <h2>Nowa transakcja</h2>
           <form id="tx-form" class="form">
             <div class="seg">
-              <label><input type="radio" name="type" value="buy" checked><span>Kupno</span></label>
-              <label><input type="radio" name="type" value="sell"><span>Sprzedaż</span></label>
+              <label><input type="radio" name="txtype" value="buy" checked><span>Kupno</span></label>
+              <label><input type="radio" name="txtype" value="sell"><span>Sprzedaż</span></label>
             </div>
-            <label>Moneta
-              <select id="tx-coin" required></select>
-            </label>
+            <label>Moneta <select id="tx-coin" required></select></label>
             <div class="row">
-              <label>Ilość <input id="tx-amount" type="number" step="any" min="0" required></label>
-              <label>Cena za 1 szt. (<span class="cur-label">USD</span>)
-                <input id="tx-price" type="number" step="any" min="0" required>
-              </label>
+              <label>Ilość <input id="tx-amount" type="number" step="any" min="0" inputmode="decimal" required></label>
+              <label>Cena za 1 szt. (<span class="cur-label">USD</span>) <input id="tx-price" type="number" step="any" min="0" inputmode="decimal" required></label>
             </div>
             <div class="row">
               <label>Prowizja (<span class="cur-label">USD</span>) <input id="tx-fee" type="number" step="any" min="0" value="0"></label>
@@ -105,16 +257,10 @@
           </form>
         </div>
         <div class="panel">
-          <div class="panel-head">
-            <h2>Historia</h2>
-            <div class="filters">
-              <button id="export" class="btn small">Eksport</button>
-              <label class="btn small">Import<input id="import" type="file" accept="application/json" hidden></label>
-            </div>
-          </div>
+          <h2>Historia</h2>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Data</th><th>Typ</th><th>Moneta</th><th class="r">Ilość</th><th class="r">Cena</th><th class="r">Razem</th><th></th></tr></thead>
+              <thead><tr><th>Data</th><th>Typ</th><th>Moneta</th><th class="r">Ilość</th><th class="r hide-sm">Cena</th><th class="r">Razem</th><th></th></tr></thead>
               <tbody id="tx-list"></tbody>
             </table>
           </div>
@@ -123,7 +269,7 @@
       </div>
     </section>
 
-    <!-- ALERTY -->
+    <!-- ================= ALERTY ================= -->
     <section id="view-alerts" class="view">
       <div class="grid-2">
         <div class="panel">
@@ -141,13 +287,62 @@
           </form>
         </div>
         <div class="panel">
-          <h2>Aktywne alerty</h2>
+          <h2>Twoje alerty</h2>
           <ul id="alert-list" class="alert-list"></ul>
           <p id="alert-empty" class="empty">Brak alertów.</p>
         </div>
       </div>
     </section>
+
+    <!-- ================= USTAWIENIA ================= -->
+    <section id="view-settings" class="view">
+      <div class="grid-2 even">
+        <div class="stack">
+          <div class="panel">
+            <h2>Aplikacja</h2>
+            <div class="set-row"><span>Wersja</span><b id="set-version"></b></div>
+            <div class="set-row"><span>Instalacja</span><span id="install-state" class="small"></span></div>
+            <div class="btn-row">
+              <button class="btn primary install-btn" hidden>⬇ Zainstaluj aplikację</button>
+              <button id="check-update" class="btn">Sprawdź aktualizacje</button>
+            </div>
+            <label class="chk"><input type="checkbox" id="set-whatsnew"> Pokazuj „Co nowego” przy każdym wejściu</label>
+            <div class="set-row"><span>Powiadomienia</span><span><span id="notif-state"></span> <button id="notif-btn" class="btn small" hidden>Włącz</button></span></div>
+          </div>
+          <div class="panel">
+            <h2>Konto demo</h2>
+            <label class="form-label">Saldo startowe (<span class="cur-label">USD</span>)
+              <input id="demo-start" type="number" min="1" step="any">
+            </label>
+            <button id="demo-reset" class="btn">Resetuj konto demo</button>
+          </div>
+          <div class="panel">
+            <h2>Dane</h2>
+            <p class="muted small">Wszystkie dane są zapisane lokalnie na tym urządzeniu (zajmują <span id="set-storage"></span>). Rób kopię, zanim wyczyścisz przeglądarkę.</p>
+            <div class="btn-row">
+              <button id="export-all" class="btn">⬇ Eksportuj kopię</button>
+              <label class="btn">⬆ Importuj kopię<input id="import-all" type="file" accept="application/json" hidden></label>
+              <button id="wipe-all" class="btn danger">Usuń wszystkie dane</button>
+            </div>
+          </div>
+        </div>
+        <div class="panel">
+          <h2>Historia zmian</h2>
+          <ul id="changelog" class="changelog"></ul>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <nav class="bottom-nav">
+    <button data-view="dashboard"><span>💼</span>Portfel</button>
+    <button data-view="market"><span>📈</span>Rynek</button>
+    <button data-view="trade"><span>🔄</span>Handel</button>
+    <button data-view="wallets"><span>👛</span>Portfele</button>
+    <button data-view="transactions"><span>🧾</span>Historia</button>
+    <button data-view="alerts"><span>🔔</span>Alerty</button>
+    <button data-view="settings"><span>⚙️</span>Więcej</button>
+  </nav>
 
   <!-- Szczegóły monety -->
   <dialog id="coin-dialog">
@@ -156,26 +351,61 @@
       <button class="icon-btn" id="dlg-close" aria-label="Zamknij">✕</button>
     </div>
     <div class="dlg-price"><span id="dlg-price"></span> <span id="dlg-change"></span></div>
-    <div class="ranges">
-      <button data-days="1">24h</button><button data-days="7" class="active">7d</button><button data-days="30">30d</button><button data-days="365">1r</button>
+    <div class="ranges" id="dlg-ranges">
+      <button data-days="1">24h</button><button data-days="7">7d</button><button data-days="30">30d</button><button data-days="365">1r</button>
     </div>
     <div class="chart-box">
-      <svg id="chart" viewBox="0 0 640 260" preserveAspectRatio="none"></svg>
+      <svg id="chart" preserveAspectRatio="none"></svg>
       <div id="chart-tip" class="chart-tip" hidden></div>
     </div>
+    <p id="dlg-chart-note" class="muted small" hidden>Wykres przykładowy – brak połączenia z serwerem kursów.</p>
     <div id="dlg-stats" class="dlg-stats"></div>
     <div class="dlg-actions">
-      <button id="dlg-buy" class="btn primary">Dodaj transakcję</button>
+      <button id="dlg-buy" class="btn buy">Kup</button>
+      <button id="dlg-sell" class="btn sell">Sprzedaj</button>
       <button id="dlg-watch" class="btn">☆ Obserwuj</button>
+      <button id="dlg-alert" class="btn">🔔 Alert</button>
+      <button id="dlg-tx" class="btn">✎ Zapisz transakcję</button>
+    </div>
+  </dialog>
+
+  <!-- Co nowego -->
+  <dialog id="whatsnew-dialog">
+    <div class="dlg-head">
+      <div class="dlg-title" id="wn-title">Co nowego</div>
+      <button class="icon-btn" id="wn-close" aria-label="Zamknij">✕</button>
+    </div>
+    <div id="wn-body" class="wn-body"></div>
+    <div class="dlg-actions"><button id="wn-ok" class="btn primary">Super, dzięki!</button></div>
+  </dialog>
+
+  <!-- Odbiór (QR) -->
+  <dialog id="receive-dialog" class="narrow">
+    <div class="dlg-head">
+      <div class="dlg-title" id="rc-title">Odbierz</div>
+      <button class="icon-btn" id="rc-close" aria-label="Zamknij">✕</button>
+    </div>
+    <div id="rc-qr" class="qr"></div>
+    <div id="rc-addr" class="addr mono"></div>
+    <p id="rc-warn" class="warn-box small"></p>
+    <div class="dlg-actions">
+      <button id="rc-copy" class="btn primary">Kopiuj adres</button>
+      <a id="rc-explorer" class="btn" target="_blank" rel="noopener noreferrer">Eksplorator ↗</a>
     </div>
   </dialog>
 
   <div id="toast" class="toast" hidden></div>
 
   <footer>
-    Dane: CoinGecko. Aplikacja służy do śledzenia portfela i nie jest poradą inwestycyjną. Dane zapisują się tylko w Twojej przeglądarce.
+    Kursy: CoinGecko · Salda: mempool.space, publicnode, litecoinspace, Blockchair.
+    Aplikacja nie jest poradą inwestycyjną. Dane zapisują się tylko na tym urządzeniu.
   </footer>
 
-  <script src="app.js"></script>
+  <script src="js/vendor/qrcode.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/portfolio.js"></script>
+  <script src="js/trade.js"></script>
+  <script src="js/wallets.js"></script>
+  <script src="js/main.js"></script>
 </body>
 </html>
