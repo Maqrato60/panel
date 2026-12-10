@@ -1,0 +1,7 @@
+# Roblox obsługuje require po ścieżce tekstowej ("./Types", "../Catalog"),
+# a standardowa biblioteka Roblox w Selene zna tylko require(ModuleScript).
+---
+globals:
+  require:
+    args:
+      - type: any
