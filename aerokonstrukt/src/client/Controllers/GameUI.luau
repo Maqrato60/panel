@@ -631,8 +631,8 @@ local function renderResearch(profile: Profile)
 		end)
 		label(r, `{title}: <b>{value}</b>`, 14).Size = UDim2.new(0.7, 0, 0, 32)
 	end
-	local function step(current: number, delta: number, count: number): number
-		return (current - 1 + delta) % math.max(count, 1) + 1
+	local function step(index: number, delta: number, count: number): number
+		return (index - 1 + delta) % math.max(count, 1) + 1
 	end
 
 	if base then
