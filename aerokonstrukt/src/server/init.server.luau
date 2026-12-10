@@ -11,6 +11,9 @@ local ORDER = {
 	"StateSync",
 	"Company",
 	"ContractBoard",
+	"Lab",
+	"Competition",
+	"World",
 }
 
 type System = { init: (() -> ())?, start: (() -> ())? }

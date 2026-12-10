@@ -3,25 +3,33 @@
 -- ją testować poza silnikiem. Serwer jest jedynym miejscem, które jej używa do zmian stanu;
 -- klient może z niej korzystać tylko do wyświetlania.
 
-local Catalog = require("../Catalog")
 local Config = require("../Config")
+local Products = require("./Products")
+local Research = require("./Research")
 local Types = require("../Types")
 
 type Line = Types.Line
-type Model = Types.Model
+type Spec = Types.Spec
 type Location = Types.Location
 type Profile = Types.Profile
+type Bonuses = Types.Bonuses
 
 local Production = {}
 
 -- Czas budowy jednej sztuki w danej lokalizacji (pełne sekundy, min. 1).
-function Production.buildSeconds(model: Model, location: Location): number
-	return math.max(1, math.ceil(model.buildTime / location.speedMult))
+function Production.buildSeconds(spec: Spec, location: Location, bonuses: Bonuses): number
+	return math.max(1, math.ceil(spec.buildTime / (location.speedMult * (1 + bonuses.speed))))
 end
 
 -- Koszt materiałów dla zamówienia.
-function Production.materialCost(model: Model, location: Location, quantity: number): number
-	return math.ceil(model.materialCost * location.materialMult) * quantity
+function Production.materialCost(
+	spec: Spec,
+	location: Location,
+	quantity: number,
+	bonuses: Bonuses
+): number
+	local discount = math.clamp(1 - bonuses.material, 0.5, 1)
+	return math.ceil(spec.materialCost * location.materialMult * discount) * quantity
 end
 
 function Production.factoryCount(profile: Profile): number
@@ -33,16 +41,16 @@ function Production.factoryCount(profile: Profile): number
 end
 
 function Production.warehouseCapacity(profile: Profile): number
-	return Production.factoryCount(profile) * Config.WAREHOUSE_PER_FACTORY
+	local perFactory = Config.WAREHOUSE_PER_FACTORY + Research.bonuses(profile).warehouse
+	return Production.factoryCount(profile) * perFactory
 end
 
 function Production.warehouseUsed(profile: Profile): number
 	local used = 0
-	for modelId, count in profile.inventory do
-		local model = Catalog.Models[modelId]
-		if model then
-			used += model.size * count
-		end
+	for productId, count in profile.inventory do
+		local spec = Products.spec(profile, productId)
+		-- Nieznany produkt (np. usunięty projekt) zajmuje 1 miejsce na sztukę.
+		used += (if spec then spec.size else 1) * count
 	end
 	return used
 end

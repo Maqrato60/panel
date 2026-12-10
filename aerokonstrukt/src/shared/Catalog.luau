@@ -7,6 +7,9 @@ local Types = require("./Types")
 type Location = Types.Location
 type Model = Types.Model
 type Customer = Types.Customer
+type Component = Types.Component
+type Tech = Types.Tech
+type RivalInfo = Types.RivalInfo
 
 local function freezeAll<T>(list: { T }): { T }
 	for _, item in list do
@@ -282,6 +285,284 @@ local CustomerListRaw: { Customer } = {
 }
 local CustomerList = freezeAll(CustomerListRaw)
 
+local ComponentListRaw: { Component } = {
+	-- Napęd
+	{
+		id = "naped_std",
+		name = "Napęd standardowy",
+		slot = "naped",
+		code = "",
+		description = "Sprawdzony, tani napęd.",
+		costMult = 1,
+		timeMult = 1,
+		quality = 0,
+	},
+	{
+		id = "naped_hybryda",
+		name = "Napęd hybrydowy",
+		slot = "naped",
+		code = "H",
+		description = "Cichszy i oszczędniejszy. Klienci płacą więcej.",
+		costMult = 1.15,
+		timeMult = 1.05,
+		quality = 6,
+		requiresTech = "t_hybryda",
+	},
+	{
+		id = "naped_moc",
+		name = "Napęd wysokiej mocy",
+		slot = "naped",
+		code = "X",
+		description = "Większy zasięg i udźwig. Drogi, ale ceniony.",
+		costMult = 1.3,
+		timeMult = 1.1,
+		quality = 12,
+		requiresTech = "t_moc",
+	},
+	-- Awionika
+	{
+		id = "awionika_std",
+		name = "Awionika podstawowa",
+		slot = "awionika",
+		code = "",
+		description = "Podstawowe przyrządy i łączność.",
+		costMult = 1,
+		timeMult = 1,
+		quality = 0,
+	},
+	{
+		id = "awionika_auto",
+		name = "Autopilot",
+		slot = "awionika",
+		code = "A",
+		description = "Automatyczne trasy i lądowanie.",
+		costMult = 1.1,
+		timeMult = 1,
+		quality = 5,
+		requiresTech = "t_autopilot",
+	},
+	{
+		id = "awionika_ai",
+		name = "Awionika z AI",
+		slot = "awionika",
+		code = "I",
+		description = "Unikanie przeszkód i samodzielne misje.",
+		costMult = 1.35,
+		timeMult = 1.05,
+		quality = 14,
+		requiresTech = "t_ai",
+	},
+	-- Konstrukcja
+	{
+		id = "konstrukcja_std",
+		name = "Aluminium",
+		slot = "konstrukcja",
+		code = "",
+		description = "Klasyczna konstrukcja aluminiowa.",
+		costMult = 1,
+		timeMult = 1,
+		quality = 0,
+	},
+	{
+		id = "konstrukcja_modul",
+		name = "Konstrukcja modułowa",
+		slot = "konstrukcja",
+		code = "M",
+		description = "Taniej i szybciej, kosztem odrobiny jakości.",
+		costMult = 0.9,
+		timeMult = 0.8,
+		quality = -3,
+		requiresTech = "t_modul",
+	},
+	{
+		id = "konstrukcja_kompozyt",
+		name = "Kompozyt węglowy",
+		slot = "konstrukcja",
+		code = "C",
+		description = "Lżej i wytrzymalej. Dłuższa produkcja.",
+		costMult = 1.25,
+		timeMult = 1.15,
+		quality = 8,
+		requiresTech = "t_kompozyt",
+	},
+}
+local ComponentList = freezeAll(ComponentListRaw)
+
+local TechListRaw: { Tech } = {
+	{
+		id = "t_biuro",
+		name = "Biuro konstrukcyjne",
+		branch = "Konstrukcja",
+		description = "Pozwala projektować własne odmiany modeli.",
+		cost = 50_000,
+		duration = 60,
+		requires = {},
+		requiredReputation = 0,
+		effect = { designs = true },
+	},
+	{
+		id = "t_lean",
+		name = "Lean manufacturing",
+		branch = "Produkcja",
+		description = "Lepsza organizacja pracy: +10% szybkości produkcji.",
+		cost = 80_000,
+		duration = 120,
+		requires = {},
+		requiredReputation = 0,
+		effect = { speed = 0.1 },
+	},
+	{
+		id = "t_robot",
+		name = "Robotyzacja linii",
+		branch = "Produkcja",
+		description = "Roboty spawalnicze i montażowe: +15% szybkości produkcji.",
+		cost = 250_000,
+		duration = 300,
+		requires = { "t_lean" },
+		requiredReputation = 100,
+		effect = { speed = 0.15 },
+	},
+	{
+		id = "t_magazyn",
+		name = "Magazyn wysokiego składowania",
+		branch = "Logistyka",
+		description = "+10 miejsc magazynu w każdej fabryce.",
+		cost = 60_000,
+		duration = 90,
+		requires = {},
+		requiredReputation = 0,
+		effect = { warehouse = 10 },
+	},
+	{
+		id = "t_hurt",
+		name = "Zakupy hurtowe",
+		branch = "Logistyka",
+		description = "Umowy ramowe z dostawcami: -8% kosztu materiałów.",
+		cost = 100_000,
+		duration = 150,
+		requires = {},
+		requiredReputation = 0,
+		effect = { material = 0.08 },
+	},
+	{
+		id = "t_sprzedaz",
+		name = "Dział sprzedaży",
+		branch = "Handel",
+		description = "+1 aktywny kontrakt naraz.",
+		cost = 120_000,
+		duration = 180,
+		requires = {},
+		requiredReputation = 50,
+		effect = { contractSlots = 1 },
+	},
+	{
+		id = "t_modul",
+		name = "Konstrukcje modułowe",
+		branch = "Konstrukcja",
+		description = "Odblokowuje podzespół: konstrukcja modułowa.",
+		cost = 60_000,
+		duration = 100,
+		requires = { "t_biuro" },
+		requiredReputation = 0,
+		effect = {},
+	},
+	{
+		id = "t_kompozyt",
+		name = "Kompozyty węglowe",
+		branch = "Konstrukcja",
+		description = "Odblokowuje podzespół: kompozyt węglowy.",
+		cost = 200_000,
+		duration = 300,
+		requires = { "t_modul" },
+		requiredReputation = 120,
+		effect = {},
+	},
+	{
+		id = "t_hybryda",
+		name = "Napęd hybrydowy",
+		branch = "Napęd",
+		description = "Odblokowuje podzespół: napęd hybrydowy.",
+		cost = 90_000,
+		duration = 150,
+		requires = { "t_biuro" },
+		requiredReputation = 0,
+		effect = {},
+	},
+	{
+		id = "t_moc",
+		name = "Napęd wysokiej mocy",
+		branch = "Napęd",
+		description = "Odblokowuje podzespół: napęd wysokiej mocy.",
+		cost = 300_000,
+		duration = 360,
+		requires = { "t_hybryda" },
+		requiredReputation = 200,
+		effect = {},
+	},
+	{
+		id = "t_autopilot",
+		name = "Autopilot",
+		branch = "Awionika",
+		description = "Odblokowuje podzespół: autopilot.",
+		cost = 70_000,
+		duration = 120,
+		requires = { "t_biuro" },
+		requiredReputation = 0,
+		effect = {},
+	},
+	{
+		id = "t_ai",
+		name = "Awionika z AI",
+		branch = "Awionika",
+		description = "Odblokowuje podzespół: awionika z AI.",
+		cost = 350_000,
+		duration = 420,
+		requires = { "t_autopilot" },
+		requiredReputation = 250,
+		effect = {},
+	},
+}
+local TechList = freezeAll(TechListRaw)
+for _, tech in TechList do
+	table.freeze(tech.requires)
+	table.freeze(tech.effect)
+end
+
+local RivalListRaw: { RivalInfo } = {
+	{
+		id = "skyforge",
+		name = "SkyForge Industries",
+		region = "DE",
+		specialty = { "samolot" },
+		strength = 0.8,
+	},
+	{
+		id = "wirnik",
+		name = "Wirnik Aero",
+		region = "PL",
+		specialty = { "helikopter", "dron" },
+		strength = 0.6,
+	},
+	{
+		id = "nordrone",
+		name = "NorDrone Systems",
+		region = "LT",
+		specialty = { "dron" },
+		strength = 0.7,
+	},
+	{
+		id = "aerolumen",
+		name = "AeroLumen",
+		region = "FR",
+		specialty = { "samolot", "helikopter" },
+		strength = 0.5,
+	},
+}
+local RivalList = freezeAll(RivalListRaw)
+for _, rival in RivalList do
+	table.freeze(rival.specialty)
+end
+
 local function indexById<T>(list: { T }): { [string]: T }
 	local map: { [string]: T } = {}
 	for _, item in list do
@@ -297,4 +578,15 @@ return table.freeze({
 	Locations = indexById(LocationList),
 	Models = indexById(ModelList),
 	Customers = indexById(CustomerList),
+	ComponentList = ComponentList,
+	Components = indexById(ComponentList),
+	TechList = TechList,
+	Techs = indexById(TechList),
+	RivalList = RivalList,
+	Rivals = indexById(RivalList),
+	DEFAULT_COMPONENTS = table.freeze({
+		naped = "naped_std",
+		awionika = "awionika_std",
+		konstrukcja = "konstrukcja_std",
+	}),
 })

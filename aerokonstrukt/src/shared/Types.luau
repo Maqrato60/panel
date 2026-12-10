@@ -37,6 +37,102 @@ export type Customer = {
 	minReputation: number,
 }
 
+-- Gniazda podzespołów w projekcie własnego modelu.
+export type Slot = "naped" | "awionika" | "konstrukcja"
+
+export type Component = {
+	id: string,
+	name: string,
+	slot: Slot,
+	code: string, -- skrót dopisywany do nazwy projektu
+	description: string,
+	costMult: number,
+	timeMult: number,
+	quality: number, -- punkty jakości (1 pkt = +1% ceny w kontraktach)
+	requiresTech: string?,
+}
+
+export type TechEffect = {
+	speed: number?, -- +x do szybkości produkcji (0.1 = +10%)
+	material: number?, -- -x do kosztu materiałów (0.08 = -8%)
+	warehouse: number?, -- dodatkowe miejsca magazynu na fabrykę
+	contractSlots: number?, -- dodatkowe aktywne kontrakty
+	designs: boolean?, -- odblokowuje biuro konstrukcyjne (projekty)
+}
+
+export type Tech = {
+	id: string,
+	name: string,
+	branch: string,
+	description: string,
+	cost: number,
+	duration: number,
+	requires: { string },
+	requiredReputation: number,
+	effect: TechEffect,
+}
+
+export type Bonuses = {
+	speed: number,
+	material: number,
+	warehouse: number,
+	contractSlots: number,
+	designs: boolean,
+}
+
+export type Design = {
+	id: string,
+	baseModelId: string,
+	naped: string,
+	awionika: string,
+	konstrukcja: string,
+	createdAt: number,
+}
+
+-- Produkt gotowy do produkcji: model z katalogu albo własny projekt.
+export type Spec = {
+	id: string,
+	name: string,
+	category: Category,
+	baseModelId: string,
+	buildTime: number,
+	materialCost: number,
+	basePrice: number,
+	size: number,
+	quality: number,
+	isDesign: boolean,
+}
+
+export type Research = {
+	techId: string,
+	finishAt: number,
+}
+
+export type RivalInfo = {
+	id: string,
+	name: string,
+	region: string,
+	specialty: { Category },
+	strength: number, -- 0..1, jak agresywnie zbija ceny
+}
+
+export type RivalState = {
+	reputation: number,
+	value: number,
+	tendersWon: number,
+}
+
+export type Tender = {
+	id: string,
+	customerId: string,
+	modelId: string, -- model bazowy (pasuje też własny projekt na tej bazie)
+	quantity: number,
+	maxUnitPrice: number,
+	duration: number, -- czas realizacji po wygraniu
+	closesAt: number,
+	bid: number?, -- cena jednostkowa zaoferowana przez gracza
+}
+
 export type Line = {
 	modelId: string?,
 	queued: number, -- sztuki w kolejce, łącznie z tą w produkcji
@@ -69,6 +165,7 @@ export type Stats = {
 	revenue: number,
 	contractsCompleted: number,
 	contractsFailed: number,
+	tendersWon: number,
 }
 
 export type Profile = {
@@ -85,6 +182,14 @@ export type Profile = {
 	lastUpkeepAt: number,
 	stats: Stats,
 	createdAt: number,
+	-- v2: badania, projekty, konkurencja
+	research: { [string]: boolean },
+	researching: Research?,
+	designs: { Design },
+	rivals: { [string]: RivalState },
+	tenders: { Tender },
+	nextTenderAt: number,
+	lastRivalTickAt: number,
 }
 
 -- Wynik każdej akcji zwracany klientowi.

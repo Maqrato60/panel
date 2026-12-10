@@ -72,8 +72,8 @@ function ClientState.init()
 	local stateChanged = remotes:WaitForChild("StateChanged") :: RemoteEvent
 	stateChanged.OnClientEvent:Connect(apply)
 	local notify = remotes:WaitForChild("Notify") :: RemoteEvent
-	notify.OnClientEvent:Connect(function(message: string)
-		ClientState.notify(message, false)
+	notify.OnClientEvent:Connect(function(message: string, positive: boolean?)
+		ClientState.notify(message, positive == true)
 	end)
 end
 

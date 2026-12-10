@@ -9,6 +9,8 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Economy = require(ReplicatedStorage.Shared.Logic.Economy)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Production = require(ReplicatedStorage.Shared.Logic.Production)
+local Products = require(ReplicatedStorage.Shared.Logic.Products)
+local Research = require(ReplicatedStorage.Shared.Logic.Research)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Validate = require(ReplicatedStorage.Shared.Logic.Validate)
 
@@ -45,24 +47,25 @@ end
 function Company.advance(profile: Profile, now: number): boolean
 	local changed = false
 	local free = Production.warehouseCapacity(profile) - Production.warehouseUsed(profile)
+	local bonuses = Research.bonuses(profile)
 	for locationId, factory in profile.factories do
 		local location = Catalog.Locations[locationId]
 		if location then
 			for _, line in factory.lines do
-				local model = line.modelId and Catalog.Models[line.modelId]
-				if model then
+				local spec = line.modelId and Products.spec(profile, line.modelId)
+				if spec then
 					local wasBlocked = line.blocked
 					local produced = Production.advanceLine(
 						line,
-						Production.buildSeconds(model, location),
-						model.size,
+						Production.buildSeconds(spec, location, bonuses),
+						spec.size,
 						now,
 						free
 					)
 					if produced > 0 then
-						profile.inventory[model.id] = (profile.inventory[model.id] or 0) + produced
+						profile.inventory[spec.id] = (profile.inventory[spec.id] or 0) + produced
 						profile.stats.unitsBuilt += produced
-						free -= produced * model.size
+						free -= produced * spec.size
 						changed = true
 					end
 					if line.blocked ~= wasBlocked then
@@ -179,21 +182,21 @@ local function startProduction(
 		return fail("Nieprawidłowe zlecenie.")
 	end
 	local location = Catalog.Locations[locationId]
-	local model = Catalog.Models[modelId]
-	if not location or not model then
-		return fail("Nieznana lokalizacja lub model.")
-	end
 	local profile = PlayerData.get(player)
 	if not profile then
 		return fail("Dane jeszcze się wczytują.")
+	end
+	local model = Products.spec(profile, modelId)
+	if not location or not model then
+		return fail("Nieznana lokalizacja lub produkt.")
 	end
 	local factory = profile.factories[locationId]
 	local line = factory and factory.lines[lineIndex]
 	if not line then
 		return fail("Nie ma takiej linii.")
 	end
-	if not Economy.isModelUnlocked(profile, model) then
-		return fail(`{model.name} wymaga {model.requiredReputation} reputacji.`)
+	if not Products.isUnlocked(profile, model) then
+		return fail(`{model.name}: za mało reputacji.`)
 	end
 	if line.queued > 0 and line.modelId ~= model.id then
 		return fail("Linia produkuje inny model. Anuluj kolejkę albo wybierz inną linię.")
@@ -201,7 +204,8 @@ local function startProduction(
 	if line.queued + quantity > Config.MAX_QUEUE_PER_LINE then
 		return fail(`Kolejka linii mieści maks. {Config.MAX_QUEUE_PER_LINE} sztuk.`)
 	end
-	local cost = Production.materialCost(model, location, quantity)
+	local bonuses = Research.bonuses(profile)
+	local cost = Production.materialCost(model, location, quantity, bonuses)
 	if not Economy.canSpend(profile, cost) then
 		return fail(`Brakuje środków: materiały kosztują {Format.money(cost)}.`)
 	end
@@ -209,7 +213,7 @@ local function startProduction(
 	profile.money -= cost
 	if line.queued == 0 then
 		line.modelId = model.id
-		line.finishAt = os.time() + Production.buildSeconds(model, location)
+		line.finishAt = os.time() + Production.buildSeconds(model, location, bonuses)
 		line.blocked = nil
 	end
 	line.queued += quantity
@@ -238,12 +242,12 @@ local function cancelProduction(
 	end
 	-- Najpierw rozlicz to, co już zeszło z taśmy.
 	Company.advance(profile, os.time())
-	local model = line.modelId and Catalog.Models[line.modelId]
+	local model = line.modelId and Products.spec(profile, line.modelId)
 	if line.queued <= 0 or not model then
 		return done(player, "Linia jest już wolna.")
 	end
-	local refund =
-		math.floor(Production.materialCost(model, location, line.queued) * Config.CANCEL_REFUND)
+	local cost = Production.materialCost(model, location, line.queued, Research.bonuses(profile))
+	local refund = math.floor(cost * Config.CANCEL_REFUND)
 	profile.money += refund
 	line.queued = 0
 	line.finishAt = 0
@@ -255,13 +259,16 @@ end
 local function sellOnMarket(player: Player, rawModelId: unknown, rawQuantity: unknown): ActionResult
 	local modelId = Validate.id(rawModelId)
 	local quantity = Validate.int(rawQuantity, 1, 10_000)
-	local model = modelId and Catalog.Models[modelId]
-	if not modelId or not quantity or not model then
+	if not modelId or not quantity then
 		return fail("Nieprawidłowa sprzedaż.")
 	end
 	local profile = PlayerData.get(player)
 	if not profile then
 		return fail("Dane jeszcze się wczytują.")
+	end
+	local model = Products.spec(profile, modelId)
+	if not model then
+		return fail("Nieznany produkt.")
 	end
 	if not Company.removeInventory(profile, modelId, quantity) then
 		return fail("Nie masz tylu sztuk w magazynie.")

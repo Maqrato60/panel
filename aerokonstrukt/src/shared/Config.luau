@@ -35,6 +35,20 @@ return table.freeze({
 	PENALTY_SHARE = 0.20,
 	REPUTATION_MAX = 1000,
 
+	-- Badania i projekty
+	DESIGN_COST_BASE = 20_000,
+	DESIGN_COST_SHARE = 0.2, -- + taki ułamek ceny bazowej modelu
+	MAX_DESIGNS = 12,
+
+	-- Konkurencja i przetargi
+	RIVAL_TICK_SECONDS = 20,
+	RIVAL_SNIPE_CHANCE = 0.06, -- szansa, że rywal przejmie ofertę przy każdym ticku
+	TENDER_INTERVAL = 300,
+	TENDER_OPEN_SECONDS = 150,
+	MAX_OPEN_TENDERS = 2,
+	TENDER_MIN_BID_SHARE = 0.7, -- minimalna oferta = taki ułamek ceny bazowej
+	TENDER_MAX_PRICE_SHARE = 1.6,
+
 	-- Symulacja
 	TICK_SECONDS = 1,
 })

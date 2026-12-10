@@ -12,14 +12,17 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Economy = require(ReplicatedStorage.Shared.Logic.Economy)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Production = require(ReplicatedStorage.Shared.Logic.Production)
+local Products = require(ReplicatedStorage.Shared.Logic.Products)
+local Research = require(ReplicatedStorage.Shared.Logic.Research)
+local Tenders = require(ReplicatedStorage.Shared.Logic.Tenders)
 local Types = require(ReplicatedStorage.Shared.Types)
 
 local ClientState = require(script.Parent.ClientState)
 
 type Snapshot = Types.Snapshot
 type Profile = Types.Profile
-type Model = Types.Model
-type Tab = "fabryki" | "produkcja" | "kontrakty" | "magazyn"
+type Spec = Types.Spec
+type Tab = "fabryki" | "produkcja" | "kontrakty" | "przetargi" | "badania" | "magazyn"
 type Timer = { label: TextLabel, bar: Frame?, finishAt: number, total: number, prefix: string }
 
 local GameUI = {}
@@ -55,6 +58,8 @@ local toastHolder: Frame
 local currentTab: Tab = "produkcja"
 local timers: { Timer } = {}
 local lineSelection: { [string]: { modelIndex: number, quantity: number } } = {}
+local designDraft = { baseIndex = 1, naped = 1, awionika = 1, konstrukcja = 1 }
+local bidDrafts: { [string]: number } = {}
 
 -- Pomocniki ----------------------------------------------------------------------
 
@@ -147,7 +152,7 @@ local function button(
 		TextColor3 = if enabled then COLORS.text else COLORS.muted,
 	}, {
 		corner(6),
-		make("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }),
+		make("UIPadding", { PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 9) }),
 	})
 	btn.Activated:Connect(function()
 		if enabled then
@@ -201,16 +206,6 @@ local function clearContent()
 			child:Destroy()
 		end
 	end
-end
-
-local function unlockedModels(profile: Profile): { Model }
-	local list = {}
-	for _, model in Catalog.ModelList do
-		if Economy.isModelUnlocked(profile, model) then
-			table.insert(list, model)
-		end
-	end
-	return list
 end
 
 -- Powiadomienia -------------------------------------------------------------------
@@ -300,7 +295,8 @@ local function renderFactories(profile: Profile)
 end
 
 local function renderProduction(profile: Profile)
-	local models = unlockedModels(profile)
+	local models = Products.available(profile)
+	local bonuses = Research.bonuses(profile)
 	local order = 1
 	for _, location in Catalog.LocationList do
 		local factory = profile.factories[location.id]
@@ -318,9 +314,9 @@ local function renderProduction(profile: Profile)
 				end
 				selection.modelIndex = math.clamp(selection.modelIndex, 1, math.max(1, #models))
 
-				local active = line.modelId and Catalog.Models[line.modelId]
+				local active = line.modelId and Products.spec(profile, line.modelId)
 				if active and line.queued > 0 then
-					local seconds = Production.buildSeconds(active, location)
+					local seconds = Production.buildSeconds(active, location, bonuses)
 					label(
 						c,
 						`<b>Linia {index}</b> — {active.name}  ·  w kolejce: {line.queued}`,
@@ -347,15 +343,17 @@ local function renderProduction(profile: Profile)
 
 				local chosen = models[selection.modelIndex]
 				if chosen then
-					local cost = Production.materialCost(chosen, location, selection.quantity)
-					local seconds = Production.buildSeconds(chosen, location)
+					local cost =
+						Production.materialCost(chosen, location, selection.quantity, bonuses)
+					local seconds = Production.buildSeconds(chosen, location, bonuses)
 					label(
 						c,
-						`{CATEGORY_LABEL[chosen.category]} <b>{chosen.name}</b> · {Format.duration(
-							seconds
-						)}/szt. · materiały {Format.money(cost)} · cena rynkowa {Format.money(
-							chosen.basePrice
-						)}`,
+						`{CATEGORY_LABEL[chosen.category]} <b>{chosen.name}</b>{if chosen.quality
+								~= 0
+							then ` (jakość {if chosen.quality > 0 then "+" else ""}{chosen.quality})`
+							else ""} · {Format.duration(seconds)}/szt. · materiały {Format.money(
+							cost
+						)} · cena rynkowa {Format.money(chosen.basePrice)}`,
 						13,
 						COLORS.muted
 					)
@@ -459,7 +457,18 @@ local function contractCard(
 			ClientState.request("SignContract", contract.id)
 		end, COLORS.good)
 	else
-		local have = profile.inventory[contract.modelId] or 0
+		local matching: { { spec: Spec, count: number } } = {}
+		local have = 0
+		for productId, count in profile.inventory do
+			local spec = Products.spec(profile, productId)
+			if spec and spec.baseModelId == contract.modelId and count > 0 then
+				table.insert(matching, { spec = spec, count = count })
+				have += count
+			end
+		end
+		table.sort(matching, function(a, b)
+			return a.spec.quality > b.spec.quality
+		end)
 		local bar = progressBar(c)
 		bar.Size = UDim2.new(contract.delivered / contract.quantity, 0, 1, 0)
 		bar.BackgroundColor3 = COLORS.good
@@ -470,9 +479,15 @@ local function contractCard(
 			total = contract.duration,
 			prefix = `Dostarczono {contract.delivered}/{contract.quantity} · w magazynie {have} · termin za `,
 		})
-		button(r, "Dostarcz", have > 0, function()
-			ClientState.request("DeliverContract", contract.id)
-		end, COLORS.accent)
+		if #matching == 0 then
+			button(r, "Dostarcz", false, function() end)
+		end
+		for _, item in matching do
+			local spec = item.spec
+			button(r, `Dostarcz {spec.name} ({item.count})`, true, function()
+				ClientState.request("DeliverContract", contract.id, spec.id)
+			end, COLORS.accent)
+		end
 	end
 end
 
@@ -501,15 +516,356 @@ local function renderContracts(profile: Profile)
 	end
 end
 
+local function renderResearch(profile: Profile)
+	local order = 1
+	heading("Laboratorium", order)
+	order += 1
+	local current = profile.researching
+	local currentTech = current and Catalog.Techs[current.techId]
+	if current and currentTech then
+		local c = card(content, order)
+		order += 1
+		label(c, `Trwa badanie: <b>{currentTech.name}</b>`, 15)
+		local status = label(c, "", 13, COLORS.muted)
+		local bar = progressBar(c)
+		table.insert(timers, {
+			label = status,
+			bar = bar,
+			finishAt = current.finishAt,
+			total = currentTech.duration,
+			prefix = "Koniec za ",
+		})
+	else
+		label(content, "Laboratorium jest wolne — wybierz badanie poniżej.", 14, COLORS.muted).LayoutOrder =
+			order
+		order += 1
+	end
+
+	-- Drzewko technologii pogrupowane według gałęzi.
+	local branches: { string } = {}
+	for _, tech in Catalog.TechList do
+		if not table.find(branches, tech.branch) then
+			table.insert(branches, tech.branch)
+		end
+	end
+	for _, branch in branches do
+		heading(branch, order)
+		order += 1
+		for _, tech in Catalog.TechList do
+			if tech.branch == branch then
+				local c = card(content, order)
+				order += 1
+				local done = Research.isDone(profile, tech.id)
+				local prefix = if done then "✅ " else ""
+				label(c, `{prefix}<b>{tech.name}</b>`, 15)
+				label(c, tech.description, 13, COLORS.muted)
+				if not done then
+					local blocker = Research.blocker(profile, tech)
+					local r = row(c)
+					if blocker then
+						label(r, `🔒 {blocker}`, 13, COLORS.warn).Size = UDim2.new(1, 0, 0, 32)
+					else
+						local can = profile.researching == nil
+							and Economy.canSpend(profile, tech.cost)
+						button(
+							r,
+							`Badaj ({Format.money(tech.cost)}, {Format.duration(tech.duration)})`,
+							can,
+							function()
+								ClientState.request("StartResearch", tech.id)
+							end,
+							COLORS.accent
+						)
+					end
+				end
+			end
+		end
+	end
+
+	-- Biuro konstrukcyjne: własne odmiany modeli z podzespołów.
+	heading("Biuro konstrukcyjne", order)
+	order += 1
+	if not Research.bonuses(profile).designs then
+		label(
+			content,
+			"Zbadaj „Biuro konstrukcyjne”, aby projektować własne modele.",
+			14,
+			COLORS.muted
+		).LayoutOrder =
+			order
+		return
+	end
+
+	local bases: { Types.Model } = {}
+	for _, model in Catalog.ModelList do
+		if profile.reputation >= model.requiredReputation then
+			table.insert(bases, model)
+		end
+	end
+	local options: { [string]: { Types.Component } } =
+		{ naped = {}, awionika = {}, konstrukcja = {} }
+	for _, component in Catalog.ComponentList do
+		if Products.componentUnlocked(profile, component) then
+			table.insert(options[component.slot], component)
+		end
+	end
+	designDraft.baseIndex = math.clamp(designDraft.baseIndex, 1, math.max(1, #bases))
+	local draftKeys: { Types.Slot } = { "naped", "awionika", "konstrukcja" }
+	for _, slot in draftKeys do
+		local draft = designDraft :: any
+		draft[slot] = math.clamp(draft[slot], 1, math.max(1, #options[slot]))
+	end
+
+	local base = bases[designDraft.baseIndex]
+	local c = card(content, order)
+	order += 1
+	label(c, "<b>Nowy projekt</b>", 15)
+
+	local function selector(title: string, value: string, count: number, onStep: (number) -> ())
+		local r = row(c)
+		button(r, "◀", count > 1, function()
+			onStep(-1)
+		end)
+		button(r, "▶", count > 1, function()
+			onStep(1)
+		end)
+		label(r, `{title}: <b>{value}</b>`, 14).Size = UDim2.new(0.7, 0, 0, 32)
+	end
+	local function step(current: number, delta: number, count: number): number
+		return (current - 1 + delta) % math.max(count, 1) + 1
+	end
+
+	if base then
+		selector("Model bazowy", base.name, #bases, function(delta)
+			designDraft.baseIndex = step(designDraft.baseIndex, delta, #bases)
+			GameUI.render()
+		end)
+	end
+	local chosen: { [string]: Types.Component } = {}
+	local slotTitles = { naped = "Napęd", awionika = "Awionika", konstrukcja = "Konstrukcja" }
+	for _, slot in draftKeys do
+		local list = options[slot]
+		local draft = designDraft :: any
+		local component = list[draft[slot]]
+		if component then
+			chosen[slot] = component
+			selector(slotTitles[slot], component.name, #list, function(delta)
+				draft[slot] = step(draft[slot], delta, #list)
+				GameUI.render()
+			end)
+		end
+	end
+
+	if base and chosen.naped and chosen.awionika and chosen.konstrukcja then
+		local design: Types.Design = {
+			id = "podglad",
+			baseModelId = base.id,
+			naped = chosen.naped.id,
+			awionika = chosen.awionika.id,
+			konstrukcja = chosen.konstrukcja.id,
+			createdAt = 0,
+		}
+		local spec = Products.designSpec(design)
+		if spec then
+			label(
+				c,
+				`{spec.name}: jakość {spec.quality >= 0 and "+" or ""}{spec.quality} · czas {Format.duration(
+					spec.buildTime
+				)} (baza {Format.duration(base.buildTime)}) · materiały {Format.money(
+					spec.materialCost
+				)} · cena {Format.money(spec.basePrice)}`,
+				13,
+				COLORS.muted
+			)
+			local cost = Products.designCost(base)
+			local valid = not Products.isAllStandard(design)
+				and not Products.duplicate(profile, design)
+				and #profile.designs < Config.MAX_DESIGNS
+			local r = row(c)
+			button(
+				r,
+				`Zaprojektuj ({Format.money(cost)})`,
+				valid and Economy.canSpend(profile, cost),
+				function()
+					ClientState.request(
+						"CreateDesign",
+						design.baseModelId,
+						design.naped,
+						design.awionika,
+						design.konstrukcja
+					)
+				end,
+				COLORS.good
+			)
+		end
+	end
+
+	heading(`Twoje projekty ({#profile.designs}/{Config.MAX_DESIGNS})`, order)
+	order += 1
+	for _, design in profile.designs do
+		local spec = Products.designSpec(design)
+		if spec then
+			local dc = card(content, order)
+			order += 1
+			label(
+				dc,
+				`<b>{spec.name}</b> — {CATEGORY_LABEL[spec.category]}, jakość {spec.quality}`,
+				14
+			)
+			label(
+				dc,
+				`Czas {Format.duration(spec.buildTime)} · materiały {Format.money(
+					spec.materialCost
+				)} · cena {Format.money(spec.basePrice)}. Pasuje do kontraktów na model bazowy, płacą +{math.max(
+					0,
+					spec.quality
+				)}%.`,
+				13,
+				COLORS.muted
+			)
+		end
+	end
+end
+
+local function renderTenders(profile: Profile)
+	local order = 1
+	heading("Otwarte przetargi", order)
+	order += 1
+	if #profile.tenders == 0 then
+		label(
+			content,
+			"Brak otwartych przetargów. Nowe ogłaszane są co kilka minut.",
+			14,
+			COLORS.muted
+		).LayoutOrder =
+			order
+		order += 1
+	end
+	for _, tender in profile.tenders do
+		local customer = Catalog.Customers[tender.customerId]
+		local model = Catalog.Models[tender.modelId]
+		if customer and model then
+			local c = card(content, order)
+			order += 1
+			label(c, `<b>{customer.name}</b>  ({customer.region})`, 15)
+			label(
+				c,
+				`{tender.quantity} × {model.name} · cena maks. {Format.money(tender.maxUnitPrice)}/szt. · realizacja {Format.duration(
+					tender.duration
+				)}`,
+				14
+			)
+			local yourBid = if tender.bid
+				then `Twoja oferta: <b>{Format.money(tender.bid)}</b>/szt.`
+				else "Nie złożyłeś jeszcze oferty."
+			label(
+				c,
+				`{yourBid} Wygrywa najlepszy bilans ceny, reputacji i jakości projektu.`,
+				13,
+				COLORS.muted
+			)
+			local status = label(c, "", 13, COLORS.warn)
+			table.insert(timers, {
+				label = status,
+				bar = nil,
+				finishAt = tender.closesAt,
+				total = Config.TENDER_OPEN_SECONDS,
+				prefix = "Zamknięcie za ",
+			})
+			local minBid = Tenders.minBid(model)
+			local draft = bidDrafts[tender.id] or tender.bid or math.floor(model.basePrice * 1.2)
+			draft = math.clamp(draft, minBid, tender.maxUnitPrice)
+			bidDrafts[tender.id] = draft
+			local r = row(c)
+			local function adjust(share: number)
+				local value = bidDrafts[tender.id] or draft
+				bidDrafts[tender.id] = math.clamp(
+					math.floor(value + model.basePrice * share),
+					minBid,
+					tender.maxUnitPrice
+				)
+				GameUI.render()
+			end
+			button(r, "−10%", draft > minBid, function()
+				adjust(-0.1)
+			end)
+			button(r, "−1%", draft > minBid, function()
+				adjust(-0.01)
+			end)
+			label(r, Format.money(draft), 14, COLORS.text, true).Size = UDim2.new(0, 110, 0, 32)
+			button(r, "+1%", draft < tender.maxUnitPrice, function()
+				adjust(0.01)
+			end)
+			button(r, "+10%", draft < tender.maxUnitPrice, function()
+				adjust(0.1)
+			end)
+			button(r, "Złóż ofertę", true, function()
+				ClientState.request("PlaceBid", tender.id, bidDrafts[tender.id] or draft)
+			end, COLORS.good)
+		end
+	end
+
+	-- Ranking firm: gracz na tle rywali.
+	heading("Ranking producentów", order)
+	order += 1
+	type Entry = { name: string, value: number, reputation: number, won: number, isPlayer: boolean }
+	local entries: { Entry } = {
+		{
+			name = "Twoja firma",
+			value = Economy.companyValue(profile),
+			reputation = profile.reputation,
+			won = profile.stats.tendersWon,
+			isPlayer = true,
+		},
+	}
+	for _, rival in Catalog.RivalList do
+		local state = profile.rivals[rival.id]
+		if state then
+			table.insert(entries, {
+				name = `{rival.name} ({rival.region})`,
+				value = state.value,
+				reputation = state.reputation,
+				won = state.tendersWon,
+				isPlayer = false,
+			})
+		end
+	end
+	table.sort(entries, function(a, b)
+		return a.value > b.value
+	end)
+	local c = card(content, order)
+	for place, entry in entries do
+		local text =
+			`{place}. {entry.name} — {Format.money(entry.value)} · ★ {entry.reputation} · przetargi: {entry.won}`
+		label(
+			c,
+			if entry.isPlayer then `<b>{text}</b>` else text,
+			14,
+			if entry.isPlayer then COLORS.good else nil
+		)
+	end
+end
+
 local function renderWarehouse(profile: Profile)
 	local used = Production.warehouseUsed(profile)
 	local capacity = Production.warehouseCapacity(profile)
 	heading(`Magazyn: {used}/{capacity} miejsc`, 1)
 	local order = 2
 	local any = false
-	for _, model in Catalog.ModelList do
-		local count = profile.inventory[model.id] or 0
-		if count > 0 then
+	local items: { { spec: Spec, count: number } } = {}
+	for productId, count in profile.inventory do
+		local spec = Products.spec(profile, productId)
+		if spec and count > 0 then
+			table.insert(items, { spec = spec, count = count })
+		end
+	end
+	table.sort(items, function(a, b)
+		return a.spec.name < b.spec.name
+	end)
+	for _, item in items do
+		local model = item.spec
+		local count = item.count
+		do
 			any = true
 			local c = card(content, order)
 			order += 1
@@ -622,6 +978,10 @@ function GameUI.render()
 		renderProduction(profile)
 	elseif currentTab == "kontrakty" then
 		renderContracts(profile)
+	elseif currentTab == "przetargi" then
+		renderTenders(profile)
+	elseif currentTab == "badania" then
+		renderResearch(profile)
 	else
 		renderWarehouse(profile)
 	end
@@ -695,15 +1055,23 @@ local function buildShell()
 	topLabels = { money = money, reputation = reputation, info = info }
 
 	-- Zakładki
-	local tabs: Frame = make("Frame", {
+	-- Pasek zakładek przewijany w poziomie (na wąskich ekranach się nie mieści).
+	local tabs: ScrollingFrame = make("ScrollingFrame", {
 		Parent = main,
 		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
 		Position = UDim2.new(0, 10, 0, 72),
-		Size = UDim2.new(1, -20, 0, 34),
+		Size = UDim2.new(1, -20, 0, 38),
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.X,
+		ScrollingDirection = Enum.ScrollingDirection.X,
+		ScrollBarThickness = 3,
 	}, { hlist(6) })
 	local tabDefs: { { id: Tab, text: string } } = {
 		{ id = "produkcja", text = "Produkcja" },
 		{ id = "kontrakty", text = "Kontrakty" },
+		{ id = "przetargi", text = "Przetargi" },
+		{ id = "badania", text = "Badania" },
 		{ id = "fabryki", text = "Fabryki" },
 		{ id = "magazyn", text = "Magazyn" },
 	}

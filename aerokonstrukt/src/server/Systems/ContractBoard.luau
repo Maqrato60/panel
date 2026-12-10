@@ -8,6 +8,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Contracts = require(ReplicatedStorage.Shared.Logic.Contracts)
 local Economy = require(ReplicatedStorage.Shared.Logic.Economy)
 local Format = require(ReplicatedStorage.Shared.Format)
+local Products = require(ReplicatedStorage.Shared.Logic.Products)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Validate = require(ReplicatedStorage.Shared.Logic.Validate)
 
@@ -85,7 +86,7 @@ function ContractBoard.checkDeadlines(player: Player, profile: Profile, now: num
 			profile.stats.contractsFailed += 1
 			changed = true
 			local customer = Catalog.Customers[contract.customerId]
-			ContractBoard.notify(
+			StateSync.notify(
 				player,
 				`Termin minął: {customer and customer.name or "klient"}. Kara {Format.money(
 					contract.penalty
@@ -96,10 +97,15 @@ function ContractBoard.checkDeadlines(player: Player, profile: Profile, now: num
 	return changed
 end
 
-local notifyEvent: RemoteEvent
-
-function ContractBoard.notify(player: Player, message: string)
-	notifyEvent:FireClient(player, message)
+-- Dodaje kontrakt wygrany w przetargu (bez sprawdzania limitu — sprawdzono przy licytacji).
+function ContractBoard.awardContract(
+	profile: Profile,
+	contract: Types.Contract,
+	now: number
+): number
+	contract.deadline = now + contract.duration
+	table.insert(profile.contracts, contract)
+	return Company.addRevenue(profile, contract.advance)
 end
 
 local function sign(player: Player, rawOfferId: unknown): ActionResult
@@ -139,9 +145,10 @@ local function sign(player: Player, rawOfferId: unknown): ActionResult
 	)
 end
 
-local function deliver(player: Player, rawContractId: unknown): ActionResult
+local function deliver(player: Player, rawContractId: unknown, rawProductId: unknown): ActionResult
 	local contractId = Validate.id(rawContractId)
-	if not contractId then
+	local productId = Validate.id(rawProductId)
+	if not contractId or not productId then
 		return fail("Nieprawidłowy kontrakt.")
 	end
 	local profile = PlayerData.get(player)
@@ -156,16 +163,20 @@ local function deliver(player: Player, rawContractId: unknown): ActionResult
 	if os.time() > contract.deadline then
 		return fail("Termin tego kontraktu minął.")
 	end
+	local spec = Products.spec(profile, productId)
+	if not spec or not Contracts.accepts(contract, spec) then
+		return fail("Ten produkt nie pasuje do kontraktu.")
+	end
 	local remaining = contract.quantity - contract.delivered
-	local available = profile.inventory[contract.modelId] or 0
+	local available = profile.inventory[spec.id] or 0
 	local amount = math.min(remaining, available)
 	if amount <= 0 then
 		return fail("Brak gotowych sztuk w magazynie.")
 	end
 
-	Company.removeInventory(profile, contract.modelId, amount)
+	Company.removeInventory(profile, spec.id, amount)
 	contract.delivered += amount
-	local net = Company.addRevenue(profile, Contracts.unitPayout(profile, contract) * amount)
+	local net = Company.addRevenue(profile, Contracts.unitPayout(profile, contract, spec) * amount)
 
 	if contract.delivered >= contract.quantity then
 		table.remove(profile.contracts, index)
@@ -176,11 +187,10 @@ local function deliver(player: Player, rawContractId: unknown): ActionResult
 			`Kontrakt wykonany! +{Format.money(net)}, +{contract.reputation} reputacji.`
 		)
 	end
-	return done(player, `Dostarczono {amount} szt. (+{Format.money(net)}).`)
+	return done(player, `Dostarczono {amount} × {spec.name} (+{Format.money(net)}).`)
 end
 
 function ContractBoard.init()
-	notifyEvent = Net.event("Notify")
 	Net.action("SignContract", 2, 4, sign)
 	Net.action("DeliverContract", 3, 6, deliver)
 

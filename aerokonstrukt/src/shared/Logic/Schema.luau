@@ -9,7 +9,7 @@ type Profile = Types.Profile
 
 local Schema = {}
 
-Schema.CURRENT_VERSION = 1
+Schema.CURRENT_VERSION = 2
 
 function Schema.newProfile(now: number): Profile
 	return {
@@ -29,13 +29,33 @@ function Schema.newProfile(now: number): Profile
 			revenue = 0,
 			contractsCompleted = 0,
 			contractsFailed = 0,
+			tendersWon = 0,
 		},
 		createdAt = now,
+		research = {},
+		researching = nil,
+		designs = {},
+		rivals = {},
+		tenders = {},
+		nextTenderAt = 0,
+		lastRivalTickAt = now,
 	}
 end
 
 -- Migracje: MIGRATIONS[n] przenosi dane z wersji n do n + 1.
-local MIGRATIONS: { [number]: (any) -> any } = {}
+local MIGRATIONS: { [number]: (any) -> any } = {
+	-- v1 -> v2: badania, własne projekty, konkurencja i przetargi.
+	[1] = function(data)
+		data.research = data.research or {}
+		data.designs = data.designs or {}
+		data.rivals = data.rivals or {}
+		data.tenders = data.tenders or {}
+		data.nextTenderAt = data.nextTenderAt or 0
+		data.lastRivalTickAt = data.lastRivalTickAt or 0
+		data.stats.tendersWon = data.stats.tendersWon or 0
+		return data
+	end,
+}
 
 function Schema.migrate(data: any): Profile
 	if typeof(data) ~= "table" or typeof(data.version) ~= "number" then

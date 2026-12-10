@@ -7,6 +7,9 @@ local Contracts = require("../src/shared/Logic/Contracts")
 local Economy = require("../src/shared/Logic/Economy")
 local Format = require("../src/shared/Format")
 local Production = require("../src/shared/Logic/Production")
+local Products = require("../src/shared/Logic/Products")
+local Research = require("../src/shared/Logic/Research")
+local Tenders = require("../src/shared/Logic/Tenders")
 local Schema = require("../src/shared/Logic/Schema")
 local Validate = require("../src/shared/Logic/Validate")
 
@@ -91,9 +94,20 @@ test("walidacja liczb", function()
 end)
 
 test("produkcja: czas i koszt zależą od lokalizacji", function()
-	local model = Catalog.Models.pelikan
-	eq(Production.buildSeconds(model, Catalog.Locations.monachium), math.ceil(45 / 1.3))
-	eq(Production.materialCost(model, Catalog.Locations.gdansk, 3), math.ceil(6000 * 0.9) * 3)
+	local profile = Schema.newProfile(0)
+	local spec = Products.spec(profile, "pelikan")
+	assert(spec, "spec")
+	local none = Research.bonuses(profile)
+	eq(Production.buildSeconds(spec, Catalog.Locations.monachium, none), math.ceil(45 / 1.3))
+	eq(Production.materialCost(spec, Catalog.Locations.gdansk, 3, none), math.ceil(6000 * 0.9) * 3)
+	profile.research.t_lean = true
+	profile.research.t_hurt = true
+	local bonuses = Research.bonuses(profile)
+	eq(Production.buildSeconds(spec, Catalog.Locations.gdansk, bonuses), math.ceil(45 / 1.1))
+	eq(
+		Production.materialCost(spec, Catalog.Locations.gdansk, 1, bonuses),
+		math.ceil(6000 * 0.9 * 0.92)
+	)
 end)
 
 test("produkcja: linia nadrabia czas (offline)", function()
@@ -176,7 +190,10 @@ test("kontrakty: suma wypłat = wartość kontraktu (bez premii)", function()
 	if customer.region == "LT" then
 		profile.factories = { lyon = { lines = {}, builtAt = 0 } }
 	end
-	local total = contract.advance + Contracts.unitPayout(profile, contract) * contract.quantity
+	local spec = Products.spec(profile, contract.modelId)
+	assert(spec, "spec")
+	local total = contract.advance
+		+ Contracts.unitPayout(profile, contract, spec) * contract.quantity
 	local value = contract.unitPrice * contract.quantity
 	assert(math.abs(total - value) <= contract.quantity, `wypłaty {total} vs wartość {value}`)
 end)
@@ -197,9 +214,11 @@ test("kontrakty: premia regionalna", function()
 		deadline = 0,
 		expiresAt = 0,
 	}
-	eq(Contracts.unitPayout(profile, contract), 10_000)
+	local spec = Products.spec(profile, "pelikan")
+	assert(spec, "spec")
+	eq(Contracts.unitPayout(profile, contract, spec), 10_000)
 	profile.factories.gdansk = { lines = {}, builtAt = 0 }
-	eq(Contracts.unitPayout(profile, contract), 11_000)
+	eq(Contracts.unitPayout(profile, contract, spec), 11_000)
 end)
 
 test("schemat: migracja i kopia", function()
@@ -210,6 +229,139 @@ test("schemat: migracja i kopia", function()
 	eq(Schema.migrate(copy).version, Schema.CURRENT_VERSION)
 	assert(not pcall(Schema.migrate, { version = Schema.CURRENT_VERSION + 1 }), "nowsza wersja")
 	assert(not pcall(Schema.migrate, nil), "brak danych")
+end)
+
+test("schemat: migracja v1 -> v2", function()
+	local old: any = Schema.newProfile(0)
+	old.version = 1
+	old.research, old.designs, old.rivals, old.tenders = nil, nil, nil, nil
+	old.stats.tendersWon = nil
+	local migrated = Schema.migrate(old)
+	eq(migrated.version, 2)
+	assert(migrated.research and migrated.designs and migrated.tenders, "nowe pola")
+	eq(migrated.stats.tendersWon, 0)
+end)
+
+test("badania: wymagania i bonusy", function()
+	local profile = Schema.newProfile(0)
+	eq(Research.blocker(profile, Catalog.Techs.t_lean), nil, "lean dostępne od razu")
+	assert(Research.blocker(profile, Catalog.Techs.t_robot), "robotyzacja wymaga lean i reputacji")
+	profile.research.t_lean = true
+	profile.reputation = 100
+	eq(Research.blocker(profile, Catalog.Techs.t_robot), nil)
+	profile.researching = { techId = "t_robot", finishAt = 50 }
+	eq(Research.advance(profile, 49), nil)
+	eq(Research.advance(profile, 50), "t_robot")
+	local bonuses = Research.bonuses(profile)
+	assert(math.abs(bonuses.speed - 0.25) < 1e-9, "suma szybkości")
+	for _, tech in Catalog.TechList do
+		for _, requiredId in tech.requires do
+			assert(Catalog.Techs[requiredId], `brak technologii {requiredId}`)
+		end
+	end
+	for _, component in Catalog.ComponentList do
+		if component.requiresTech then
+			assert(Catalog.Techs[component.requiresTech], `brak technologii dla {component.id}`)
+		end
+	end
+end)
+
+test("projekty: specyfikacja, jakość i kontrakty", function()
+	local profile = Schema.newProfile(0)
+	local design = {
+		id = "d1",
+		baseModelId = "pelikan",
+		naped = "naped_hybryda",
+		awionika = "awionika_auto",
+		konstrukcja = "konstrukcja_std",
+		createdAt = 0,
+	}
+	table.insert(profile.designs, design)
+	local spec = Products.spec(profile, "d1")
+	assert(spec, "projekt")
+	eq(spec.name, "Pelikan D4 HA")
+	eq(spec.quality, 11)
+	eq(spec.materialCost, math.ceil(6000 * 1.15 * 1.1))
+	eq(spec.basePrice, math.floor(12500 * 1.11))
+	assert(Products.duplicate(profile, design), "duplikat")
+	assert(not Products.isAllStandard(design), "niestandardowy")
+	-- Projekt pasuje do kontraktu na model bazowy i płaci więcej.
+	local contract = Contracts.generateOffer(makeRng(3), 0, 0, "x")
+	assert(contract, "oferta")
+	contract.modelId = "pelikan"
+	contract.customerId = "nebula"
+	contract.advance = 0
+	assert(Contracts.accepts(contract, spec), "akceptuje projekt")
+	local baseSpec = Products.spec(profile, "pelikan")
+	assert(baseSpec, "baza")
+	eq(Contracts.unitPayout(profile, contract, spec), math.floor(contract.unitPrice * 1.11))
+	assert(not Contracts.accepts(contract, Products.spec(profile, "wrobel") :: any), "inny model")
+	-- Projekt z nieistniejącym podzespołem jest odrzucany.
+	local broken = table.clone(design)
+	broken.id = "d2"
+	broken.naped = "awionika_ai"
+	eq(Products.designSpec(broken), nil, "zły slot")
+	-- Dostępne produkty zawierają projekt zaraz za modelem bazowym.
+	local names = {}
+	for _, item in Products.available(profile) do
+		table.insert(names, item.id)
+	end
+	eq(names[table.find(names, "pelikan") :: number + 1], "d1")
+end)
+
+test("przetargi: oferty rywali i wybór zwycięzcy", function()
+	local rng = makeRng(11)
+	local profile = Schema.newProfile(0)
+	profile.rivals = Tenders.initialRivals(rng)
+	for i = 1, 100 do
+		local tender = Tenders.generate(rng, profile, 0, `p{i}`)
+		assert(tender, "przetarg")
+		local model = Catalog.Models[tender.modelId]
+		eq(model.requiredReputation, 0, "tylko dostępne modele")
+		eq(tender.closesAt, Config.TENDER_OPEN_SECONDS)
+		for _, bid in Tenders.rivalBids(rng, profile, tender) do
+			assert(bid.unitPrice >= Tenders.minBid(model), "oferta >= minimum")
+			assert(bid.unitPrice <= tender.maxUnitPrice, "oferta <= maksimum")
+		end
+	end
+	local bids = {
+		{
+			bidder = "a",
+			unitPrice = 100,
+			reputation = 0,
+			quality = 0,
+			score = Tenders.score(100, 100, 0, 0),
+		},
+		{
+			bidder = "b",
+			unitPrice = 90,
+			reputation = 0,
+			quality = 0,
+			score = Tenders.score(90, 100, 0, 0),
+		},
+		{
+			bidder = "c",
+			unitPrice = 105,
+			reputation = 1000,
+			quality = 10,
+			score = Tenders.score(105, 100, 1000, 10),
+		},
+	}
+	local winner = Tenders.winner(bids)
+	assert(winner, "zwycięzca")
+	eq(winner.bidder, "c", "reputacja i jakość pokonują niewielką różnicę ceny")
+	eq(Tenders.winner({}), nil)
+end)
+
+test("ekonomia: wartość firmy i bonus kontraktów z badań", function()
+	local profile = Schema.newProfile(0)
+	profile.factories.kowno =
+		{ lines = { Production.newLine(), Production.newLine() }, builtAt = 0 }
+	eq(Economy.companyValue(profile), Config.STARTING_MONEY + 80_000 + Config.LINE_COST_BASE)
+	profile.research.t_sprzedaz = true
+	eq(Economy.contractSlots(profile), Config.MAX_ACTIVE_CONTRACTS + 1)
+	profile.research.t_magazyn = true
+	eq(Production.warehouseCapacity(profile), Config.WAREHOUSE_PER_FACTORY + 10)
 end)
 
 test("format", function()

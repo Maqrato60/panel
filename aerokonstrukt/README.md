@@ -21,6 +21,20 @@ odblokowuje coraz większe maszyny.
 - **Ekonomia** — utrzymanie fabryk i linii co „miesiąc” (60 s gry, tylko online),
   sprzedaż na wolnym rynku po 65% ceny bazowej, podatek wg siedziby.
 
+## Rozgrywka (etap 2)
+
+- **Badania** — 12 technologii w gałęziach Produkcja, Logistyka, Handel, Konstrukcja,
+  Napęd i Awionika: szybsza produkcja, tańsze materiały, większy magazyn, więcej
+  kontraktów naraz i nowe podzespoły. Laboratorium prowadzi jedno badanie naraz.
+- **Własne modele** — w biurze konstrukcyjnym łączysz model bazowy z podzespołami
+  (napęd, awionika, konstrukcja). Projekt ma własny czas budowy, koszt i jakość;
+  pasuje do kontraktów na model bazowy, a każdy punkt jakości to +1% zapłaty.
+- **Konkurencja** — czterech fikcyjnych rywali rośnie razem z Tobą i podbiera oferty
+  z tablicy. **Przetargi**: duże zamówienia z licytacją ceny; wygrywa najlepszy
+  bilans ceny, reputacji i jakości projektu. Ranking firm według wartości.
+- **Fabryka 3D** — każdy gracz dostaje działkę z halami (po jednej na fabrykę),
+  liniami z aktualnie budowaną maszyną, lampkami stanu i płytą z gotowymi maszynami.
+
 ## Architektura
 
 Serwer decyduje o wszystkim; klient wyświetla migawkę stanu i wysyła prośby.
@@ -32,7 +46,8 @@ src/shared/            → ReplicatedStorage.Shared
   Catalog.luau         lokalizacje, modele, klienci
   Format.luau          formatowanie pieniędzy i czasu
   Logic/               czysta logika (testowana poza Robloxem)
-    Production, Economy, Contracts, Schema, Validate
+    Production, Economy, Contracts, Schema, Validate,
+    Products (modele + projekty), Research, Tenders
 src/server/            → ServerScriptService.Server
   init.server.luau     start w dwóch fazach (init → start), jawna kolejność
   Systems/
@@ -41,6 +56,9 @@ src/server/            → ServerScriptService.Server
     StateSync          migawka stanu do klienta (łączona w obrębie klatki)
     Company            fabryki, linie, produkcja, rynek, utrzymanie
     ContractBoard      oferty, podpisywanie, dostawy, terminy
+    Lab                badania i biuro konstrukcyjne (projekty)
+    Competition        rywale AI, przetargi, przejmowanie ofert
+    World              działki i hale 3D budowane z części
 src/client/            → StarterPlayerScripts.Client
   Controllers/
     ClientState        ostatnia migawka, czas serwera, wywoływanie akcji
@@ -80,5 +98,5 @@ tests/run.luau         testy logiki (`luau tests/run.luau`)
 
 ## Dalsze etapy
 
-Badania i projektowanie własnych modeli, konkurencja AI i przetargi, certyfikacja,
-kredyty, fabryka w 3D, piloci testowi, rynek części.
+Certyfikacja i loty testowe, kredyty, awarie i serwis, rynek części, wspólne
+przetargi wielu graczy, animowane linie produkcyjne.

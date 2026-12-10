@@ -11,6 +11,7 @@ type Customer = Types.Customer
 type Model = Types.Model
 type Profile = Types.Profile
 type Rng = Types.Rng
+type Spec = Types.Spec
 
 local Contracts = {}
 
@@ -70,16 +71,23 @@ function Contracts.generateOffer(rng: Rng, reputation: number, now: number, id: 
 	}
 end
 
--- Kwota za jedną dostarczoną sztukę (z premią regionalną, przed podatkiem).
--- Zaliczka jest odliczana proporcjonalnie, żeby suma wypłat = wartość kontraktu.
-function Contracts.unitPayout(profile: Profile, contract: Contract): number
+-- Kwota za jedną dostarczoną sztukę danego produktu (przed podatkiem): cena kontraktu
+-- + premia za jakość projektu + premia regionalna. Zaliczka jest odliczana proporcjonalnie,
+-- żeby bez premii suma wypłat = wartość kontraktu.
+function Contracts.unitPayout(profile: Profile, contract: Contract, spec: Spec): number
 	local customer = Catalog.Customers[contract.customerId]
-	local price = contract.unitPrice
+	local multiplier = 1 + math.max(0, spec.quality) / 100
 	if customer and Economy.ownsRegion(profile, customer.region) then
-		price = math.floor(price * (1 + Config.REGION_BONUS))
+		multiplier += Config.REGION_BONUS
 	end
+	local price = math.floor(contract.unitPrice * multiplier)
 	local advancePerUnit = contract.advance / contract.quantity
 	return math.max(0, math.floor(price - advancePerUnit))
+end
+
+-- Czy produkt spełnia kontrakt (model bazowy musi się zgadzać).
+function Contracts.accepts(contract: Contract, spec: Spec): boolean
+	return spec.baseModelId == contract.modelId
 end
 
 function Contracts.findIndex(list: { Contract }, id: string): number?
