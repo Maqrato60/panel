@@ -1,0 +1,71 @@
+--!strict
+-- Schemat profilu gracza: wartości domyślne i migracje między wersjami.
+-- Dane żyją dłużej niż kod — każda zmiana struktury dostaje nową wersję i migrację.
+
+local Config = require("../Config")
+local Types = require("../Types")
+
+type Profile = Types.Profile
+
+local Schema = {}
+
+Schema.CURRENT_VERSION = 1
+
+function Schema.newProfile(now: number): Profile
+	return {
+		version = Schema.CURRENT_VERSION,
+		money = Config.STARTING_MONEY,
+		reputation = 0,
+		hq = nil,
+		factories = {},
+		inventory = {},
+		offers = {},
+		contracts = {},
+		nextId = 1,
+		nextOfferRefreshAt = 0,
+		lastUpkeepAt = now,
+		stats = {
+			unitsBuilt = 0,
+			revenue = 0,
+			contractsCompleted = 0,
+			contractsFailed = 0,
+		},
+		createdAt = now,
+	}
+end
+
+-- Migracje: MIGRATIONS[n] przenosi dane z wersji n do n + 1.
+local MIGRATIONS: { [number]: (any) -> any } = {}
+
+function Schema.migrate(data: any): Profile
+	if typeof(data) ~= "table" or typeof(data.version) ~= "number" then
+		error("profil bez wersji")
+	end
+	if data.version > Schema.CURRENT_VERSION then
+		-- Nowszy serwer zapisał dane; ten (starszy) nie może ich bezpiecznie nadpisać.
+		error(`profil w wersji {data.version} jest nowszy niż {Schema.CURRENT_VERSION}`)
+	end
+	while data.version < Schema.CURRENT_VERSION do
+		local step = MIGRATIONS[data.version]
+		if not step then
+			error(`brak migracji z wersji {data.version}`)
+		end
+		data = step(data)
+		data.version += 1
+	end
+	return data :: Profile
+end
+
+-- Głęboka kopia danych JSON (bez metatabel i cykli).
+function Schema.deepCopy<T>(value: T): T
+	if typeof(value) ~= "table" then
+		return value
+	end
+	local copy = {}
+	for key, item in value :: any do
+		copy[key] = Schema.deepCopy(item)
+	end
+	return copy :: any
+end
+
+return table.freeze(Schema)

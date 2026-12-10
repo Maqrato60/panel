@@ -1,0 +1,84 @@
+# AeroKonstrukt
+
+Gra na Roblox, w której prowadzisz firmę produkującą statki powietrzne: drony,
+helikoptery i samoloty. Wybierasz lokalizację siedziby, budujesz fabryki i linie
+produkcyjne, podpisujesz kontrakty z klientami i dbasz o reputację, która
+odblokowuje coraz większe maszyny.
+
+## Rozgrywka (etap 1)
+
+- **Siedziba i fabryki** — 6 lokalizacji (PL, CZ, LT, FR, DE) różniących się kosztem
+  budowy, szybkością produkcji, ceną materiałów, płacami, podatkiem i liczbą linii.
+  Pierwsza hala jest darmowa i staje się siedzibą (od niej liczony jest podatek).
+- **Produkcja** — każda linia ma kolejkę jednego modelu. Materiały płacisz z góry,
+  anulowanie zwraca 50%. Produkcja biegnie także, gdy nie grasz. Pełny magazyn
+  wstrzymuje linię.
+- **Modele** — 9 maszyn: drony (Wróbel, Pelikan, Żuraw, Sokół), helikoptery
+  (Osa, Kondor) i samoloty (Jaskółka, Albatros, Orlik). Większe wymagają reputacji.
+- **Kontrakty** — oferty od fikcyjnych klientów: zaliczka przy podpisaniu, płatność
+  za każdą dostarczoną sztukę, premia 10% w regionie, gdzie masz fabrykę, kara
+  i utrata reputacji po terminie. Reputacja zwiększa też limit aktywnych kontraktów.
+- **Ekonomia** — utrzymanie fabryk i linii co „miesiąc” (60 s gry, tylko online),
+  sprzedaż na wolnym rynku po 65% ceny bazowej, podatek wg siedziby.
+
+## Architektura
+
+Serwer decyduje o wszystkim; klient wyświetla migawkę stanu i wysyła prośby.
+
+```
+src/shared/            → ReplicatedStorage.Shared
+  Types.luau           typy wspólne (profil, kontrakt, migawka)
+  Config.luau          wartości do strojenia
+  Catalog.luau         lokalizacje, modele, klienci
+  Format.luau          formatowanie pieniędzy i czasu
+  Logic/               czysta logika (testowana poza Robloxem)
+    Production, Economy, Contracts, Schema, Validate
+src/server/            → ServerScriptService.Server
+  init.server.luau     start w dwóch fazach (init → start), jawna kolejność
+  Systems/
+    Net                remote'y + limit wywołań na gracza
+    PlayerData         DataStore: UpdateAsync, blokada sesji, autozapis, BindToClose, migracje
+    StateSync          migawka stanu do klienta (łączona w obrębie klatki)
+    Company            fabryki, linie, produkcja, rynek, utrzymanie
+    ContractBoard      oferty, podpisywanie, dostawy, terminy
+src/client/            → StarterPlayerScripts.Client
+  Controllers/
+    ClientState        ostatnia migawka, czas serwera, wywoływanie akcji
+    GameUI             interfejs w zakładkach + ekran wyboru siedziby
+tests/run.luau         testy logiki (`luau tests/run.luau`)
+```
+
+### Bezpieczeństwo
+
+- Każda akcja klienta to `RemoteFunction` z limitem wywołań, `pcall` i walidacją
+  typ → zakres → uprawnienie → wiarygodność. Ceny i parametry pochodzą wyłącznie
+  z katalogu na serwerze.
+- Liczby są sprawdzane pod kątem NaN, nieskończoności i ułamków; identyfikatory —
+  długości i dozwolonych znaków.
+
+### Zapis danych
+
+- Jeden klucz na gracza (`u_<UserId>`), tylko `UpdateAsync` z ponowieniami.
+- Blokada sesji (JobId + czas) chroni przed duplikacją przy przeskakiwaniu między
+  serwerami; nieudane wczytanie wyrzuca gracza zamiast nadpisać dane pustym profilem.
+- W Studio bez dostępu do API gra działa na profilu tymczasowym (widać ostrzeżenie).
+  Aby testować zapis w Studio: Game Settings → Security → Enable Studio Access to API Services.
+
+## Uruchomienie
+
+1. Narzędzia: `rokit install` (Rojo, Selene, StyLua, luau-lsp).
+2. `rojo serve`, a w Roblox Studio połącz się wtyczką Rojo.
+3. Albo zbuduj plik miejsca: `rojo build -o AeroKonstrukt.rbxlx`.
+
+## Sprawdzenia (to samo robi CI)
+
+- Format: `stylua --check src tests`
+- Lint: `selene src`
+- Typy: `rojo sourcemap -o sourcemap.json` i
+  `luau-lsp analyze --definitions=globalTypes.d.luau --sourcemap=sourcemap.json src`
+- Testy logiki: `luau tests/run.luau`
+
+## Dalsze etapy
+
+Badania i projektowanie własnych modeli, konkurencja AI i przetargi, certyfikacja,
+kredyty, fabryka w 3D, piloci testowi, rynek części.
