@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Magnat lotniczy</title>
+<meta name="claude:search" content="Turowa gra ekonomiczna po polsku: prowadzisz linię lotniczą na mapie świata. Zakładasz nową firmę albo przejmujesz istniejącego przewoźnika, otwierasz bazy, trasy, kupujesz samoloty, lotniska i rywali, rzucasz kostką o zgody. Co kwartał 2 ruchy, potem szybkie ruchy rywali, awarie i raport narratora. Magnat lotniczy, tycoon, airline manager.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: dyspozytornia linii lotniczej — rzeczowo, z humorem narratora
+   IDEA: tablica operacyjna nad mapą tras, jak ekran w centrum kontroli ruchu
+   PICTURE: mapa świata z lotniskami i łukami tras w kolorach firm
+   COLOUR and TYPE: morze błękit/noc, ląd jasny, czerwień lotnicza jako akcent; Barlow Condensed + Barlow
+   LAYOUT: pasek akcji u góry, mapa na całym ekranie, panel lotniska z boku / od dołu, narrator w rogu */
+:root{color-scheme:light dark;--sea:light-dark(#a3cfdd,#0f2735);--land:light-dark(#f6f4ec,#22414c);--coast:light-dark(#c7c1a9,#35606d);
+--bg:light-dark(#fff,#0d1c25);--ink:light-dark(#10212a,#e8eff2);--mut:light-dark(#5a6c74,#94a8b1);--line:light-dark(#dfe5e8,#284653);
+--card:light-dark(#fff,#13293a);--soft:light-dark(#f2f5f6,#183444);--bar:#0f1e27;--acc:#e0352b;--ok:#1f9d55;--warn:#d98e04}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #4aa3ff;outline-offset:2px}
+.bar{background:var(--bar);color:#fff;display:flex;align-items:stretch;gap:2px;overflow-x:auto;scrollbar-width:none;flex:none;padding:0 6px}
+.bar::-webkit-scrollbar{display:none}
+.me{display:flex;align-items:center;gap:8px;padding:6px 10px 6px 4px;flex:none;border-right:1px solid #ffffff22}
+.dot{width:14px;height:14px;border-radius:50%;flex:none;box-shadow:0 0 0 2px #fff3}
+.me b{font-family:"Barlow Condensed";font-size:19px;display:block;line-height:1;white-space:nowrap}
+.me small{color:#b9c8cf;font-size:13px;white-space:nowrap}
+.date{padding:6px 12px;flex:none;display:flex;flex-direction:column;justify-content:center;border-right:1px solid #ffffff22}
+.date b{font-family:"Barlow Condensed";font-size:18px;line-height:1;white-space:nowrap}
+.mv{display:flex;gap:4px;margin-top:4px}.mv i{width:10px;height:10px;border-radius:50%;background:#ffffff30}.mv i.on{background:#ffd23f}
+.act{flex:none;background:none;border:0;padding:6px 9px;min-width:62px;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border-radius:8px;color:#fff}
+.act span{font-size:20px;line-height:1}.act em{font-style:normal;font-size:13px;color:#cfdade;white-space:nowrap}
+.act:hover{background:#ffffff14}
+.act.end{background:var(--acc);margin:6px 2px 6px 8px;min-height:40px;padding:4px 12px}.act.end em{color:#fff}
+main{position:relative;flex:1}
+#map{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block;background:var(--sea);cursor:grab}
+#map.drag{cursor:grabbing}
+.lbl{font:600 11px Barlow;fill:var(--ink);paint-order:stroke;stroke:var(--land);stroke-width:3px;pointer-events:none}
+.zoom{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:6px}
+.zoom button,.tog{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:20px;box-shadow:0 2px 8px #0002}
+.tog{width:auto;padding:0 12px;font-size:14px}
+.feed{position:absolute;left:12px;bottom:12px;width:min(390px,calc(100% - 80px));background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 24px #0003;overflow:hidden}
+.feed h3{font-size:16px;padding:8px 12px;background:var(--soft);display:flex;justify-content:space-between;align-items:center}
+.feed h3 button{background:none;border:0;font-size:14px;color:var(--mut);min-height:32px}
+.feed ul{list-style:none;margin:0;padding:6px 12px 10px;max-height:118px;overflow:auto;font-size:14px}
+.feed.big ul{max-height:46vh}
+.feed li{padding:3px 0;border-bottom:1px dashed var(--line)}.feed li:last-child{border:0}
+.feed li small{color:var(--mut)}
+.sheet{position:absolute;top:12px;right:68px;width:340px;max-height:calc(100% - 24px);overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 30px #0003;padding:14px;display:none}
+.sheet.on{display:block}
+.x{float:right;background:none;border:0;font-size:22px;width:40px;height:40px;margin:-8px -8px 0 0;color:var(--mut)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:14px;margin:10px 0}.kv dt{color:var(--mut)}.kv dd{margin:0;text-align:right}
+.btn{display:block;width:100%;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--soft);font-weight:600;margin-top:8px;padding:8px 12px;text-align:left}
+.btn.pri{background:var(--acc);color:#fff;border-color:var(--acc);text-align:center}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn small{display:block;font-weight:400;color:inherit;opacity:.75;font-size:13px}
+.ov{position:fixed;inset:0;background:#06121a99;display:none;align-items:center;justify-content:center;padding:14px;z-index:20}
+.ov.on{display:flex}
+.md{background:var(--card);border-radius:16px;width:min(600px,100%);max-height:100%;overflow:auto;padding:18px;box-shadow:0 20px 60px #0006}
+.md h2{font-size:28px;margin-bottom:6px}.md p{margin:6px 0}
+.mut{color:var(--mut);font-size:14px}
+label.f{display:block;margin-top:10px;font-size:14px;color:var(--mut)}
+input,select{width:100%;font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:6px 10px;margin-top:4px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tbl{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}.tbl td,.tbl th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
+.tbl .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tbl th{color:var(--mut);font-weight:500}
+.pos{color:var(--ok)}.neg{color:var(--acc)}
+.mini{min-width:36px;min-height:36px;border-radius:8px;border:1px solid var(--line);background:var(--soft);font-weight:700}
+.tabs{display:flex;gap:6px;margin:8px 0;overflow-x:auto}.tabs button{flex:none;min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--line);background:var(--soft)}.tabs .on{background:var(--ink);color:var(--bg)}
+.die{width:96px;height:96px;margin:16px auto;display:block}
+.die.spin{animation:sp .12s linear infinite}@keyframes sp{50%{transform:rotate(14deg) scale(.94)}}
+.res{text-align:center;font-size:20px;font-weight:700;font-family:"Barlow Condensed"}
+.rep li{animation:in .3s both}@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.rep{list-style:none;padding:0;margin:6px 0;font-size:14px}.rep li{padding:5px 0;border-bottom:1px solid var(--line)}
+.sec{margin-top:14px;font-size:18px}
+.bars{display:flex;align-items:flex-end;gap:3px;height:70px;margin-top:8px}.bars i{flex:1;background:var(--ok);border-radius:3px 3px 0 0;min-height:2px}.bars i.ng{background:var(--acc)}
+.start{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:14px;background:linear-gradient(#0f1e27ee,#0f1e27cc)}
+.start .md{width:min(760px,100%)}
+.hero{font-size:clamp(36px,7vw,52px);color:var(--acc)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;margin-top:10px}
+.al{border:1px solid var(--line);border-radius:12px;padding:10px;text-align:left;background:var(--soft);min-height:44px}
+.al b{display:flex;gap:6px;align-items:center;font-family:"Barlow Condensed";font-size:18px}.al small{display:block;color:var(--mut);font-size:13px}
+.sw{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.sw button{width:36px;height:36px;border-radius:50%;border:3px solid transparent}.sw button.on{border-color:var(--ink)}
+.toast{position:fixed;top:72px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:40;font-size:15px;display:none;max-width:90vw}
+@media(max-width:700px){.sheet{top:auto;bottom:0;right:0;left:0;width:auto;max-height:58%;border-radius:16px 16px 0 0}.feed{bottom:64px}.feed ul{max-height:52px}.zoom{bottom:auto;top:12px}}
+@media(prefers-reduced-motion:reduce){.rep li,.die.spin{animation:none}}
+</style></head><body>
+<header class="bar" id="bar"></header>
+<main>
+<svg id="map" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
+<defs><path id="land" d="__LAND__"/></defs>
+<rect x="-2000" y="-1000" width="5000" height="3000" fill="var(--sea)"/>
+<g fill="var(--land)" stroke="var(--coast)" stroke-width=".4"><use href="#land" x="-1000"/><use href="#land"/><use href="#land" x="1000"/></g>
+<g id="grat" stroke="#ffffff30" stroke-width=".3" fill="none"></g>
+<g id="rts" fill="none" stroke-linecap="round"></g><g id="aps"></g>
+</svg>
+<div class="zoom"><button id="zi" aria-label="Przybliż">＋</button><button id="zo" aria-label="Oddal">－</button><button id="tg" class="tog" aria-label="Pokaż trasy rywali">👁</button></div>
+<section class="feed" id="feed"><h3>📣 Narrator <button id="fx">rozwiń</button></h3><ul id="log"></ul></section>
+<aside class="sheet" id="sheet"></aside>
+</main>
+<div class="ov" id="ov"><div class="md" id="md"></div></div>
+<div class="start" id="start"><div class="md" id="sm"></div></div>
+<div class="toast" id="toast"></div>
+<script>
+{
+const W=1000,H=500,LT=80,LB=-60,KEY='magnat-lotniczy-v1';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const P=(lo,la)=>[(lo+180)/360*W,(LT-la)/(LT-LB)*H];
+const d6=()=>1+Math.floor(Math.random()*6);
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const R=(a,b)=>a+Math.random()*(b-a);
+const nf=(x,d=2)=>x.toLocaleString('pl-PL',{minimumFractionDigits:d,maximumFractionDigits:d});
+const fm=x=>Math.abs(x)<1?nf(x*1000,0)+' mln':nf(x,Math.abs(x)>=1000?0:2)+' mld';
+const sum=o=>Object.values(o).reduce((a,b)=>a+b,0);
+
+const AP_RAW=`WAW|Warszawa Chopin|PL|52.17|20.97|6
+KRK|Kraków|PL|50.08|19.78|4
+GDN|Gdańsk|PL|54.38|18.47|3
+KTW|Katowice|PL|50.47|19.08|3
+WRO|Wrocław|PL|51.10|16.88|3
+LHR|Londyn Heathrow|GB|51.47|-0.45|10
+CDG|Paryż CDG|FR|49.01|2.55|10
+FRA|Frankfurt|DE|50.03|8.57|9
+MUC|Monachium|DE|48.35|11.79|7
+AMS|Amsterdam|NL|52.31|4.76|9
+MAD|Madryt|ES|40.47|-3.56|8
+BCN|Barcelona|ES|41.30|2.08|7
+FCO|Rzym|IT|41.80|12.25|7
+MXP|Mediolan|IT|45.63|8.72|6
+ZRH|Zurych|CH|47.46|8.55|6
+VIE|Wiedeń|AT|48.11|16.57|6
+PRG|Praga|CZ|50.10|14.26|5
+BUD|Budapeszt|HU|47.44|19.26|5
+DUB|Dublin|IE|53.42|-6.27|6
+CPH|Kopenhaga|DK|55.62|12.65|6
+OSL|Oslo|NO|60.19|11.10|5
+ARN|Sztokholm|SE|59.65|17.92|5
+HEL|Helsinki|FI|60.32|24.96|5
+LIS|Lizbona|PT|38.77|-9.13|6
+ATH|Ateny|GR|37.94|23.94|6
+IST|Stambuł|TR|41.26|28.74|9
+DXB|Dubaj|AE|25.25|55.36|10
+DOH|Doha|QA|25.27|51.61|8
+RUH|Rijad|SA|24.96|46.70|6
+CAI|Kair|EG|30.12|31.41|6
+ADD|Addis Abeba|ET|8.98|38.80|5
+JNB|Johannesburg|ZA|-26.14|28.24|6
+LOS|Lagos|NG|6.58|3.32|5
+NBO|Nairobi|KE|-1.32|36.93|5
+CMN|Casablanca|MA|33.37|-7.59|5
+DEL|Delhi|IN|28.56|77.10|9
+BOM|Bombaj|IN|19.09|72.87|8
+SIN|Singapur|SG|1.36|103.99|9
+BKK|Bangkok|TH|13.69|100.75|8
+KUL|Kuala Lumpur|MY|2.75|101.71|7
+CGK|Dżakarta|ID|-6.13|106.66|7
+SGN|Ho Chi Minh|VN|10.82|106.65|6
+MNL|Manila|PH|14.51|121.02|6
+HKG|Hongkong|HK|22.31|113.91|9
+PEK|Pekin|CN|40.08|116.58|10
+PVG|Szanghaj|CN|31.14|121.81|10
+CAN|Kanton|CN|23.39|113.30|8
+ICN|Seul|KR|37.46|126.44|9
+HND|Tokio Haneda|JP|35.55|139.78|10
+KIX|Osaka|JP|34.43|135.24|7
+TPE|Tajpej|TW|25.08|121.23|7
+SYD|Sydney|AU|-33.94|151.18|8
+MEL|Melbourne|AU|-37.67|144.84|7
+AKL|Auckland|NZ|-37.01|174.79|5
+JFK|Nowy Jork JFK|US|40.64|-73.78|10
+LAX|Los Angeles|US|33.94|-118.41|10
+ORD|Chicago|US|41.97|-87.91|9
+ATL|Atlanta|US|33.64|-84.43|10
+DFW|Dallas|US|32.90|-97.04|9
+MIA|Miami|US|25.79|-80.29|8
+SFO|San Francisco|US|37.62|-122.38|8
+SEA|Seattle|US|47.45|-122.31|7
+DEN|Denver|US|39.86|-104.67|7
+BOS|Boston|US|42.37|-71.01|7
+YYZ|Toronto|CA|43.68|-79.63|8
+YVR|Vancouver|CA|49.19|-123.18|6
+MEX|Meksyk|MX|19.44|-99.07|8
+PTY|Panama|PA|9.07|-79.38|5
+BOG|Bogota|CO|4.70|-74.15|6
+LIM|Lima|PE|-12.02|-77.11|6
+GRU|São Paulo|BR|-23.43|-46.47|9
+GIG|Rio de Janeiro|BR|-22.81|-43.25|7
+EZE|Buenos Aires|AR|-34.82|-58.54|7
+SCL|Santiago|CL|-33.39|-70.79|6`;
+const REGS={NA:'US CA MX PA',SA:'CO PE BR AR CL',ME:'AE QA SA',AF:'EG ET ZA NG KE MA',AS:'IN SG TH MY ID VN PH HK CN KR JP TW',OC:'AU NZ'};
+const regOf=c=>{for(const k in REGS)if(REGS[k].split(' ').includes(c))return k;return 'EU'};
+const RN={EU:'Europie',NA:'Ameryce Płn.',SA:'Ameryce Płd.',ME:'na Bliskim Wschodzie',AF:'Afryce',AS:'Azji',OC:'Oceanii'};
+const STATE='AE QA SA EG ET VN'.split(' '),CHINA='CN HK'.split(' ');
+const A={};
+AP_RAW.split('\n').forEach(l=>{const [c,n,k,la,lo,s]=l.split('|');const [x,y]=P(+lo,+la);A[c]={c,n,k,la:+la,lo:+lo,s:+s,x,y,r:regOf(k)}});
+const CODES=Object.keys(A).sort((a,b)=>A[a].n.localeCompare(A[b].n,'pl'));
+const TYPES={A320:{n:'Airbus A320',seats:180,range:6100,price:.25,cask:.12},B737:{n:'Boeing 737',seats:189,range:6500,price:.24,cask:.12},
+A321:{n:'Airbus A321XLR',seats:220,range:8000,price:.31,cask:.11},B787:{n:'Boeing 787',seats:290,range:13600,price:.75,cask:.085},
+A350:{n:'Airbus A350',seats:320,range:15000,price:.85,cask:.08},B777:{n:'Boeing 777',seats:360,range:13600,price:.9,cask:.088},
+A380:{n:'Airbus A380',seats:555,range:15000,price:1.3,cask:.075},AP4:{n:'AP-4 (4 piętra)',seats:1260,range:14000,price:2.4,cask:.058,req:'ap4'},
+SST:{n:'Concorde II',seats:140,range:7500,price:1.8,cask:.22,req:'sst',sst:1}};
+const PROJ={ai:{n:'AI Pricing',d:'+8% przychodów z biletów',cost:1.2,q:2},loy:{n:'Program lojalnościowy',d:'+6% pasażerów na trasach z konkurencją',cost:.8,q:2},
+wifi:{n:'Internet satelitarny',d:'+4% przychodów',cost:.6,q:1},serv:{n:'Centrum serwisowe',d:'Awaria tylko przy 1 zamiast 1–2',cost:2.5,q:3},
+guard:{n:'Guardian',d:'Autopilot blokujący porwania, zero strat przy próbach',cost:1.5,q:3},fab:{n:'Fabryka samolotów',d:'−20% ceny nowych samolotów',cost:12,q:6},
+g2:{n:'Seria G2',d:'−35% paliwa (ok. −25% kosztu na fotel)',cost:20,q:8},ap4:{n:'AP-4 „4 piętra”',d:'Odblokowuje AP-4: 1260 miejsc',cost:18,q:8,req:'fab'},
+sst:{n:'Concorde II',d:'Cichy naddźwiękowiec, bilety ×2,5',cost:25,q:10,req:'fab'}};
+const SEED=[['LOT','LOT Polish Airlines','WAW','#1f4aa8',3,{A320:30,B787:15}],['WZZ','Wizz Air','BUD','#c6007e',4,{A321:60}],['RYR','Ryanair','DUB','#e8b500',12,{B737:120}],
+['DLH','Lufthansa','FRA','#203a63',25,{A320:110,A350:30,A380:8}],['AFK','Air France-KLM','CDG','#3b82f6',22,{A320:100,B777:40}],['BAW','British Airways','LHR','#9b1c2c',20,{A320:80,B777:40,A380:12}],
+['UAE','Emirates','DXB','#d71920',45,{B777:100,A380:60},'s'],['QTR','Qatar Airways','DOH','#6d0f3c',35,{B787:30,A350:40,B777:30},'s'],['THY','Turkish Airlines','IST','#ff6f61',18,{A320:100,A350:30}],
+['DAL','Delta','ATL','#0e5aa7',40,{A320:150,A350:30}],['UAL','United','ORD','#4f6d8f',35,{B737:150,B787:40}],['AAL','American','DFW','#8a99a6',30,{A321:150,B777:30}],
+['SIA','Singapore Airlines','SIN','#f59e0b',25,{A350:50,A380:10}],['CPA','Cathay Pacific','HKG','#0f766e',18,{A350:40,B777:30},'c'],['QFA','Qantas','SYD','#ef4444',15,{B737:50,B787:15,A380:8}],
+['ANA','ANA','HND','#1e40af',20,{B787:50,B737:40}],['LTM','LATAM','GRU','#be185d',12,{A320:100,B787:20}],['AIC','Air India','DEL','#ea580c',10,{A320:80,B787:25}],
+['SVA','Saudia','RUH','#15803d',20,{A320:50,B777:30},'s']];
+const COLORS=['#e0352b','#16a34a','#7c3aed','#0891b2','#db2777','#f97316','#111827','#65a30d'];
+const FAILS=['zderzenie z ptakiem','wyciek paliwa','wybuch silnika (opanowany)','oderwanie łopatki wentylatora','pożar w luku bagażowym (ugaszony)','uszkodzenie skrzydła na ziemi','awaria hydrauliki','pęknięta szyba kokpitu'];
+const EVENTS=[
+{t:'☀️ Boom wakacyjny w {r}: +15% popytu',f:m=>{m.reg=pick(['EU','NA','AS']);m.rm=1.15}},
+{t:'🌋 Pył wulkaniczny w {r}: −20% popytu',f:m=>{m.reg=pick(['EU','AS','SA']);m.rm=.8}},
+{t:'⛽ Ropa drożeje: +15% kosztów paliwa',f:m=>m.fuel=1.15},{t:'⛽ Tania ropa: −12% kosztów paliwa',f:m=>m.fuel=.88},
+{t:'📈 Hossa na świecie: +10% popytu',f:m=>m.dg=1.1},{t:'🤧 Sezon grypowy: −8% popytu',f:m=>m.dg=.92},
+{t:'✊ Strajk kontrolerów w {a}: −40% ruchu',f:m=>{m.ap=pick(['CDG','FRA','LHR','FCO','MAD','JFK']);m.am=.6}}];
+
+let G=null,vb={x:0,y:0,w:1000,h:500},showRiv=true,sel=null,busy=false;
+const me=()=>G.cos.find(c=>c.id===G.me);
+const co=id=>G.cos.find(c=>c.id===id);
+const rivals=()=>G.cos.filter(c=>c.alive&&c.id!==G.me);
+const has=(c,p)=>c.proj[p]&&c.proj[p].left<=0;
+const dist=(a,b)=>{const p=Math.PI/180,A1=A[a],B1=A[b],dl=(B1.la-A1.la)*p,dn=(B1.lo-A1.lo)*p,h=Math.sin(dl/2)**2+Math.cos(A1.la*p)*Math.cos(B1.la*p)*Math.sin(dn/2)**2;return 2*6371*Math.asin(Math.sqrt(h))};
+const trips=d=>90*(11+5*Math.min(1,d/6000))/(d/820+1.2);
+const price=(c,t)=>TYPES[t].price*(has(c,'fab')?.8:1);
+const capOf=r=>TYPES[r.t].seats*trips(r.d)*Math.max(0,r.n-(r.g||0));
+const fleetN=c=>sum(c.fleet)+c.routes.reduce((a,r)=>a+r.n,0);
+const apPrice=a=>.3*A[a].s*A[a].s;
+const pk=(a,b)=>a<b?a+b:b+a;
+function value(c){let v=c.cash-c.debt;for(const t in c.fleet)v+=c.fleet[t]*TYPES[t].price*.8;for(const r of c.routes)v+=r.n*TYPES[r.t].price*.8;
+ for(const a in G.ap)if(G.ap[a]===c.id)v+=apPrice(a)*.8;for(const p in c.proj)if(c.proj[p].left<=0)v+=PROJ[p].cost*.5;return v}
+function demand(a,b,d){const m=G.mods;let k=2*9000*A[a].s*A[b].s/(1+d/5000)*(d<600?.6:1)*(m.dg||1);
+ if(m.reg){if(A[a].r===m.reg)k*=m.rm;if(A[b].r===m.reg)k*=m.rm}if(m.ap&&(a===m.ap||b===m.ap))k*=m.am;return k}
+function mkRoute(c,a,b,t,n,src){return {id:Math.random().toString(36).slice(2,8),a,b,t,n,d:Math.round(dist(a,b)),src:src||c.id,g:0,lp:0,lf:0}}
+
+// --- ekonomia ---
+function econ(){
+ const pairs={},out={};
+ for(const c of G.cos){if(!c.alive)continue;out[c.id]={rev:0,cost:0,fin:0,fees:0,ap:0,proj:0,cond:0,share:0,apBy:{}};
+  for(const r of c.routes){const k=pk(r.a,r.b)+(TYPES[r.t].sst?'S':'');(pairs[k]??={cap:0,w:0,cos:new Set()});const cp=capOf(r);pairs[k].cap+=cp;pairs[k].w+=cp*(has(c,'loy')?1.06:1);pairs[k].cos.add(c.id)}}
+ for(const c of G.cos){if(!c.alive)continue;const o=out[c.id];
+  for(const r of c.routes){const T=TYPES[r.t],k=pk(r.a,r.b)+(T.sst?'S':''),p=pairs[k],cp=capOf(r);
+   const D=demand(r.a,r.b,r.d)*(T.sst?.08:1),w=cp*(has(c,'loy')?1.06:1),pax=Math.min(cp*.92,D*(p.w?w/p.w:0));
+   const n=p.cos.size,fare=(130+.36*r.d)/(1+.07*(n-1))*(T.sst?2.5:1)*(has(c,'ai')?1.08:1)*(has(c,'wifi')?1.04:1);
+   const rev=pax*fare/1e9,cost=cp*r.d*T.cask*(has(c,'g2')?.75:1)*(G.mods.fuel||1)/1e9+r.n*T.price*.015;
+   let fee=0;for(const e of [r.a,r.b]){const ow=G.ap[e];if(ow&&ow!==c.id&&out[ow]){const f=rev*.04;fee+=f;out[ow].ap+=f;out[ow].apBy[e]=(out[ow].apBy[e]||0)+f}}
+   r.lf=cp?pax/cp:0;r.lp=rev-cost-fee;o.rev+=rev;o.cost+=cost;o.fees+=fee}
+  for(const t in c.fleet)o.cost+=c.fleet[t]*TYPES[t].price*.006;
+  for(const p in c.proj)if(c.proj[p].left>0)o.proj+=PROJ[p].cost/PROJ[p].q;
+  o.fin=c.debt*.025}
+ for(const a in G.ap){const ow=G.ap[a];if(ow&&out[ow]){const f=A[a].s*.015;out[ow].ap+=f;out[ow].apBy[a]=(out[ow].apBy[a]||0)+f}}
+ for(const c of G.cos){if(!c.alive)continue;const o=out[c.id];
+  for(const k of c.conds){if(k.kind==='fee')o.cond+=k.val;
+   if(k.kind==='share')o.share+=k.val*Math.max(0,c.routes.filter(r=>r.src===k.ref).reduce((s,r)=>s+r.lp,0));
+   if(k.kind==='ap')o.share+=k.val*(o.apBy[k.ref]||0)}
+  o.profit=o.rev-o.cost-o.fees+o.ap-o.proj-o.fin-o.cond-o.share}
+ return out}
+function estimate(c,a,b,t,n){const r=mkRoute(c,a,b,t,n);c.routes.push(r);econ();c.routes.pop();const v={p:r.lp,lf:r.lf};econ();return v}
+
+// --- nowa gra ---
+function seedRoutes(c){
+ for(const t in c.fleet){let left=Math.round(c.fleet[t]*.92);const T=TYPES[t],wide=T.range>9000,ideal=wide?8000:1300;
+  const cand=CODES.filter(x=>x!==c.hub).map(x=>({x,d:dist(c.hub,x)})).filter(o=>o.d>=450&&o.d<=T.range&&(!wide||o.d>2500)&&!c.routes.some(r=>r.b===o.x))
+   .map(o=>({...o,sc:A[o.x].s**1.6/(1+Math.abs(o.d-ideal)/ideal)*R(.8,1.2)})).sort((p,q)=>q.sc-p.sc);
+  const per=Math.max(2,Math.min(10,Math.round(c.fleet[t]/10)));
+  for(const o of cand){if(left<=0)break;const n=Math.min(left,per);c.routes.push(mkRoute(c,c.hub,o.x,t,n));left-=n;c.fleet[t]-=n}}}
+function newCo(id,name,hub,color,cash,fleet,kind,ai){return {id,name,hub,color,cash,debt:0,fleet:{...fleet},routes:[],bases:[hub],ok:[],proj:{},conds:[],alive:true,ai,state:kind==='s',cn:kind==='c',hist:[],last:null}}
+function newGame(opt){
+ G={year:1,q:1,moves:2,me:null,cos:[],ap:{},mods:{},log:[]};
+ for(const s of SEED){if(opt.take===s[0])continue;const c=newCo(s[0],s[1],s[2],s[3],s[4],s[5],s[6],true);seedRoutes(c);G.cos.push(c)}
+ let m;
+ if(opt.take){const s=SEED.find(x=>x[0]===opt.take);m=newCo(s[0],s[1],s[2],s[3],s[4],s[5],s[6],false);seedRoutes(m)}
+ else m=newCo('ME',opt.name,opt.hub,opt.color,6,{A320:10},'',false);
+ G.cos.unshift(m);G.me=m.id;econ();
+ say(`🎬 Witaj w fotelu prezesa <b>${esc(m.name)}</b>! Baza: ${A[m.hub].n}. Masz ${fm(m.cash)} i ${fleetN(m)} samolotów. Co kwartał 2 ruchy — potem ruszają rywale.`);
+ if(!opt.take)say('💡 Zacznij od trasy ✈️: wybierz cel z bazy i przydziel samoloty. Wolne maszyny tylko kosztują.');
+ center(m.hub,380);save();ui()}
+function say(t){G.log.unshift({t,d:`R${G.year} kw.${G.q}`});G.log.length=Math.min(G.log.length,120);drawLog()}
+
+// --- ruchy ---
+function useMove(){G.moves--;ui();save();if(G.moves<=0)setTimeout(endQuarter,700)}
+const KT={normal:'Zwykła: 1 odmowa · 2–3 zgoda z warunkami · 4–6 pełna zgoda',state:'Państwowa: 1–4 odmowa · 5 z warunkami · 6 pełna',china:'Chiny: tylko 6 = zgoda',reneg:'Renegocjacja: 4–6 warunki znikają · 1–3 bez zmian'};
+function consent(kind,v){if(kind==='china')return v===6?'full':'no';if(kind==='state')return v===6?'full':v===5?'cond':'no';return v>=4?'full':v>=2?'cond':'no'}
+function dieSVG(n){const p={1:[[50,50]],2:[[28,28],[72,72]],3:[[28,28],[50,50],[72,72]],4:[[28,28],[72,28],[28,72],[72,72]],5:[[28,28],[72,28],[50,50],[28,72],[72,72]],6:[[28,26],[72,26],[28,50],[72,50],[28,74],[72,74]]}[n];
+ return `<svg viewBox="0 0 100 100"><rect x="4" y="4" width="92" height="92" rx="18" fill="#fff" stroke="#10212a" stroke-width="4"/>${p.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="8" fill="${n===1?'#e0352b':'#10212a'}"/>`).join('')}</svg>`}
+function roll(title,kind,body,done){
+ modal(`<h2>${title}</h2>${body}<p class="mut">🎲 ${KT[kind]}</p><div class="die" id="die">${dieSVG(6)}</div><div class="res" id="dres">Rzut kostką zabiera 1 ruch</div><button class="btn pri" id="dgo">🎲 Rzuć kostką</button><button class="btn" id="dno" style="text-align:center">Anuluj</button>`);
+ $('#dno').onclick=close;
+ $('#dgo').onclick=()=>{$('#dgo').disabled=true;$('#dno').remove();const el=$('#die');el.classList.add('spin');let i=0;
+  const t=setInterval(()=>{el.innerHTML=dieSVG(d6());if(++i>9){clearInterval(t);el.classList.remove('spin');const v=d6();el.innerHTML=dieSVG(v);
+   const o=kind==='reneg'?(v>=4?'full':'no'):consent(kind,v);const msg=done(o,v);$('#dres').innerHTML=msg;
+   const b=$('#dgo');b.disabled=false;b.textContent='OK';b.onclick=()=>{close();useMove()};say(`🎲 Wyrzucono ${v}: ${msg}`)}},70)}}
+const OUT={no:'❌ Odmowa',cond:'⚠️ Zgoda z warunkami',full:'✅ Pełna zgoda'};
+function doBase(a){const c=me(),cost=.02*A[a].s;
+ if(c.ok.includes(A[a].k)){c.cash-=cost;c.bases.push(a);say(`🏠 ${A[a].k} już raz się zgodził — baza ${A[a].n} otwarta bez negocjacji (${fm(cost)}).`);close();useMove();return}
+ roll(`🏠 Baza: ${A[a].n}`,CHINA.includes(A[a].k)?'china':'normal',`<p>Koszt otwarcia: <b>${fm(cost)}</b>. Z bazy możesz otwierać trasy.</p>`,(o,v)=>{
+  if(o==='no')return `${OUT.no} — ${A[a].n} nie chce bazy.`;c.cash-=cost;c.bases.push(a);
+  if(o==='cond'){const f=A[a].s*.008;c.conds.push({id:Date.now()+'',kind:'fee',val:f,text:`Opłata lokalna ${fm(f)}/kw za bazę ${a}`});return `${OUT.cond}: baza ${a} otwarta, ale opłata ${fm(f)}/kw.`}
+  c.ok.push(A[a].k);return `${OUT.full}: baza ${A[a].n} otwarta! Kolejne bazy w tym kraju bez negocjacji.`})}
+function doAirport(a){const c=me(),pr=apPrice(a);
+ roll(`🛬 Zakup lotniska ${a}`,CHINA.includes(A[a].k)?'china':'state',`<p>Cena: <b>${fm(pr)}</b>. Właściciel dostaje 4% przychodu rywali z tras przez ${a} + opłaty lotniskowe. Zakup daje też bazę.</p>`,(o)=>{
+  if(o==='no')return `${OUT.no} — rząd nie sprzedaje ${A[a].n}.`;c.cash-=pr;G.ap[a]=c.id;if(!c.bases.includes(a))c.bases.push(a);
+  if(o==='cond'){c.conds.push({id:Date.now()+'',kind:'ap',ref:a,val:.3,text:`30% dochodu z lotniska ${a} dla państwa`});return `${OUT.cond}: lotnisko ${a} Twoje, ale 30% dochodu idzie do państwa.`}
+  return `${OUT.full}: ${A[a].n} należy do Ciebie! 🎉`})}
+function merge(buyer,t){for(const k in t.fleet)buyer.fleet[k]=(buyer.fleet[k]||0)+t.fleet[k];
+ for(const r of t.routes){r.src=t.id;buyer.routes.push(r)}for(const b of t.bases)if(!buyer.bases.includes(b))buyer.bases.push(b);
+ for(const a in G.ap)if(G.ap[a]===t.id)G.ap[a]=buyer.id;buyer.cash+=t.cash-t.debt;t.alive=false;t.routes=[];t.fleet={};t.by=buyer.name}
+function acqKind(t){return t.state?'state':t.cn?'china':'normal'}
+function doAcq(id){const c=me(),t=co(id),pr=value(t)*1.25,pb=t.last&&t.last>0?Math.round(pr/t.last):null;
+ roll(`🤝 Przejęcie: ${esc(t.name)}`,acqKind(t),`<p>Cena: <b>${fm(pr)}</b> (125% wartości). Przejmujesz flotę ${fleetN(t)} samolotów, ${t.routes.length} tras i gotówkę.</p>${pb&&pb>60?`<p class="neg">⚠️ Uczciwie: przy obecnym zysku zwrot zajmie ok. ${pb} kwartałów. To drogo.</p>`:''}`,(o)=>{
+  if(o==='no')return `${OUT.no} — regulatorzy blokują przejęcie.`;c.cash-=pr;merge(c,t);
+  if(o==='cond'){c.conds.push({id:Date.now()+'',kind:'share',ref:t.id,val:.3,text:`30% zysku tras ${t.name} dla rządu`});return `${OUT.cond}: ${esc(t.name)} w grupie, ale 30% zysku z jej tras idzie do rządu.`}
+  return `${OUT.full}: ${esc(t.name)} jest Twoja! 🥂`})}
+function doReneg(id){const c=me(),k=c.conds.find(x=>x.id===id);
+ roll('📜 Renegocjacja','reneg',`<p>${esc(k.text)}</p>`,(o)=>{if(o==='full'){c.conds=c.conds.filter(x=>x!==k);return '✅ Warunek zniesiony!'}return '❌ Bez zmian.'})}
+
+// --- AI ---
+function aiBuy(c,out){const own=Object.keys({...c.fleet,...Object.fromEntries(c.routes.map(r=>[r.t,1]))}).filter(t=>!TYPES[t].req);const t=pick(own.length?own:['A320']);
+ const n=Math.min(10,Math.floor(c.cash*.12/price(c,t)));if(n<1)return;c.cash-=n*price(c,t);c.fleet[t]=(c.fleet[t]||0)+n;out.push(`🛒 <b>${esc(c.name)}</b> zamawia ${n}× ${TYPES[t].n}`)}
+function aiRoute(c,out){const ts=Object.keys(c.fleet).filter(t=>c.fleet[t]>0);if(!ts.length)return aiBuy(c,out);const t=pick(ts),T=TYPES[t];
+ const hot=c.routes.filter(r=>r.t===t&&r.lf>.88);if(hot.length&&Math.random()<.5){const r=pick(hot),n=Math.min(c.fleet[t],2+Math.floor(Math.random()*3));r.n+=n;c.fleet[t]-=n;out.push(`➕ <b>${esc(c.name)}</b> dokłada ${n}× ${T.n} na ${r.a}–${r.b}`);return}
+ const o=pick(c.bases),cand=CODES.filter(x=>x!==o&&!c.routes.some(r=>pk(r.a,r.b)===pk(o,x))).map(x=>({x,d:dist(o,x)})).filter(q=>q.d>=450&&q.d<=T.range&&(T.range<9000||q.d>2500))
+  .map(q=>({...q,sc:A[q.x].s**1.5*R(.5,1.5)})).sort((p,q)=>q.sc-p.sc);if(!cand.length)return;
+ const b=cand[Math.floor(Math.random()*Math.min(5,cand.length))].x,n=Math.min(c.fleet[t],2+Math.floor(Math.random()*4));c.routes.push(mkRoute(c,o,b,t,n));c.fleet[t]-=n;
+ out.push(`✈️ <b>${esc(c.name)}</b>: nowa trasa ${o}–${b} (${n}× ${T.n})`)}
+function aiBase(c,out){const a=pick(CODES.filter(x=>A[x].s>=5&&!c.bases.includes(x)));if(!a)return;const v=d6(),o=c.ok.includes(A[a].k)?'full':consent(CHINA.includes(A[a].k)?'china':'normal',v);
+ if(o==='no'){out.push(`🎲${v} <b>${esc(c.name)}</b> chciała bazę w ${a} — odmowa`);return}c.bases.push(a);c.cash-=.02*A[a].s;if(o==='full')c.ok.push(A[a].k);out.push(`🏠 <b>${esc(c.name)}</b> otwiera bazę w ${A[a].n}`)}
+function aiAirport(c,out){const a=pick(CODES.filter(x=>!G.ap[x]&&apPrice(x)*1.3<c.cash));if(!a)return aiBuy(c,out);const v=d6(),o=consent(CHINA.includes(A[a].k)?'china':'state',v);
+ if(o==='no'){out.push(`🎲${v} <b>${esc(c.name)}</b> chciała kupić lotnisko ${a} — rząd mówi nie`);return}c.cash-=apPrice(a);G.ap[a]=c.id;if(!c.bases.includes(a))c.bases.push(a);out.push(`🛬 <b>${esc(c.name)}</b> kupuje lotnisko ${A[a].n} za ${fm(apPrice(a))}!`)}
+function aiAcq(c,out){if(G.year<3)return aiBuy(c,out);const vc=value(c),t=pick(rivals().filter(x=>x!==c&&value(x)<vc*.25&&value(x)*1.25<c.cash*.6));if(!t)return aiBuy(c,out);const v=d6(),o=consent(acqKind(t),v);
+ if(o==='no'){out.push(`🎲${v} <b>${esc(c.name)}</b> próbuje przejąć ${esc(t.name)} — zablokowane`);return}c.cash-=value(t)*1.25;merge(c,t);out.push(`🤝 <b>${esc(c.name)}</b> przejmuje ${esc(t.name)}!`)}
+function aiTurn(c,out){for(let k=0;k<2;k++){const x=Math.random(),idle=sum(c.fleet);
+ if(idle>0&&x<.55)aiRoute(c,out);else if(x<.8)aiBuy(c,out);else if(x<.9)aiBase(c,out);else if(x<.96)aiAirport(c,out);else aiAcq(c,out)}}
+
+// --- koniec kwartału ---
+function endQuarter(){if(busy||!G)return;busy=true;close();const m=me(),out=[],fails=[],news=[];
+ for(const c of rivals())if(c.alive)aiTurn(c,out);
+ G.mods={};if(Math.random()<.45){const e=pick(EVENTS);e.f(G.mods);news.push(e.t.replace('{r}',RN[G.mods.reg]||'').replace('{a}',G.mods.ap?A[G.mods.ap].n:''))}
+ const res=econ();
+ for(const c of G.cos){if(!c.alive)continue;const o=res[c.id];c.cash+=o.profit;c.last=o.profit;c.hist.push(o.profit);if(c.hist.length>16)c.hist.shift();
+  for(const p in c.proj)if(c.proj[p].left>0&&--c.proj[p].left===0&&c===m)news.push(`🔬 Projekt <b>${PROJ[p].n}</b> ukończony! ${PROJ[p].d}`);
+  for(const r of c.routes)r.g=0}
+ for(const c of G.cos){if(!c.alive||!fleetN(c))continue;const isMe=c===m,v1=d6(),th=isMe?(has(c,'serv')?1:2):1,f={c,v1};
+  if(v1<=th){const v2=d6(),pool=c.routes.length?c.routes:null,r=pool?pick(pool):null,t=r?r.t:Object.keys(c.fleet).find(k=>c.fleet[k]>0)||'A320',T=TYPES[t],ty=pick(FAILS);let cost,txt;
+   if(v2<=2){cost=R(.02,.1);txt=`drobna awaria: ${ty} (${T.n}${r?' na '+r.a+'–'+r.b:''}) −${fm(cost)}`}
+   else if(v2<=4){cost=R(.2,.5);if(r)r.g=1;txt=`poważna awaria: ${ty} (${T.n}${r?' na '+r.a+'–'+r.b:''}) −${fm(cost)}, samolot kwartał w naprawie`}
+   else{cost=T.price+.3;txt=`kasacja: ${ty} — ${T.n}${r?' na '+r.a+'–'+r.b:''} do skasowania, wszyscy ewakuowani bezpiecznie. Strata + odszkodowania −${fm(cost)}, nowy identyczny samolot już w drodze`}
+   c.cash-=cost;Object.assign(f,{v2,txt,cost})}
+  if(isMe||f.txt)fails.push(f)}
+ if(Math.random()<.05){if(has(m,'guard'))news.push('🛡️ Próba porwania lotu — Guardian zablokował autopilot, samolot bezpiecznie wylądował. Sprawca zatrzymany.');
+  else{m.cash-=.05;news.push('🛡️ Próba porwania lotu udaremniona przez załogę i pasażerów. Opóźnienia i procedury: −50 mln.')}}
+ for(const c of G.cos){if(!c.alive)continue;if(c===m&&c.cash<0){const l=-c.cash+.5;c.debt+=l;c.cash=.5;news.push(`🏦 Brak gotówki — bank udzielił kredytu ${fm(l)} (2,5%/kw).`)}
+  if(c.ai&&c.cash<0){for(const t in c.fleet)while(c.cash<0&&c.fleet[t]>0){c.fleet[t]--;c.cash+=TYPES[t].price*.6}
+   if(c.cash<0&&value(c)<0){c.alive=false;for(const a in G.ap)if(G.ap[a]===c.id)delete G.ap[a];out.push(`💥 <b>${esc(c.name)}</b> ogłasza upadłość!`)}}}
+ report(out,fails,news,res[m.id]);
+ G.q++;if(G.q>4){G.q=1;G.year++}G.moves=2;busy=false;save();ui()}
+function report(out,fails,news,o){const m=me();let i=0;const li=h=>`<li style="animation-delay:${(i++)*.07}s">${h}</li>`;
+ const rk=G.cos.filter(c=>c.alive).sort((a,b)=>value(b)-value(a)),pos=rk.indexOf(m)+1;
+ const my=fails.find(f=>f.c===m)||{v1:'—'},oth=fails.filter(f=>f.c!==m);
+ modal(`<h2>📋 Raport: rok ${G.year}, kwartał ${G.q}</h2>
+ <h3 class="sec">💰 Finanse</h3><table class="tbl"><tr><td>Przychody z biletów</td><td class="n">${fm(o.rev)}</td></tr><tr><td>Koszty operacyjne</td><td class="n neg">−${fm(o.cost+o.fees)}</td></tr>
+ ${o.ap?`<tr><td>Dochód z lotnisk</td><td class="n pos">+${fm(o.ap)}</td></tr>`:''}${o.proj?`<tr><td>Projekty</td><td class="n neg">−${fm(o.proj)}</td></tr>`:''}
+ ${o.fin?`<tr><td>Odsetki</td><td class="n neg">−${fm(o.fin)}</td></tr>`:''}${o.cond+o.share?`<tr><td>Warunki (rządy, opłaty)</td><td class="n neg">−${fm(o.cond+o.share)}</td></tr>`:''}
+ <tr><th>Zysk kwartału</th><th class="n ${o.profit>=0?'pos':'neg'}">${o.profit>=0?'+':''}${fm(o.profit)}</th></tr><tr><td>Gotówka</td><td class="n">${fm(m.cash)}</td></tr><tr><td>Wartość firmy</td><td class="n">${fm(value(m))} · miejsce ${pos}/${rk.length}</td></tr></table>
+ <h3 class="sec">🎲 Awarie</h3><ul class="rep">${li(`<b>Ty:</b> kostka ${my.v1}${my.v2?` → ${my.v2}`:''} — ${my.txt?my.txt:'spokojny kwartał, bez awarii ✅'}`)}${oth.map(f=>li(`<b>${esc(f.c.name)}</b>: kostka ${f.v1} → ${f.v2}, ${f.txt}`)).join('')}</ul>
+ ${news.length?`<h3 class="sec">📰 Wydarzenia</h3><ul class="rep">${news.map(li).join('')}</ul>`:''}
+ <h3 class="sec">⚡ Ruchy rywali</h3><ul class="rep">${out.length?out.map(li).join(''):li('Rywale odpoczywają.')}</ul>
+ <button class="btn pri" id="ok">Następny kwartał ▶</button>`);$('#ok').onclick=close;
+ const big=out.filter(x=>/przejmuje|lotnisko|upadłość/.test(x));
+ say(`📊 R${G.year} kw.${G.q}: ${o.profit>=0?'zysk':'strata'} ${fm(o.profit)}, miejsce ${pos}. ${big.length?big[0]:out.length?out[0]:''}`)}
+
+// --- interfejs ---
+function ui(){if(!G)return;const m=me();
+ $('#bar').innerHTML=`<div class="me"><i class="dot" style="background:${m.color}"></i><div><b>${esc(m.name)}</b><small>💰 ${fm(m.cash)} · ✈️ ${fleetN(m)}</small></div></div>
+ <div class="date"><b>Rok ${G.year} · kw. ${G.q}</b><div class="mv" aria-label="Ruchy: ${G.moves}">${[0,1].map(i=>`<i class="${i<G.moves?'on':''}"></i>`).join('')}</div></div>
+ ${[['base','🏠','Baza'],['route','✈️','Trasa'],['fleet','🛒','Samoloty'],['airport','🛬','Lotnisko'],['acq','🤝','Przejęcie'],['proj','🔬','Projekty'],['co','📊','Firma'],['rank','🏆','Ranking'],['menu','☰','Menu']]
+ .map(([k,i,l])=>`<button class="act" data-a="${k}"><span>${i}</span><em>${l}</em></button>`).join('')}<button class="act end" data-a="end"><span>⏭</span><em>Koniec kwartału</em></button>`;
+ draw();if(sel)openAp(sel)}
+function drawLog(){$('#log').innerHTML=G.log.slice(0,40).map(l=>`<li>${l.t} <small>${l.d}</small></li>`).join('')}
+function pxu(){return vb.w/(document.getElementById('map').clientWidth||1000)}
+function arc(a,b,shift=0){const p=A[a],q=A[b];let x1=p.x,x2=q.x+shift;const mx=(x1+x2)/2,my=(p.y+q.y)/2,dx=x2-x1,dy=q.y-p.y,L=Math.hypot(dx,dy);
+ const cx=mx+dy*.18*Math.sign(dx||1)*-1,cy=my-Math.abs(dx)*.18-L*.02;return `M${x1.toFixed(1)},${p.y.toFixed(1)}Q${cx.toFixed(1)},${cy.toFixed(1)} ${x2.toFixed(1)},${q.y.toFixed(1)}`}
+function routePath(a,b){const dx=A[b].x-A[a].x;if(Math.abs(dx)<=W/2)return arc(a,b);const s=dx>0?-W:W;return arc(a,b,s)+arc(b,a,-s)}
+function draw(){if(!G)return;const k=pxu(),m=me(),svg=$('#map');
+ svg.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+ let rs='';for(const c of G.cos){if(!c.alive||(c!==m&&!showRiv))continue;const mine=c===m;
+  rs+=`<g stroke="${c.color}" stroke-width="${(mine?2.4:1)*k}" opacity="${mine?.95:.33}">${c.routes.map(r=>`<path d="${routePath(r.a,r.b)}"/>`).join('')}</g>`}
+ $('#rts').innerHTML=rs;
+ const z=1000/vb.w;let as='';
+ for(const c of CODES){const a=A[c],ow=G.ap[c],oc=ow&&co(ow),base=m.bases.includes(c),r=(2.2+a.s*.35)*k;
+  as+=`<g data-c="${c}">${c===sel?`<circle cx="${a.x}" cy="${a.y}" r="${r*2.4}" fill="#ffd23f55" stroke="#e0a800" stroke-width="${1.5*k}"/>`:''}
+  ${base?`<circle cx="${a.x}" cy="${a.y}" r="${r+3.2*k}" fill="none" stroke="${m.color}" stroke-width="${2.2*k}"/>`:''}
+  <circle cx="${a.x}" cy="${a.y}" r="${r}" fill="${oc?oc.color:'#fff'}" stroke="#10212a" stroke-width="${1.1*k}"/>
+  <circle cx="${a.x}" cy="${a.y}" r="${r+9*k}" fill="transparent"/>
+  ${(base||c===sel||(a.s>=9&&z>1.6)||z>3.5)?`<text class="lbl" x="${a.x+r+3*k}" y="${a.y+4*k}" style="font-size:${11*k}px;stroke-width:${3*k}px">${c}</text>`:''}</g>`}
+ $('#aps').innerHTML=as}
+function fit(){const s=$('#map'),ar=s.clientHeight/(s.clientWidth||1);vb.h=vb.w*ar;clamp();draw()}
+function clamp(){vb.w=Math.max(90,Math.min(1100,vb.w));const s=$('#map');vb.h=vb.w*s.clientHeight/(s.clientWidth||1);
+ vb.x=Math.max(-150,Math.min(1150-vb.w,vb.x));if(vb.h>=H+40)vb.y=(H-vb.h)/2;else vb.y=Math.max(-40,Math.min(H+40-vb.h,vb.y))}
+function center(c,w){vb.w=w;const s=$('#map');vb.h=w*s.clientHeight/(s.clientWidth||1);vb.x=A[c].x-vb.w/2;vb.y=A[c].y-vb.h/2;clamp()}
+function zoomAt(f,cx,cy){const s=$('#map'),rc=s.getBoundingClientRect();const ux=vb.x+(cx-rc.left)/rc.width*vb.w,uy=vb.y+(cy-rc.top)/rc.height*vb.h;
+ const nw=Math.max(90,Math.min(1100,vb.w*f)),r=nw/vb.w;vb.x=ux-(ux-vb.x)*r;vb.y=uy-(uy-vb.y)*r;vb.w=nw;clamp();draw()}
+function openAp(c){sel=c;const a=A[c],m=me(),ow=G.ap[c],oc=ow&&co(ow),base=m.bases.includes(c);
+ const here=G.cos.filter(x=>x.alive&&x.bases.includes(c)).map(x=>esc(x.name));
+ const myR=m.routes.filter(r=>r.a===c||r.b===c),all=G.cos.reduce((s,x)=>s+(x.alive?x.routes.filter(r=>r.a===c||r.b===c).length:0),0);
+ const kind=CHINA.includes(a.k)?'Chiny (tylko 6)':STATE.includes(a.k)?'państwowa przy zakupie':'zwykła';
+ $('#sheet').innerHTML=`<button class="x" id="sx" aria-label="Zamknij">×</button><h2 style="font-size:26px">${esc(a.n)}</h2><div class="mut">${c} · ${a.k} · wielkość ${'■'.repeat(a.s)}${'□'.repeat(10-a.s)}</div>
+ <dl class="kv"><dt>Właściciel</dt><dd>${oc?esc(oc.name):'państwo / brak'}</dd><dt>Bazy firm</dt><dd>${here.join(', ')||'—'}</dd><dt>Trasy (wszystkie / Twoje)</dt><dd>${all} / ${myR.length}</dd><dt>Typ zgody</dt><dd>${kind}</dd></dl>
+ ${base?`<button class="btn pri" data-a="route" data-o="${c}">✈️ Nowa trasa stąd</button>`:`<button class="btn" data-a="dobase" data-o="${c}" ${G.moves<1?'disabled':''}>🏠 Otwórz bazę<small>${fm(.02*a.s)} · zgoda (rzut kostką) · 1 ruch</small></button>
+ <button class="btn" data-a="route" data-d="${c}">✈️ Trasa do ${c}<small>z jednej z Twoich baz</small></button>`}
+ ${ow===m.id?'<p class="pos">🛬 To Twoje lotnisko.</p>':`<button class="btn" data-a="doap" data-o="${c}" ${G.moves<1||m.cash<apPrice(c)||ow?'disabled':''}>🛬 Kup lotnisko<small>${fm(apPrice(c))}${ow?' · należy do rywala':''} · 1 ruch</small></button>`}
+ ${myR.length?`<h3 class="sec">Twoje trasy</h3><table class="tbl">${myR.map(r=>`<tr><td>${r.a}–${r.b}</td><td>${r.n}× ${r.t}</td><td class="n ${r.lp>=0?'pos':'neg'}">${fm(r.lp)}</td></tr>`).join('')}</table>`:''}`;
+ $('#sheet').classList.add('on');draw()}
+function closeAp(){sel=null;$('#sheet').classList.remove('on');draw()}
+function modal(h){$('#md').innerHTML=h;$('#ov').classList.add('on');$('#md').scrollTop=0}
+function close(){$('#ov').classList.remove('on')}
+function toast(t){const e=$('#toast');e.innerHTML=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2600)}
+const apOpts=(f,s)=>CODES.filter(f).map(c=>`<option value="${c}" ${c===s?'selected':''}>${esc(A[c].n)} (${c})</option>`).join('');
+const needMove=()=>{if(G.moves<1){toast('Brak ruchów — zakończ kwartał ⏭');return false}return true};
+
+function mBase(){const m=me();modal(`<h2>🏠 Nowa baza</h2><p class="mut">Baza pozwala startować trasy z danego lotniska. Kraj, który raz da pełną zgodę, zgadza się na kolejne bazy.</p>
+ <label class="f">Lotnisko<select id="ba">${apOpts(c=>!m.bases.includes(c))}</select></label><div id="bi"></div><button class="btn pri" id="bgo">Negocjuj (1 ruch)</button>`);
+ const up=()=>{const a=$('#ba').value;$('#bi').innerHTML=`<p>Koszt: <b>${fm(.02*A[a].s)}</b> · zgoda: ${m.ok.includes(A[a].k)?'automatyczna ✅':CHINA.includes(A[a].k)?'Chiny (tylko 6)':'zwykła'}</p>`};$('#ba').onchange=up;up();
+ $('#bgo').onclick=()=>needMove()&&doBase($('#ba').value)}
+function mAirport(){const m=me();modal(`<h2>🛬 Kup lotnisko</h2><p class="mut">Lotniska sprzedają rządy: zgoda państwowa (5 z warunkami, 6 pełna; Chiny tylko 6). Właściciel dostaje 4% przychodu każdej obcej trasy przez lotnisko.</p>
+ <label class="f">Lotnisko<select id="aa">${apOpts(c=>!G.ap[c])}</select></label><div id="ai"></div><button class="btn pri" id="ago">Złóż ofertę (1 ruch)</button>`);
+ const up=()=>{const a=$('#aa').value,pr=apPrice(a),inc=A[a].s*.015;$('#ai').innerHTML=`<p>Cena: <b>${fm(pr)}</b> · stały dochód ok. ${fm(inc)}/kw + opłaty od rywali</p>${pr>m.cash?'<p class="neg">Za mało gotówki.</p>':''}`;$('#ago').disabled=pr>m.cash};$('#aa').onchange=up;up();
+ $('#ago').onclick=()=>needMove()&&doAirport($('#aa').value)}
+function mRoute(o,dst){const m=me();const idle=Object.keys(m.fleet).filter(t=>m.fleet[t]>0);
+ modal(`<h2>✈️ Nowa trasa</h2><label class="f">Skąd (Twoja baza)<select id="ro">${apOpts(c=>m.bases.includes(c),o)}</select></label>
+ <label class="f">Dokąd<select id="rd">${apOpts(()=>true,dst)}</select></label>
+ <label class="f">Samolot (wolne maszyny)<select id="rt">${idle.map(t=>`<option value="${t}">${TYPES[t].n} — wolnych ${m.fleet[t]}, zasięg ${TYPES[t].range} km</option>`).join('')||'<option value="">brak wolnych samolotów</option>'}</select></label>
+ <label class="f">Liczba samolotów: <b id="rnv">1</b><input type="range" id="rn" min="1" max="1" value="1"></label><div id="ri"></div>
+ <button class="btn pri" id="rgo">Otwórz trasę (1 ruch)</button>${idle.length?'':'<button class="btn" data-a="fleet">🛒 Najpierw kup samoloty</button>'}`);
+ const up=()=>{const a=$('#ro').value,b=$('#rd').value,t=$('#rt').value,rn=$('#rn');let ok=!!t&&a!==b,msg='';
+  if(t){rn.max=m.fleet[t];if(+rn.value>m.fleet[t])rn.value=m.fleet[t]}$('#rnv').textContent=rn.value;
+  if(a===b)msg='Wybierz dwa różne lotniska.';else if(t){const d=dist(a,b);if(d>TYPES[t].range){ok=false;msg=`❌ ${Math.round(d)} km — poza zasięgiem ${TYPES[t].n}.`}
+   else if(d<300){ok=false;msg='❌ Za blisko — tu wygrywa kolej.'}
+   else if(m.routes.some(r=>pk(r.a,r.b)===pk(a,b)&&r.t===t)){ok=false;msg='Masz już tę trasę tym typem — dołóż samoloty w zakładce Firma → Trasy.'}
+   else{const e=estimate(m,a,b,t,+rn.value),riv=G.cos.filter(c=>c.alive&&c!==m&&c.routes.some(r=>pk(r.a,r.b)===pk(a,b))).map(c=>esc(c.name));
+    msg=`<dl class="kv"><dt>Dystans</dt><dd>${Math.round(d).toLocaleString('pl-PL')} km</dd><dt>Szac. obłożenie</dt><dd>${Math.round(e.lf*100)}%</dd><dt>Szac. zysk / kw</dt><dd class="${e.p>=0?'pos':'neg'}">${fm(e.p)}</dd><dt>Konkurencja</dt><dd>${riv.join(', ')||'brak 🎯'}</dd></dl>${e.lf<.6?'<p class="neg">⚠️ Niskie obłożenie — za dużo samolotów albo za mały popyt.</p>':''}`}}
+  $('#ri').innerHTML=msg;$('#rgo').disabled=!ok};
+ ['ro','rd','rt'].forEach(i=>$('#'+i).onchange=up);$('#rn').oninput=up;up();
+ $('#rgo').onclick=()=>{if(!needMove())return;const a=$('#ro').value,b=$('#rd').value,t=$('#rt').value,n=+$('#rn').value;m.routes.push(mkRoute(m,a,b,t,n));m.fleet[t]-=n;econ();
+  say(`✈️ Nowa trasa <b>${a}–${b}</b>: ${n}× ${TYPES[t].n}. Pierwsi pasażerowie już przy bramkach!`);close();useMove()}}
+function mFleet(){const m=me(),q={};const ts=Object.keys(TYPES);
+ const render=()=>{const tot=ts.reduce((s,t)=>s+(q[t]||0)*price(m,t),0);
+  modal(`<h2>🛒 Zamów samoloty</h2><p class="mut">Jedno zamówienie (dowolne typy) = 1 ruch. Dostawa od razu, maszyny trafiają do wolnych.${has(m,'fab')?' Fabryka: −20% ✅':''}</p>
+  <table class="tbl"><tr><th>Typ</th><th class="n">Miejsc</th><th class="n">Zasięg</th><th class="n">Cena</th><th class="n">Ilość</th></tr>
+  ${ts.map(t=>{const T=TYPES[t],lock=T.req&&!has(m,T.req);return `<tr><td>${T.n}<br><small class="mut">masz ${(m.fleet[t]||0)+m.routes.filter(r=>r.t===t).reduce((s,r)=>s+r.n,0)}</small></td><td class="n">${T.seats}</td><td class="n">${(T.range/1000).toFixed(1)}k km</td><td class="n">${fm(price(m,t))}</td>
+  <td class="n">${lock?`<small class="mut">🔒 projekt</small>`:`<div class="row" style="justify-content:flex-end;flex-wrap:nowrap"><button class="mini" data-q="${t}" data-v="-1">−</button><b style="width:28px;text-align:center">${q[t]||0}</b><button class="mini" data-q="${t}" data-v="1">+</button></div>`}</td></tr>`}).join('')}</table>
+  <p>Razem: <b>${fm(tot)}</b> · gotówka po zakupie: <b class="${m.cash-tot<0?'neg':''}">${fm(m.cash-tot)}</b></p>
+  <div class="row"><button class="mini" style="padding:0 12px" data-q5="5">+5 do zaznaczonych</button></div>
+  <button class="btn pri" id="fgo" ${tot<=0||tot>m.cash?'disabled':''}>Zamów (1 ruch)</button>`);
+  document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{const t=b.dataset.q;q[t]=Math.max(0,(q[t]||0)+ +b.dataset.v);render()});
+  document.querySelector('[data-q5]').onclick=()=>{for(const t in q)if(q[t]>0)q[t]+=5;render()};
+  $('#fgo').onclick=()=>{if(!needMove())return;const parts=[];for(const t in q)if(q[t]>0){m.fleet[t]=(m.fleet[t]||0)+q[t];parts.push(`${q[t]}× ${TYPES[t].n}`)}m.cash-=tot;
+   say(`🛒 Zamówienie: ${parts.join(', ')} za ${fm(tot)}. Teraz przydziel je do tras ✈️`);close();useMove()}};render()}
+function mAcq(){const m=me(),list=rivals().sort((a,b)=>value(a)-value(b));
+ modal(`<h2>🤝 Przejęcie linii</h2><p class="mut">Cena = 125% wartości. Linie państwowe: zgoda państwowa; Cathay: Chiny (tylko 6).</p><table class="tbl"><tr><th>Linia</th><th class="n">Flota</th><th class="n">Cena</th><th></th></tr>
+ ${list.map(c=>{const pr=value(c)*1.25;return `<tr><td><i class="dot" style="display:inline-block;background:${c.color};width:10px;height:10px"></i> ${esc(c.name)}<br><small class="mut">${A[c.hub].n} · ${acqKind(c)==='normal'?'zwykła':acqKind(c)==='state'?'państwowa':'Chiny'}</small></td><td class="n">${fleetN(c)}</td><td class="n">${fm(pr)}</td><td class="n"><button class="mini" style="padding:0 10px" data-acq="${c.id}" ${pr>m.cash?'disabled':''}>Kup</button></td></tr>`}).join('')}</table>`);
+ document.querySelectorAll('[data-acq]').forEach(b=>b.onclick=()=>needMove()&&doAcq(b.dataset.acq))}
+function mProj(){const m=me();modal(`<h2>🔬 Projekty</h2><p class="mut">Start projektu = 1 ruch. Koszt rozłożony na kwartały budowy.</p><table class="tbl">
+ ${Object.entries(PROJ).map(([k,p])=>{const st=m.proj[k],lock=p.req&&!has(m,p.req);return `<tr><td><b>${p.n}</b><br><small class="mut">${p.d}</small></td><td class="n">${fm(p.cost)}<br><small class="mut">${p.q} kw.</small></td>
+ <td class="n">${st?(st.left<=0?'✅':`⏳ ${p.q-st.left}/${p.q}`):lock?'🔒 '+PROJ[p.req].n:`<button class="mini" style="padding:0 10px" data-pj="${k}">Start</button>`}</td></tr>`}).join('')}</table>`);
+ document.querySelectorAll('[data-pj]').forEach(b=>b.onclick=()=>{if(!needMove())return;const k=b.dataset.pj;m.proj[k]={left:PROJ[k].q};say(`🔬 Ruszył projekt <b>${PROJ[k].n}</b> (${PROJ[k].q} kw., ${fm(PROJ[k].cost/PROJ[k].q)}/kw).`);close();useMove()})}
+function mCo(tab='o'){const m=me();econ();const v=value(m),idle=sum(m.fleet),mx=Math.max(1,...m.hist.map(Math.abs)),lim=Math.max(1,v*.3);
+ const T={o:`<dl class="kv"><dt>Gotówka</dt><dd>${fm(m.cash)}</dd><dt>Dług</dt><dd>${fm(m.debt)}</dd><dt>Wartość firmy</dt><dd><b>${fm(v)}</b></dd><dt>Flota</dt><dd>${fleetN(m)} (wolnych ${idle})</dd><dt>Trasy</dt><dd>${m.routes.length}</dd><dt>Bazy</dt><dd>${m.bases.join(', ')}</dd><dt>Lotniska</dt><dd>${Object.keys(G.ap).filter(a=>G.ap[a]===m.id).join(', ')||'—'}</dd></dl>
+  <h3 class="sec">Zysk w ostatnich kwartałach</h3><div class="bars">${m.hist.map(h=>`<i class="${h<0?'ng':''}" style="height:${Math.abs(h)/mx*100}%" title="${fm(h)}"></i>`).join('')||'<span class="mut">po pierwszym kwartale</span>'}</div>
+  <h3 class="sec">Bank (bez ruchu)</h3><div class="row"><button class="btn" id="ln" style="flex:1" ${m.debt+1>lim?'disabled':''}>🏦 Kredyt +1 mld<small>2,5%/kw · limit ${fm(lim)}</small></button><button class="btn" id="rp" style="flex:1" ${m.debt<=0||m.cash<1?'disabled':''}>💸 Spłać 1 mld</button></div>
+  ${idle?`<p class="mut">💡 ${idle} wolnych samolotów kosztuje bez zarabiania — przydziel je w zakładce Trasy.</p>`:''}`,
+ r:m.routes.length?`<p class="mut">Dokładanie i zdejmowanie samolotów oraz zamykanie tras nie zabiera ruchu.</p><table class="tbl"><tr><th>Trasa</th><th class="n">Obł.</th><th class="n">Zysk/kw</th><th class="n">Samoloty</th></tr>${[...m.routes].sort((a,b)=>b.lp-a.lp).map(r=>`<tr><td>${r.a}–${r.b}<br><small class="mut">${TYPES[r.t].n}${r.g?' · 🔧 naprawa':''}</small></td><td class="n">${Math.round(r.lf*100)}%</td><td class="n ${r.lp>=0?'pos':'neg'}">${fm(r.lp)}</td>
+  <td class="n"><div class="row" style="justify-content:flex-end;flex-wrap:nowrap"><button class="mini" data-rm="${r.id}">−</button><b style="width:26px;text-align:center">${r.n}</b><button class="mini" data-ra="${r.id}" ${(m.fleet[r.t]||0)<1?'disabled':''}>+</button><button class="mini" data-rx="${r.id}" aria-label="Zamknij trasę">🗑</button></div></td></tr>`).join('')}</table>`:'<p>Brak tras. Otwórz pierwszą ✈️</p>',
+ k:m.conds.length?`<p class="mut">Renegocjacja: rzut kostką, 4–6 warunek znika. 1 ruch.</p>${m.conds.map(k=>`<button class="btn" data-rg="${k.id}">📜 ${esc(k.text)}<small>Renegocjuj (1 ruch)</small></button>`).join('')}`:'<p>Brak warunków. Czysto! ✨</p>'};
+ modal(`<h2>📊 ${esc(m.name)}</h2><div class="tabs">${[['o','Przegląd'],['r','Trasy'],['k','Warunki']].map(([k,l])=>`<button data-tab="${k}" class="${k===tab?'on':''}">${l}</button>`).join('')}</div>${T[tab]}`);
+ document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>mCo(b.dataset.tab));
+ const fr=id=>m.routes.find(r=>r.id===id);
+ document.querySelectorAll('[data-ra]').forEach(b=>b.onclick=()=>{const r=fr(b.dataset.ra);r.n++;m.fleet[r.t]--;save();ui();mCo('r')});
+ document.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{const r=fr(b.dataset.rm);r.n--;m.fleet[r.t]=(m.fleet[r.t]||0)+1;if(r.n<=0)m.routes=m.routes.filter(x=>x!==r);save();ui();mCo('r')});
+ document.querySelectorAll('[data-rx]').forEach(b=>b.onclick=()=>{const r=fr(b.dataset.rx);m.fleet[r.t]=(m.fleet[r.t]||0)+r.n;m.routes=m.routes.filter(x=>x!==r);say(`🗑 Zamknięto trasę ${r.a}–${r.b}, ${r.n} samolotów wolnych.`);save();ui();mCo('r')});
+ document.querySelectorAll('[data-rg]').forEach(b=>b.onclick=()=>needMove()&&doReneg(b.dataset.rg));
+ const ln=$('#ln');if(ln){ln.onclick=()=>{m.debt++;m.cash++;save();ui();mCo()};$('#rp').onclick=()=>{m.debt=Math.max(0,m.debt-1);m.cash--;save();ui();mCo()}}}
+function mRank(){const rk=G.cos.filter(c=>c.alive).sort((a,b)=>value(b)-value(a)),gone=G.cos.filter(c=>!c.alive);
+ modal(`<h2>🏆 Ranking grup lotniczych</h2><table class="tbl"><tr><th>#</th><th>Firma</th><th class="n">Flota</th><th class="n">Zysk/kw</th><th class="n">Wartość</th></tr>
+ ${rk.map((c,i)=>`<tr style="${c.id===G.me?'font-weight:700':''}"><td>${i+1}</td><td><i class="dot" style="display:inline-block;background:${c.color};width:10px;height:10px"></i> ${esc(c.name)}</td><td class="n">${fleetN(c)}</td><td class="n">${c.last==null?'—':fm(c.last)}</td><td class="n">${fm(value(c))}</td></tr>`).join('')}</table>
+ ${gone.length?`<p class="mut">Zniknęły z rynku: ${gone.map(c=>esc(c.name)+(c.by?' (→ '+esc(c.by)+')':'')).join(', ')}</p>`:''}<p class="mut">Dane startowe linii są przybliżone i uproszczone na potrzeby gry.</p>`)}
+function mMenu(){modal(`<h2>☰ Menu</h2><p class="mut">Gra zapisuje się sama po każdym ruchu (w tej przeglądarce).</p>
+ <button class="btn" id="mh">❓ Zasady</button><button class="btn" id="mn">🆕 Nowa gra</button>`);
+ $('#mh').onclick=help;$('#mn').onclick=()=>{close();startScreen(true)}}
+function help(){modal(`<h2>❓ Zasady</h2><ul class="rep">
+ <li>🗓 Tura = kwartał. Masz <b>2 ruchy</b>: trasa, zamówienie samolotów, baza, lotnisko, przejęcie, projekt, renegocjacja. Potem ruszają rywale.</li>
+ <li>🔧 Bez ruchu: dokładanie/zdejmowanie samolotów z tras, zamykanie tras, kredyt.</li>
+ <li>🎲 Zgody rzucasz sam: zwykła 1 odmowa / 2–3 warunki / 4–6 pełna. Państwowa (zakup lotnisk, linie państwowe) 5 warunki / 6 pełna. Chiny tylko 6. Renegocjacja: 4–6 warunek znika.</li>
+ <li>⚠️ Awarie co kwartał: Ty przy 1–2 (z Centrum serwisowym przy 1), rywale przy 1. Drugi rzut: 1–2 drobna, 3–4 poważna (samolot kwartał w naprawie), 5–6 kasacja z bezpieczną ewakuacją i wymianą na nowy.</li>
+ <li>💰 Wartość = gotówka − dług + flota + lotniska + projekty. Gra jest nieskończona — bij rekordy i rośnij w rankingu.</li></ul><button class="btn pri" id="hc">Rozumiem</button>`);$('#hc').onclick=close}
+
+function startScreen(force){const sv=load();let col=COLORS[0];
+ const html=`<h1 class="hero">Magnat lotniczy</h1><p>Zbuduj największą grupę lotniczą świata. Trasy, flota, lotniska, przejęcia — i kostka, która decyduje o zgodach.</p>
+ ${sv&&!force?`<button class="btn pri" id="cont">▶ Kontynuuj: ${esc(sv.cos.find(c=>c.id===sv.me).name)} · rok ${sv.year} kw. ${sv.q}</button>`:''}
+ <div class="tabs"><button class="on" data-st="n">🆕 Nowa firma</button><button data-st="e">🏢 Istniejąca linia</button></div><div id="stb"></div>`;
+ $('#sm').innerHTML=html;$('#start').style.display='flex';
+ const tabN=()=>{$('#stb').innerHTML=`<label class="f">Nazwa firmy<input id="nn" maxlength="28" value="Moje Linie"></label>
+  <label class="f">Kolor</label><div class="sw">${COLORS.map(c=>`<button data-col="${c}" style="background:${c}" class="${c===col?'on':''}" aria-label="kolor ${c}"></button>`).join('')}</div>
+  <label class="f">Baza startowa<select id="nh">${apOpts(()=>true,'WAW')}</select></label><p class="mut">Start: 6 mld zł i 10× Airbus A320. Rywale: 19 dużych linii.</p><button class="btn pri" id="ngo">Start ✈️</button>`;
+  document.querySelectorAll('[data-col]').forEach(b=>b.onclick=()=>{col=b.dataset.col;document.querySelectorAll('[data-col]').forEach(x=>x.classList.toggle('on',x===b))});
+  $('#ngo').onclick=()=>{const n=$('#nn').value.trim()||'Moje Linie';$('#start').style.display='none';newGame({name:n,hub:$('#nh').value,color:col})}};
+ const tabE=()=>{$('#stb').innerHTML=`<p class="mut">Przejmij stery istniejącej linii. Pozostałe zostają rywalami.</p><div class="grid">${SEED.map(s=>`<button class="al" data-take="${s[0]}"><b><i class="dot" style="background:${s[3]}"></i>${esc(s[1])}</b><small>${A[s[2]].n} · ${sum(s[5])} samolotów · ${fm(s[4])}</small></button>`).join('')}</div>`;
+  document.querySelectorAll('[data-take]').forEach(b=>b.onclick=()=>{$('#start').style.display='none';newGame({take:b.dataset.take})})};
+ document.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-st]').forEach(x=>x.classList.toggle('on',x===b));(b.dataset.st==='n'?tabN:tabE)()});tabN();
+ const c=$('#cont');if(c)c.onclick=()=>{G=sv;$('#start').style.display='none';econ();center(me().hub,380);drawLog();ui();say('👋 Witamy z powrotem w gabinecie prezesa.')}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(G))}catch(e){}}
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY));return s&&s.cos?s:null}catch(e){return null}}
+
+// --- zdarzenia ---
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||!G)return;const a=b.dataset.a;
+ if(a==='end'){if(G.moves>0)modal(`<h2>⏭ Zakończyć kwartał?</h2><p>Zostały Ci ${G.moves} ruchy. Przepadną.</p><button class="btn pri" id="ye">Tak, kończę</button><button class="btn" id="no">Wracam</button>`),$('#ye').onclick=endQuarter,$('#no').onclick=close;else endQuarter()}
+ else if(a==='base')mBase();else if(a==='route')mRoute(b.dataset.o,b.dataset.d);else if(a==='fleet')mFleet();else if(a==='airport')mAirport();else if(a==='acq')mAcq();
+ else if(a==='proj')mProj();else if(a==='co')mCo();else if(a==='rank')mRank();else if(a==='menu')mMenu();
+ else if(a==='dobase'){if(needMove())doBase(b.dataset.o)}else if(a==='doap'){if(needMove())doAirport(b.dataset.o)}});
+$('#ov').addEventListener('click',e=>{if(e.target.id==='ov'&&!$('#dgo')&&!$('#ok'))close()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('#ov').classList.contains('on')&&!$('#ok')&&!$('#dgo'))close();else closeAp()}});
+$('#sheet').addEventListener('click',e=>{if(e.target.id==='sx')closeAp()});
+$('#fx').onclick=()=>{const f=$('#feed');f.classList.toggle('big');$('#fx').textContent=f.classList.contains('big')?'zwiń':'rozwiń'};
+$('#zi').onclick=()=>{const r=$('#map').getBoundingClientRect();zoomAt(.7,r.left+r.width/2,r.top+r.height/2)};
+$('#zo').onclick=()=>{const r=$('#map').getBoundingClientRect();zoomAt(1.4,r.left+r.width/2,r.top+r.height/2)};
+$('#tg').onclick=()=>{showRiv=!showRiv;$('#tg').style.opacity=showRiv?1:.5;draw();toast(showRiv?'Trasy rywali widoczne':'Tylko Twoje trasy')};
+const svg=$('#map'),pts=new Map();let moved=false,pinch=0,downAt=null;
+svg.addEventListener('pointerdown',e=>{svg.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pts.size===1){moved=false;downAt={x:e.clientX,y:e.clientY}}
+ if(pts.size===2){const [p,q]=[...pts.values()];pinch=Math.hypot(p.x-q.x,p.y-q.y);moved=true}});
+svg.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const pr=pts.get(e.pointerId),cur={x:e.clientX,y:e.clientY};
+ if(pts.size===1){if(Math.hypot(cur.x-downAt.x,cur.y-downAt.y)>6){moved=true;svg.classList.add('drag')}if(moved){const k=vb.w/svg.clientWidth;vb.x-=(cur.x-pr.x)*k;vb.y-=(cur.y-pr.y)*k;clamp();draw()}pts.set(e.pointerId,cur)}
+ else if(pts.size===2){pts.set(e.pointerId,cur);const [p,q]=[...pts.values()],d=Math.hypot(p.x-q.x,p.y-q.y);if(pinch&&d)zoomAt(pinch/d,(p.x+q.x)/2,(p.y+q.y)/2);pinch=d}});
+const up=e=>{if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);svg.classList.remove('drag');
+ if(!moved&&pts.size===0&&e.type==='pointerup'&&G){const el=document.elementFromPoint(e.clientX,e.clientY),g=el&&el.closest('[data-c]');if(g)openAp(g.dataset.c);else closeAp()}if(pts.size<2)pinch=0};
+svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
+svg.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.deltaY>0?1.15:.87,e.clientX,e.clientY)},{passive:false});
+const gr=[];for(let lo=-180;lo<=180;lo+=30){const x=P(lo,0)[0];gr.push(`M${x},-40V540`)}for(let la=-60;la<=80;la+=20){const y=P(0,la)[1];gr.push(`M-1000,${y}H2000`)}$('#grat').innerHTML=`<path d="${gr.join('')}"/>`;
+const ro=new ResizeObserver(()=>{fit()});ro.observe(svg);
+vb={x:0,y:0,w:1000,h:500};fit();startScreen(false);
+}
+</script></body></html>
