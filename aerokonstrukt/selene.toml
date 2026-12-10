@@ -1,4 +1,4 @@
-std = "roblox+requirestring"
+std = "requirestring"
 
 [lints]
 global_usage = "deny"

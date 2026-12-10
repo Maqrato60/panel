@@ -42,7 +42,9 @@ jobs:
         run: stylua --check src tests
 
       - name: Lint (Selene)
-        run: selene src
+        run: |
+          selene generate-roblox-std
+          selene src
 
       - name: Type check (luau-lsp, strict)
         run: |

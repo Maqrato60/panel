@@ -73,7 +73,7 @@ tests/run.luau         testy logiki (`luau tests/run.luau`)
 ## Sprawdzenia (to samo robi CI)
 
 - Format: `stylua --check src tests`
-- Lint: `selene src`
+- Lint: `selene generate-roblox-std` (raz), potem `selene src`
 - Typy: `rojo sourcemap -o sourcemap.json` i
   `luau-lsp analyze --definitions=globalTypes.d.luau --sourcemap=sourcemap.json src`
 - Testy logiki: `luau tests/run.luau`
