@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="pl"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Magnat lotniczy</title>
 <meta name="claude:search" content="Turowa gra ekonomiczna po polsku: prowadzisz linię lotniczą na mapie świata. Zakładasz nową firmę albo przejmujesz istniejącego przewoźnika, otwierasz bazy, trasy, kupujesz samoloty, lotniska i rywali, rzucasz kostką o zgody. Co kwartał 2 ruchy, potem szybkie ruchy rywali, awarie i raport narratora. Magnat lotniczy, tycoon, airline manager.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -26,7 +26,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .me{display:flex;align-items:center;gap:8px;padding:6px 10px 6px 4px;flex:none;border-right:1px solid #ffffff22}
 .dot{width:14px;height:14px;border-radius:50%;flex:none;box-shadow:0 0 0 2px #fff3}
 .me b{font-family:"Barlow Condensed";font-size:19px;display:block;line-height:1;white-space:nowrap}
-.me small{color:#b9c8cf;font-size:13px;white-space:nowrap}
+.mvn2{display:none!important}@media(max-width:700px){.mvn2{display:block!important;color:#ffd23f!important}}.me small{display:block;color:#b9c8cf;font-size:13px;white-space:nowrap}
 .date{padding:6px 12px;flex:none;display:flex;flex-direction:column;justify-content:center;border-right:1px solid #ffffff22}
 .date b{font-family:"Barlow Condensed";font-size:18px;line-height:1;white-space:nowrap}
 .mv{display:flex;gap:4px;margin-top:4px}.mv i{width:10px;height:10px;border-radius:50%;background:#ffffff30}.mv i.on{background:#ffd23f}
@@ -85,7 +85,11 @@ input,select{width:100%;font:inherit;font-size:16px;min-height:44px;border-radiu
 .al b{display:flex;gap:6px;align-items:center;font-family:"Barlow Condensed";font-size:18px}.al small{display:block;color:var(--mut);font-size:13px}
 .sw{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.sw button{width:36px;height:36px;border-radius:50%;border:3px solid transparent}.sw button.on{border-color:var(--ink)}
 .toast{position:fixed;top:72px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:40;font-size:15px;display:none;max-width:90vw}
-@media(max-width:700px){.sheet{top:auto;bottom:0;right:0;left:0;width:auto;max-height:58%;border-radius:16px 16px 0 0}.feed{bottom:64px}.feed ul{max-height:52px}.zoom{bottom:auto;top:12px}}
+#nav{display:none}
+@media(max-width:700px){.bar .act:not(.end),.bar .date{display:none}.me{flex:1;border:0}.act.end{margin-left:auto}
+#nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--bar);flex:none;padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+#nav .act{min-width:0;width:100%}#nav .mvn{color:#ffd23f;font-size:12px}
+.sheet{top:auto;bottom:0;right:0;left:0;width:auto;max-height:58%;border-radius:16px 16px 0 0}.feed{bottom:64px}.feed ul{max-height:52px}.zoom{bottom:auto;top:12px}}
 @media(prefers-reduced-motion:reduce){.rep li,.die.spin{animation:none}}
 </style></head><body>
 <header class="bar" id="bar"></header>
@@ -101,6 +105,7 @@ input,select{width:100%;font:inherit;font-size:16px;min-height:44px;border-radiu
 <section class="feed" id="feed"><h3>📣 Narrator <button id="fx">rozwiń</button></h3><ul id="log"></ul></section>
 <aside class="sheet" id="sheet"></aside>
 </main>
+<nav id="nav" aria-label="Akcje"></nav>
 <div class="ov" id="ov"><div class="md" id="md"></div></div>
 <div class="start" id="start"><div class="md" id="sm"></div></div>
 <div class="toast" id="toast"></div>
@@ -380,11 +385,13 @@ function report(out,fails,news,o){const m=me();let i=0;const li=h=>`<li style="a
 
 // --- interfejs ---
 function ui(){if(!G)return;const m=me();
- $('#bar').innerHTML=`<div class="me"><i class="dot" style="background:${m.color}"></i><div><b>${esc(m.name)}</b><small>💰 ${fm(m.cash)} · ✈️ ${fleetN(m)}</small></div></div>
+ $('#bar').innerHTML=`<div class="me"><i class="dot" style="background:${m.color}"></i><div><b>${esc(m.name)}</b><small>💰 ${fm(m.cash)} · ✈️ ${fleetN(m)}</small><small class="mvn2">R${G.year} kw.${G.q} · ruchy: ${'●'.repeat(G.moves)}${'○'.repeat(2-G.moves)}</small></div></div>
  <div class="date"><b>Rok ${G.year} · kw. ${G.q}</b><div class="mv" aria-label="Ruchy: ${G.moves}">${[0,1].map(i=>`<i class="${i<G.moves?'on':''}"></i>`).join('')}</div></div>
  ${[['base','🏠','Baza'],['route','✈️','Trasa'],['fleet','🛒','Samoloty'],['airport','🛬','Lotnisko'],['acq','🤝','Przejęcie'],['proj','🔬','Projekty'],['co','📊','Firma'],['rank','🏆','Ranking'],['menu','☰','Menu']]
  .map(([k,i,l])=>`<button class="act" data-a="${k}"><span>${i}</span><em>${l}</em></button>`).join('')}<button class="act end" data-a="end"><span>⏭</span><em>Koniec kwartału</em></button>`;
+ $('#nav').innerHTML=[['route','✈️','Trasa'],['fleet','🛒','Samoloty'],['base','🏠','Baza'],['co','📊','Firma'],['more','➕','Więcej']].map(([k,i,l])=>`<button class="act" data-a="${k}"><span>${i}</span><em>${l}</em></button>`).join('');
  draw();if(sel)openAp(sel)}
+function mMore(){modal(`<h2>➕ Więcej akcji</h2>${[['airport','🛬','Kup lotnisko','1 ruch · zgoda państwowa'],['acq','🤝','Przejęcie linii','1 ruch · zgoda'],['proj','🔬','Projekty','1 ruch'],['rank','🏆','Ranking',''],['menu','☰','Menu i zasady','']].map(([k,i,l,d])=>`<button class="btn" data-a="${k}">${i} ${l}${d?`<small>${d}</small>`:''}</button>`).join('')}<button class="btn" id="mc" style="text-align:center">Zamknij</button>`);$('#mc').onclick=close}
 function drawLog(){$('#log').innerHTML=G.log.slice(0,40).map(l=>`<li>${l.t} <small>${l.d}</small></li>`).join('')}
 function pxu(){return vb.w/(document.getElementById('map').clientWidth||1000)}
 function arc(a,b,shift=0){const p=A[a],q=A[b];let x1=p.x,x2=q.x+shift;const mx=(x1+x2)/2,my=(p.y+q.y)/2,dx=x2-x1,dy=q.y-p.y,L=Math.hypot(dx,dy);
@@ -524,7 +531,7 @@ function load(){try{const s=JSON.parse(localStorage.getItem(KEY));return s&&s.co
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||!G)return;const a=b.dataset.a;
  if(a==='end'){if(G.moves>0)modal(`<h2>⏭ Zakończyć kwartał?</h2><p>Zostały Ci ${G.moves} ruchy. Przepadną.</p><button class="btn pri" id="ye">Tak, kończę</button><button class="btn" id="no">Wracam</button>`),$('#ye').onclick=endQuarter,$('#no').onclick=close;else endQuarter()}
  else if(a==='base')mBase();else if(a==='route')mRoute(b.dataset.o,b.dataset.d);else if(a==='fleet')mFleet();else if(a==='airport')mAirport();else if(a==='acq')mAcq();
- else if(a==='proj')mProj();else if(a==='co')mCo();else if(a==='rank')mRank();else if(a==='menu')mMenu();
+ else if(a==='proj')mProj();else if(a==='co')mCo();else if(a==='rank')mRank();else if(a==='menu')mMenu();else if(a==='more')mMore();
  else if(a==='dobase'){if(needMove())doBase(b.dataset.o)}else if(a==='doap'){if(needMove())doAirport(b.dataset.o)}});
 $('#ov').addEventListener('click',e=>{if(e.target.id==='ov'&&!$('#dgo')&&!$('#ok'))close()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('#ov').classList.contains('on')&&!$('#ok')&&!$('#dgo'))close();else closeAp()}});
