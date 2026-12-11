@@ -599,7 +599,7 @@ async function doInstall() {
   if (r && r.outcome === "accepted") toast("Aplikacja zainstalowana.");
   renderProfile();
 }
-addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; $("#sideInstall").hidden = false; if (tab === "profile") renderProfile(); });
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); if (window.claude) return; installEvt = e; $("#sideInstall").hidden = false; if (tab === "profile") renderProfile(); });
 addEventListener("appinstalled", () => { installEvt = null; $("#sideInstall").hidden = true; });
 $("#sideInstall").onclick = doInstall;
 $("#pForm").addEventListener("input", () => {
