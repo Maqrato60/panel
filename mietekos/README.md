@@ -8,18 +8,65 @@ i jest po polsku.
 
 | Do czego          | Programy                                                        |
 |-------------------|-----------------------------------------------------------------|
+| **Claude**        | Asystent AI na pasku, w menu i pod **Win+C**; Claude Code do projektów |
+| **Projekty**      | Własna aplikacja MietekOS do zarządzania projektami (opis niżej) |
 | Internet          | Firefox, Transmission (torrenty)                                |
 | Biuro             | LibreOffice (Writer, Calc, Impress), czytnik PDF, kalendarz, skaner |
 | Muzyka i filmy    | VLC, Rhythmbox, Audacity, OBS Studio (nagrywanie ekranu)        |
 | Grafika           | GIMP, gThumb, Ristretto, Cheese (kamerka)                       |
 | Gry               | Saper, Sudoku, Pasjans, Szachy, 2048, Quadrapassel, SuperTux    |
+| Programowanie     | VS Code (albo Geany), Git, Meld, Python, kompilatory            |
+| Bezpieczeństwo    | Zapora, automatyczne aktualizacje, Timeshift (punkty przywracania) |
 | Narzędzia         | Pliki, Terminal, Kalkulator, Dyski, GParted, archiwa (zip/rar/7z) |
 | Sklep z aplikacjami | GNOME Software + Flathub (tysiące darmowych programów)        |
 | Laptop            | Wi-Fi, Bluetooth, dźwięk, drukarki, oszczędzanie baterii (TLP)  |
 | Instalator        | Calamares: instalacja na dysk, także obok Windowsa              |
 
-Do tego **Centrum powitalne MietekOS** (włącza się po zalogowaniu), własna tapeta, logo,
-menu startowe i nazwa systemu.
+Do tego **Centrum powitalne MietekOS**, własna tapeta, logo, ekran startowy, menu startowe
+i nazwa systemu.
+
+## Kreator pierwszego uruchomienia
+
+Po instalacji, przy pierwszym logowaniu, MietekOS prowadzi Cię krok po kroku (jak Windows):
+
+1. **Internet**: wybierasz sieć Wi-Fi i wpisujesz hasło.
+2. **Wygląd**: ciemny albo jasny.
+3. **Konto Claude (wymagane)**: kreator instaluje Claude Code i otwiera logowanie. Przycisk
+   „Dalej” odblokowuje się dopiero po zalogowaniu. Jeśli nie masz teraz internetu, możesz
+   dokończyć później, a kreator przypomni o tym przy następnym logowaniu.
+4. **Projekty**: folder na projekty, podpis do Gita, adresy repozytoriów z GitHuba do pobrania.
+
+Kreator możesz uruchomić ponownie z menu: **Konfiguracja MietekOS**.
+
+## Aplikacja Projekty
+
+Osobna aplikacja (to nie jest aplikacja Claude), w której zarządzasz wszystkimi projektami:
+
+- lista projektów z wyszukiwarką i filtrem statusu, sortowanie po dacie, nazwie, ocenie i statusie,
+- **ocena w gwiazdkach (1–5)**, **status** (Pomysł / W trakcie / Testy / Gotowe / Wstrzymane), opis, tagi,
+- **notatki**, które zapisują się same,
+- informacje z **Gita**: gałąź, liczba zmian, ostatni commit, adres repozytorium,
+- przyciski: **Zapytaj Claude** (otwiera Claude Code w folderze projektu), **Edytuj kod**,
+  **Folder**, **Terminal**, **Commit i push**, **Pobierz zmiany**,
+- **Nowy projekt** z szablonu (pusty, strona WWW, Python, Node.js) i **Sklonuj z GitHuba**.
+
+Uruchomisz ją z paska, z menu albo skrótem **Win+P**. Dane trzymane są w `~/.config/mietekos/projekty.json`.
+
+## Skróty klawiszowe (jak w Windowsie)
+
+| Skrót | Co robi |
+|-------|---------|
+| Win | menu Start |
+| Win+E | pliki |
+| Win+C | Claude |
+| Win+P | Projekty |
+| Win+L | zablokuj ekran |
+| Win+I | ustawienia |
+| Win+R | uruchom program |
+| Win+←/→/↑ | okno na pół ekranu / maksymalizuj |
+| Ctrl+Shift+Esc, Ctrl+Alt+Del | menedżer zadań |
+| Print Screen, Win+Shift+S | zrzut ekranu (całość / zaznaczenie) |
+| Alt+F4 | zamknij okno |
 
 ## Jak zdobyć plik ISO
 
@@ -74,6 +121,8 @@ użytkownika i hasło. Możesz zainstalować system obok Windowsa albo zamiast n
 | Tapetę, logo               | `branding/wallpaper.svg`, `branding/logo.svg`            |
 | Wygląd pulpitu i panelu    | `rootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/`       |
 | Centrum powitalne          | `rootfs/usr/local/bin/mietekos-witaj` (Python + GTK)     |
+| Aplikację Projekty         | `rootfs/usr/local/bin/mietekos-projekty`                 |
+| Kreator konfiguracji       | `rootfs/usr/local/bin/mietekos-konfiguracja`             |
 | Menu startowe pendrive'a   | `grub/grub.cfg`                                          |
 | Wersję                     | `VERSION`                                                |
 | Instalator                 | `rootfs/etc/calamares/`                                  |
