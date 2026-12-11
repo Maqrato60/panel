@@ -130,7 +130,7 @@ local function createDesign(
 	profile.money -= cost
 	profile.nextId += 1
 	table.insert(profile.designs, design)
-	return done(player, `Nowy projekt: {spec.name} (jakość +{spec.quality}).`)
+	return done(player, `Nowy projekt: {spec.name} (jakość {if spec.quality >= 0 then "+" else ""}{spec.quality}).`)
 end
 
 function Lab.advance(player: Player, profile: Profile, now: number): boolean
