@@ -1,0 +1,615 @@
+#!/usr/bin/env python3
+"""Ekran logowania MietekOS (greeter dla LightDM), w stylu podobnym do Windowsa.
+
+1. Ekran blokady: duży zegar i data. Kliknięcie lub dowolny klawisz → logowanie.
+2. Logowanie: okrągły awatar, imię, pole hasła ze strzałką, lista innych
+   użytkowników w lewym dolnym rogu i przyciski zasilania w prawym dolnym rogu.
+
+Jeśli ten ekran nie może się uruchomić, automatycznie startuje zwykły
+lightdm-gtk-greeter, żeby zawsze dało się zalogować.
+Tryb testowy bez LightDM: mietekos-greeter --demo (hasło: test).
+"""
+import locale
+import os
+import sys
+import time
+import traceback
+
+FALLBACK = "/usr/sbin/lightdm-gtk-greeter"
+LOGIN_BG = "/usr/share/backgrounds/mietekos/login.png"
+DEMO = "--demo" in sys.argv
+
+DAYS = ["poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota", "niedziela"]
+MONTHS = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca",
+          "sierpnia", "września", "października", "listopada", "grudnia"]
+
+CSS = b"""
+* { font-family: "Noto Sans", sans-serif; }
+.clock { color: #ffffff; font-size: 112px; font-weight: 300; }
+.date { color: #ffffff; font-size: 30px; font-weight: 400; }
+.hint { color: rgba(255,255,255,0.75); font-size: 13px; }
+.username { color: #ffffff; font-size: 30px; font-weight: 600; }
+.message { color: #ffd2e6; font-size: 13px; }
+.status { color: rgba(255,255,255,0.8); font-size: 13px; }
+entry.password {
+  background: rgba(255,255,255,0.92); color: #1b1430; border-radius: 6px; border: none;
+  border-bottom: 2px solid #ff6fb5; padding: 8px 12px; font-size: 15px; min-height: 22px;
+  caret-color: #1b1430; box-shadow: none;
+}
+entry.password image { color: #ffffff; background: #ff6fb5; border-radius: 4px; padding: 4px;
+  min-width: 18px; min-height: 18px; }
+button.login { background: rgba(255,255,255,0.18); color: #fff; border: 1px solid rgba(255,255,255,0.35);
+  border-radius: 6px; padding: 8px 32px; font-size: 15px; box-shadow: none; text-shadow: none; }
+button.login:hover { background: rgba(255,255,255,0.28); }
+button.user { background: transparent; border: none; box-shadow: none; padding: 6px 10px; border-radius: 6px; }
+button.user:hover, button.user.selected { background: rgba(255,255,255,0.15); }
+button.user label { color: #fff; font-size: 14px; text-shadow: none; }
+button.corner { background: transparent; border: none; box-shadow: none; border-radius: 6px;
+  padding: 8px; color: #fff; text-shadow: none; }
+button.corner:hover { background: rgba(255,255,255,0.15); }
+button.corner label { color: #fff; font-weight: 600; }
+popover, popover.background { background: #241b3a; border: 1px solid rgba(255,255,255,0.12); }
+popover modelbutton, popover button { color: #fff; padding: 8px 16px; }
+popover button { background: transparent; border: none; box-shadow: none; }
+popover button:hover { background: rgba(255,111,181,0.25); }
+popover button label { color: #fff; }
+"""
+
+
+def polish_date(t: time.struct_time) -> str:
+    return f"{DAYS[t.tm_wday]}, {t.tm_mday} {MONTHS[t.tm_mon - 1]}"
+
+
+def fallback(reason: str) -> None:
+    sys.stderr.write(f"mietekos-greeter: {reason}\n")
+    if not DEMO and os.path.exists(FALLBACK):
+        os.execv(FALLBACK, [FALLBACK])
+    sys.exit(1)
+
+
+try:
+    import gi
+
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
+    from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
+
+    if not DEMO:
+        gi.require_version("LightDM", "1")
+        from gi.repository import LightDM  # noqa: E402
+    import cairo  # noqa: E402,F401
+except Exception:  # noqa: BLE001
+    fallback("brak bibliotek:\n" + traceback.format_exc())
+
+
+# ----------------------------------------------------------------------------
+# Tryb demo (testy bez LightDM)
+# ----------------------------------------------------------------------------
+class DemoUser:
+    def __init__(self, name, real):
+        self._n, self._r = name, real
+
+    def get_name(self):
+        return self._n
+
+    def get_display_name(self):
+        return self._r
+
+    def get_image(self):
+        return None
+
+    def get_session(self):
+        return None
+
+    def get_logged_in(self):
+        return False
+
+
+class DemoGreeter:
+    """Udaje LightDM: hasło "test" jest poprawne."""
+
+    def __init__(self):
+        self.handlers = {}
+        self.user = None
+        self.ok = False
+
+    def connect(self, sig, cb):
+        self.handlers[sig] = cb
+
+    def emit(self, sig, *a):
+        if sig in self.handlers:
+            self.handlers[sig](self, *a)
+
+    def authenticate(self, user):
+        self.user, self.ok = user, False
+        GLib.timeout_add(200, lambda: self.emit("show-prompt", "Hasło:", 1) or False)
+
+    def respond(self, text):
+        self.ok = text == "test"
+        GLib.timeout_add(400, lambda: self.emit("authentication-complete") or False)
+
+    def cancel_authentication(self):
+        pass
+
+    def get_is_authenticated(self):
+        return self.ok
+
+    def get_in_authentication(self):
+        return self.user is not None
+
+    def start_session_sync(self, session):
+        print(f"[demo] start sesji {session} dla {self.user}")
+        Gtk.main_quit()
+        return True
+
+    def get_lock_hint(self):
+        return False
+
+    def get_select_user_hint(self):
+        return None
+
+    def get_default_session_hint(self):
+        return "xfce"
+
+
+# ----------------------------------------------------------------------------
+# Rysowanie
+# ----------------------------------------------------------------------------
+def initials_avatar(cr, size, text, image_path=None):
+    """Okrągły awatar: zdjęcie użytkownika albo inicjał na gradiencie."""
+    import cairo as _c
+    r = size / 2
+    cr.save()
+    cr.arc(r, r, r, 0, 6.2832)
+    cr.clip()
+    drawn = False
+    if image_path and os.path.exists(image_path):
+        try:
+            pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(image_path, size, size, False)
+            Gdk.cairo_set_source_pixbuf(cr, pb, 0, 0)
+            cr.paint()
+            drawn = True
+        except Exception:  # noqa: BLE001
+            pass
+    if not drawn:
+        g = _c.LinearGradient(0, 0, size, size)
+        g.add_color_stop_rgb(0, 1.0, 0.44, 0.71)
+        g.add_color_stop_rgb(1, 0.48, 0.30, 1.0)
+        cr.set_source(g)
+        cr.paint()
+        cr.set_source_rgb(1, 1, 1)
+        cr.select_font_face("Noto Sans", _c.FONT_SLANT_NORMAL, _c.FONT_WEIGHT_BOLD)
+        cr.set_font_size(size * 0.45)
+        ext = cr.text_extents(text)
+        cr.move_to(r - ext.width / 2 - ext.x_bearing, r - ext.height / 2 - ext.y_bearing)
+        cr.show_text(text)
+    cr.restore()
+    cr.new_path()
+    cr.set_source_rgba(1, 1, 1, 0.35)
+    cr.set_line_width(max(1.5, size / 60))
+    cr.arc(r, r, r - 1, 0, 6.2832)
+    cr.stroke()
+
+
+class Avatar(Gtk.DrawingArea):
+    def __init__(self, size):
+        super().__init__()
+        self.size = size
+        self.text = "?"
+        self.image = None
+        self.set_size_request(size, size)
+        self.connect("draw", lambda _w, cr: initials_avatar(cr, self.size, self.text, self.image))
+
+    def set_user(self, display_name, image):
+        self.text = (display_name or "?").strip()[:1].upper()
+        self.image = image
+        self.queue_draw()
+
+
+# ----------------------------------------------------------------------------
+# Główne okno
+# ----------------------------------------------------------------------------
+class GreeterWindow(Gtk.Window):
+    def __init__(self, greeter, users):
+        super().__init__(title="MietekOS — logowanie")
+        self.greeter = greeter
+        self.users = users
+        self.user = None
+        self.prompted = False
+        self.pending_text = ""
+        self.last_activity = time.time()
+        self.bg = self._load_bg()
+
+        disp = Gdk.Display.get_default()
+        mon = disp.get_primary_monitor() or disp.get_monitor(0)
+        geo = mon.get_geometry()
+        self.move(geo.x, geo.y)
+        self.set_default_size(geo.width, geo.height)
+        self.set_size_request(geo.width, geo.height)
+        self.set_decorated(False)
+        if DEMO:
+            self.connect("destroy", Gtk.main_quit)
+
+        overlay = Gtk.Overlay()
+        self.add(overlay)
+        self.canvas = Gtk.DrawingArea()
+        self.canvas.connect("draw", self._draw_bg)
+        overlay.add(self.canvas)
+
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_UP, transition_duration=350)
+        self.stack.add_named(self._build_lock(), "lock")
+        self.stack.add_named(self._build_login(), "login")
+        overlay.add_overlay(self.stack)
+
+        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.KEY_PRESS_MASK
+                        | Gdk.EventMask.POINTER_MOTION_MASK)
+        self.connect("button-press-event", self._on_click)
+        self.connect("key-press-event", self._on_key)
+        self.connect("motion-notify-event", lambda *_: self._touch())
+        self.connect("realize", self._on_realize)
+
+        greeter.connect("show-prompt", self._on_prompt)
+        greeter.connect("show-message", self._on_message)
+        greeter.connect("authentication-complete", self._on_auth_complete)
+        try:
+            greeter.connect("autologin-timer-expired", lambda *_: greeter.authenticate_autologin())
+        except Exception:  # noqa: BLE001
+            pass
+
+        self._tick()
+        GLib.timeout_add_seconds(1, self._tick)
+
+        first = None
+        hint = greeter.get_select_user_hint()
+        for u in users:
+            if hint and u.get_name() == hint:
+                first = u
+        if first is None:
+            logged = [u for u in users if u.get_logged_in()]
+            first = logged[0] if logged else (users[0] if users else None)
+        self.select_user(first, authenticate=False)
+        if greeter.get_lock_hint():
+            GLib.idle_add(self.show_login)
+
+    # --- tło ------------------------------------------------------------------
+    def _load_bg(self):
+        for p in (LOGIN_BG, "/usr/share/backgrounds/mietekos/mietekos.png"):
+            if os.path.exists(p):
+                try:
+                    return GdkPixbuf.Pixbuf.new_from_file(p)
+                except Exception:  # noqa: BLE001
+                    pass
+        return None
+
+    def _draw_bg(self, widget, cr):
+        w, h = widget.get_allocated_width(), widget.get_allocated_height()
+        if self.bg:
+            bw, bh = self.bg.get_width(), self.bg.get_height()
+            scale = max(w / bw, h / bh)
+            cr.save()
+            cr.translate((w - bw * scale) / 2, (h - bh * scale) / 2)
+            cr.scale(scale, scale)
+            Gdk.cairo_set_source_pixbuf(cr, self.bg, 0, 0)
+            cr.paint()
+            cr.restore()
+        else:
+            cr.set_source_rgb(0.07, 0.05, 0.13)
+            cr.paint()
+        dim = 0.15 if self.stack.get_visible_child_name() == "lock" else 0.45
+        cr.set_source_rgba(0.04, 0.02, 0.08, dim)
+        cr.paint()
+
+    def _on_realize(self, *_):
+        win = self.get_window()
+        if win:
+            win.set_cursor(Gdk.Cursor.new_from_name(win.get_display(), "default"))
+            root = Gdk.get_default_root_window()
+            if root:
+                root.set_cursor(Gdk.Cursor.new_from_name(win.get_display(), "default"))
+
+    # --- ekran blokady -----------------------------------------------------------
+    def _build_lock(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        box.pack_start(Gtk.Box(), True, True, 0)
+        texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, margin_start=64, margin_bottom=72)
+        self.clock = Gtk.Label(xalign=0)
+        self.clock.get_style_context().add_class("clock")
+        self.date = Gtk.Label(xalign=0)
+        self.date.get_style_context().add_class("date")
+        texts.pack_start(self.clock, False, False, 0)
+        texts.pack_start(self.date, False, False, 0)
+        box.pack_start(texts, False, False, 0)
+        hint = Gtk.Label(label="Kliknij lub naciśnij dowolny klawisz, aby się zalogować")
+        hint.get_style_context().add_class("hint")
+        hint.set_margin_bottom(24)
+        box.pack_end(hint, False, False, 0)
+        return box
+
+    # --- ekran logowania ---------------------------------------------------------
+    def _build_login(self):
+        outer = Gtk.Overlay()
+        outer.add(Gtk.Box())
+
+        center = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14,
+                         halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        self.avatar = Avatar(176)
+        self.avatar.set_halign(Gtk.Align.CENTER)
+        center.pack_start(self.avatar, False, False, 0)
+        self.name_label = Gtk.Label()
+        self.name_label.get_style_context().add_class("username")
+        center.pack_start(self.name_label, False, False, 6)
+
+        self.entry = Gtk.Entry(visibility=False, width_chars=26, placeholder_text="Hasło")
+        self.entry.get_style_context().add_class("password")
+        self.entry.set_icon_from_icon_name(Gtk.EntryIconPosition.SECONDARY, "go-next-symbolic")
+        self.entry.set_icon_tooltip_text(Gtk.EntryIconPosition.SECONDARY, "Zaloguj")
+        self.entry.connect("activate", lambda *_: self.submit())
+        self.entry.connect("icon-press", lambda *_: self.submit())
+        self.entry.connect("changed", lambda *_: self._touch())
+        self.entry.set_halign(Gtk.Align.CENTER)
+        self.entry.set_no_show_all(True)
+        center.pack_start(self.entry, False, False, 0)
+
+        self.login_btn = Gtk.Button(label="Zaloguj się", halign=Gtk.Align.CENTER)
+        self.login_btn.get_style_context().add_class("login")
+        self.login_btn.connect("clicked", lambda *_: self.submit())
+        self.login_btn.set_no_show_all(True)
+        center.pack_start(self.login_btn, False, False, 0)
+
+        self.spinner = Gtk.Spinner(halign=Gtk.Align.CENTER)
+        self.spinner.set_size_request(28, 28)
+        self.spinner.set_no_show_all(True)
+        center.pack_start(self.spinner, False, False, 0)
+
+        self.message = Gtk.Label(wrap=True, justify=Gtk.Justification.CENTER, max_width_chars=40)
+        self.message.get_style_context().add_class("message")
+        center.pack_start(self.message, False, False, 0)
+        outer.add_overlay(center)
+
+        # lewy dolny róg: użytkownicy
+        self.user_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2,
+                                halign=Gtk.Align.START, valign=Gtk.Align.END, margin=24)
+        self.user_buttons = {}
+        if len(self.users) > 1:
+            for u in self.users:
+                b = Gtk.Button()
+                b.get_style_context().add_class("user")
+                row = Gtk.Box(spacing=10)
+                av = Avatar(36)
+                av.set_user(u.get_display_name() or u.get_name(), u.get_image())
+                row.pack_start(av, False, False, 0)
+                row.pack_start(Gtk.Label(label=u.get_display_name() or u.get_name(), xalign=0), False, False, 0)
+                b.add(row)
+                b.connect("clicked", lambda _b, user=u: self.select_user(user))
+                self.user_box.pack_start(b, False, False, 0)
+                self.user_buttons[u.get_name()] = b
+        outer.add_overlay(self.user_box)
+
+        # prawy dolny róg: język i zasilanie
+        corner = Gtk.Box(spacing=6, halign=Gtk.Align.END, valign=Gtk.Align.END, margin=24)
+        lang = Gtk.Button(label="PL")
+        lang.get_style_context().add_class("corner")
+        lang.set_tooltip_text("Układ klawiatury: polski")
+        corner.pack_start(lang, False, False, 0)
+        power = Gtk.MenuButton()
+        power.get_style_context().add_class("corner")
+        power.set_tooltip_text("Zasilanie")
+        power.add(Gtk.Image.new_from_icon_name("system-shutdown-symbolic", Gtk.IconSize.LARGE_TOOLBAR))
+        pop = Gtk.Popover()
+        pbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, margin=6)
+        for label, icon, fn in (("Uśpij", "weather-clear-night-symbolic", "suspend"),
+                                ("Uruchom ponownie", "view-refresh-symbolic", "restart"),
+                                ("Wyłącz", "system-shutdown-symbolic", "shutdown")):
+            if not DEMO and not getattr(LightDM, f"get_can_{fn}")():
+                continue
+            b = Gtk.Button()
+            row = Gtk.Box(spacing=10)
+            row.pack_start(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU), False, False, 0)
+            row.pack_start(Gtk.Label(label=label, xalign=0), True, True, 0)
+            b.add(row)
+            b.connect("clicked", lambda _b, f=fn: self.power(f))
+            pbox.pack_start(b, False, False, 0)
+        pbox.show_all()
+        pop.add(pbox)
+        power.set_popover(pop)
+        corner.pack_start(power, False, False, 0)
+        outer.add_overlay(corner)
+        return outer
+
+    # --- logika -------------------------------------------------------------------
+    def _touch(self):
+        self.last_activity = time.time()
+
+    def _tick(self):
+        t = time.localtime()
+        self.clock.set_text(time.strftime("%H:%M", t))
+        self.date.set_text(polish_date(t))
+        if (self.stack.get_visible_child_name() == "login" and not self.entry.get_text()
+                and time.time() - self.last_activity > 90 and not self.greeter.get_lock_hint()):
+            self.show_lock()
+        return True
+
+    def show_login(self):
+        self._touch()
+        if self.stack.get_visible_child_name() != "login":
+            self.stack.set_visible_child_name("login")
+            self.canvas.queue_draw()
+            if self.user is not None:
+                self.start_auth()
+        return False
+
+    def show_lock(self):
+        try:
+            if self.greeter.get_in_authentication():
+                self.greeter.cancel_authentication()
+        except Exception:  # noqa: BLE001
+            pass
+        self.entry.set_text("")
+        self.message.set_text("")
+        self.stack.set_visible_child_name("lock")
+        self.canvas.queue_draw()
+
+    def _on_click(self, *_):
+        if self.stack.get_visible_child_name() == "lock":
+            self.show_login()
+        self._touch()
+        return False
+
+    def _on_key(self, _w, event):
+        self._touch()
+        if self.stack.get_visible_child_name() == "lock":
+            self.show_login()
+            ch = event.string
+            if ch and ch.isprintable():
+                self.pending_text = ch
+            return True
+        if event.keyval == Gdk.KEY_Escape:
+            self.show_lock()
+            return True
+        return False
+
+    def select_user(self, user, authenticate=True):
+        if user is None:
+            self.name_label.set_text("Brak użytkowników")
+            return
+        self.user = user
+        name = user.get_display_name() or user.get_name()
+        self.name_label.set_text(name)
+        self.avatar.set_user(name, user.get_image())
+        for n, b in self.user_buttons.items():
+            ctx = b.get_style_context()
+            (ctx.add_class if n == user.get_name() else ctx.remove_class)("selected")
+        if authenticate and self.stack.get_visible_child_name() == "login":
+            self.start_auth()
+
+    def start_auth(self, keep_message=False):
+        try:
+            if self.greeter.get_in_authentication():
+                self.greeter.cancel_authentication()
+        except Exception:  # noqa: BLE001
+            pass
+        self.prompted = False
+        if not keep_message:
+            self.message.set_text("")
+        self.entry.set_text("")
+        self.entry.hide()
+        self.login_btn.hide()
+        self.spinner.show()
+        self.spinner.start()
+        self.greeter.authenticate(self.user.get_name())
+
+    def _on_prompt(self, _g, text, ptype):
+        self.spinner.stop()
+        self.spinner.hide()
+        self.prompted = True
+        secret = int(ptype) == 1
+        self.entry.set_visibility(not secret)
+        self.entry.set_placeholder_text("Hasło" if secret else text.rstrip(": "))
+        self.entry.set_sensitive(True)
+        self.entry.show()
+        self.entry.grab_focus()
+        if self.pending_text:
+            self.entry.set_text(self.pending_text)
+            self.entry.set_position(-1)
+            self.pending_text = ""
+
+    def _on_message(self, _g, text, _mtype):
+        self.message.set_text(text)
+
+    def submit(self):
+        self._touch()
+        if self.greeter.get_is_authenticated():
+            self.launch()
+            return
+        if not self.prompted:
+            return
+        self.entry.set_sensitive(False)
+        self.spinner.show()
+        self.spinner.start()
+        self.greeter.respond(self.entry.get_text())
+
+    def _on_auth_complete(self, _g):
+        self.spinner.stop()
+        self.spinner.hide()
+        if self.greeter.get_is_authenticated():
+            if self.prompted:
+                self.launch()
+            else:
+                # konto bez hasła: pokaż przycisk jak w Windowsie
+                self.entry.hide()
+                self.login_btn.show()
+                self.login_btn.grab_focus()
+        else:
+            self.message.set_text("Nieprawidłowe hasło. Spróbuj ponownie.")
+            self.start_auth(keep_message=True)
+
+    def _session(self):
+        wanted = [self.user.get_session() if self.user else None,
+                  self.greeter.get_default_session_hint(), "xfce"]
+        if DEMO:
+            return wanted[-1]
+        available = [s.get_key() for s in LightDM.get_sessions()]
+        for s in wanted:
+            if s and s in available:
+                return s
+        return available[0] if available else None
+
+    def launch(self):
+        self.message.set_text("")
+        self.spinner.show()
+        self.spinner.start()
+        self.entry.hide()
+        self.login_btn.hide()
+        try:
+            ok = self.greeter.start_session_sync(self._session())
+        except Exception as e:  # noqa: BLE001
+            ok = False
+            sys.stderr.write(f"start_session: {e}\n")
+        if not ok:
+            self.spinner.stop()
+            self.spinner.hide()
+            self.message.set_text("Nie udało się uruchomić sesji. Spróbuj ponownie.")
+            self.start_auth()
+
+    def power(self, what):
+        if DEMO:
+            print(f"[demo] {what}")
+            return
+        try:
+            getattr(LightDM, what)()
+        except Exception as e:  # noqa: BLE001
+            self.message.set_text(f"Nie można wykonać: {e}")
+
+
+def main():
+    try:
+        locale.setlocale(locale.LC_ALL, "")
+    except locale.Error:
+        pass
+    settings = Gtk.Settings.get_default()
+    if settings:
+        settings.set_property("gtk-theme-name", "Arc-Dark")
+        settings.set_property("gtk-icon-theme-name", "Papirus-Dark")
+        settings.set_property("gtk-font-name", "Noto Sans 11")
+    prov = Gtk.CssProvider()
+    prov.load_from_data(CSS)
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov,
+                                             Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    if DEMO:
+        greeter = DemoGreeter()
+        users = [DemoUser("mietek", "Mietek"), DemoUser("ania", "Ania")]
+    else:
+        greeter = LightDM.Greeter()
+        if not greeter.connect_to_daemon_sync():
+            raise RuntimeError("brak połączenia z LightDM")
+        users = list(LightDM.UserList.get_instance().get_users())
+    win = GreeterWindow(greeter, users)
+    win.show_all()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:  # noqa: BLE001
+        fallback("błąd:\n" + traceback.format_exc())

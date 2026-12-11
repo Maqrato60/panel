@@ -1,0 +1,5 @@
+[Desktop Entry]
+Name=MietekOS
+Comment=Ekran logowania MietekOS
+Exec=/usr/local/sbin/mietekos-greeter
+Type=Application

@@ -94,6 +94,8 @@ flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/
 echo "[chroot] Nakładka plików MietekOS"
 cp -a "$SRC/rootfs/." /
 install -D -m 0644 "$SRC/art/wallpaper.png" /usr/share/backgrounds/mietekos/mietekos.png
+install -D -m 0644 "$SRC/art/login.png" /usr/share/backgrounds/mietekos/login.png
+chmod 0755 /usr/local/sbin/mietekos-* 2>/dev/null || true
 install -D -m 0644 "$SRC/art/logo.png" /usr/share/pixmaps/mietekos.png
 install -D -m 0644 "$SRC/art/logo.png" /usr/share/icons/hicolor/256x256/apps/mietekos.png
 install -D -m 0644 "$SRC/art/claude.png" /usr/share/icons/hicolor/256x256/apps/mietekos-claude.png

@@ -63,6 +63,7 @@ rsvg-convert -w 640 -h 480 "$HERE/branding/grub.svg" -o "$WORK/art/grub.png"
 rsvg-convert -w 256 -h 256 "$HERE/branding/logo.svg" -o "$WORK/art/logo.png"
 rsvg-convert -w 256 -h 256 "$HERE/branding/claude.svg" -o "$WORK/art/claude.png"
 rsvg-convert -w 300 -h 300 "$HERE/branding/logo.svg" -o "$WORK/art/plymouth.png"
+rsvg-convert -w 1920 -h 1080 "$HERE/branding/login.svg" -o "$WORK/art/login.png"
 
 # --- 3. Konfiguracja wewnątrz systemu (chroot) ------------------------------
 log "3/6 Instaluję pakiety i konfiguruję MietekOS (to potrwa)…"
