@@ -1,0 +1,80 @@
+# Aurelia: strona i system rezerwacji dla salonu urody
+
+Przykładowy projekt: strona salonu z własnym systemem rezerwacji online i panelem dla obsługi.
+Wszystkie dane (nazwa, adres, zespół, opinie, ceny) są przykładowe.
+
+## Co potrafi
+
+**Dla klientek**
+- rezerwacja w 4 krokach: zabieg → specjalistka (lub „dowolna”) → dzień i godzina → dane
+- wolne terminy liczone na żywo z grafiku każdej specjalistki, długości zabiegu, zajętych wizyt i blokad
+- kod rezerwacji, link „Dodaj do Kalendarza Google”
+- sprawdzenie i bezpłatne odwołanie wizyty (kod + telefon, do 24 h przed wizytą)
+
+**Dla salonu** (`/#panel`, link w stopce)
+- kalendarz dnia z kolumną dla każdej specjalistki, godzinami pracy i linią „teraz”
+- lista rezerwacji z wyszukiwarką i filtrami
+- statusy: potwierdzona, zakończona, nieobecność, odwołana; notatki do wizyt
+- ręczne dodawanie rezerwacji (np. telefonicznych)
+- blokady czasu (urlop, szkolenie, przerwa) dla jednej osoby albo całego salonu
+- podsumowanie: wizyty i przychód dziś, najbliższe 7 dni, odsetek odwołań
+
+**Zabezpieczenia**
+- serwer sprawdza każdy termin jeszcze raz przy zapisie, więc dwie osoby nie zarezerwują tej samej godziny
+- logowanie do panelu hasłem, sesja w ciasteczku HttpOnly, limit prób logowania
+- limit rezerwacji z jednego adresu IP, pułapka na boty, walidacja wszystkich pól
+
+## Uruchomienie
+
+Wymaga Node.js 18 lub nowszego. Bez instalowania pakietów:
+
+```bash
+ADMIN_PASSWORD=twoje-haslo node server.js
+```
+
+Strona: http://localhost:3000, panel: http://localhost:3000/#panel
+
+Albo w Dockerze:
+
+```bash
+docker build -t aurelia .
+```
+
+```bash
+docker run -d -p 3000:3000 -e ADMIN_PASSWORD=twoje-haslo -v aurelia-data:/data aurelia
+```
+
+### Ustawienia (zmienne środowiskowe)
+
+| Zmienna | Znaczenie | Domyślnie |
+|---|---|---|
+| `ADMIN_PASSWORD` | hasło do panelu salonu | `aurelia` (zmień!) |
+| `PORT` | port serwera | `3000` |
+| `DATA_DIR` | folder z bazą rezerwacji (`db.json`) | `./data` |
+| `WEBHOOK_URL` | adres, na który trafia każda nowa i odwołana rezerwacja (JSON) | brak |
+
+`WEBHOOK_URL` pozwala podłączyć SMS-y i e-maile bez zmian w kodzie, np. przez Make, Zapier albo n8n
+(SMSAPI, Twilio, Gmail). Bez niego powiadomienia są tylko zapisywane w logu serwera.
+
+## Zmiana zabiegów, cen i grafiku
+
+Wszystko jest w jednym pliku: `public/shared.js`.
+- `SERVICES`: zabiegi, czas trwania, ceny
+- `STAFF`: specjalistki, ich zabiegi (`skills`) i godziny pracy w poszczególne dni
+- `SALON`: godziny otwarcia, co ile minut zaczynają się wizyty, jak daleko w przód można rezerwować, termin odwołania
+
+Strona i serwer korzystają z tego samego pliku, więc zmiana działa wszędzie od razu.
+
+## Tryby działania strony
+
+Strona sama wykrywa, gdzie działa:
+- **serwer** (`node server.js`): pełny system, wspólna baza dla wszystkich
+- **link na claude.ai**: rezerwacje zapisują się we wbudowanej bazie linku. Rezerwować i wchodzić do panelu mogą właściciel oraz osoby z prawem edycji
+- **plik otwarty bez serwera**: tryb podglądu, dane w pamięci przeglądarki (hasło do panelu: `demo`)
+
+## Przed wdrożeniem dla prawdziwego salonu
+
+- podmień przykładowe dane w `public/shared.js` i `public/index.html` (nazwa, adres, telefon, opinie, zespół)
+- ustaw silne `ADMIN_PASSWORD` i uruchom za HTTPS (np. Caddy albo nginx z Let's Encrypt)
+- dodaj prawdziwy regulamin i politykę prywatności (RODO: strona zbiera imię, telefon i e-mail)
+- rób kopię zapasową pliku `data/db.json`
