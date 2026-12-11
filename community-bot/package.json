@@ -1,0 +1,19 @@
+{
+  "name": "community-bot",
+  "version": "1.0.0",
+  "description": "Bot Discord „Pakiet Community Max” – 23 funkcje: tickety, moderacja, powitania, poziomy, konkursy i więcej.",
+  "main": "src/index.js",
+  "private": true,
+  "scripts": {
+    "start": "node src/index.js",
+    "check": "node scripts/check.js"
+  },
+  "engines": {
+    "node": ">=18.17"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "discord.js": "^14.28.1",
+    "dotenv": "^16.6.1"
+  }
+}
