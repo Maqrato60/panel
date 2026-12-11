@@ -5,7 +5,13 @@ Wszystkie dane (nazwa, adres, zespół, opinie, ceny) są przykładowe.
 
 ## Co potrafi
 
-**Dla klientek**
+**Aplikacja dla klientek** (`/app.html`, instalowana z przycisku „Pobierz aplikację” na stronie)
+- instaluje się na Androidzie, iPhonie i komputerze (PWA): własna ikona, pełny ekran, otwiera się też bez internetu
+- zakładki: Start (najbliższa wizyta, szybki wybór zabiegu), Rezerwuj, Wizyty (nadchodzące i historia), Profil
+- zapamiętane dane klientki, dodawanie wizyty po kodzie, „Zarezerwuj ponownie”
+- przyciski „Zarezerwuj” w cenniku na stronie otwierają aplikację od razu z wybranym zabiegiem
+
+**Rezerwacja**
 - rezerwacja w 4 krokach: zabieg → specjalistka (lub „dowolna”) → dzień i godzina → dane
 - wolne terminy liczone na żywo z grafiku każdej specjalistki, długości zabiegu, zajętych wizyt i blokad
 - kod rezerwacji, link „Dodaj do Kalendarza Google”
@@ -32,7 +38,9 @@ Wymaga Node.js 18 lub nowszego. Bez instalowania pakietów:
 ADMIN_PASSWORD=twoje-haslo node server.js
 ```
 
-Strona: http://localhost:3000, panel: http://localhost:3000/#panel
+Strona: http://localhost:3000, aplikacja: http://localhost:3000/app.html, panel: http://localhost:3000/#panel
+
+Instalacja aplikacji z telefonu wymaga HTTPS (na `localhost` działa bez niego).
 
 Albo w Dockerze:
 
@@ -71,6 +79,14 @@ Strona sama wykrywa, gdzie działa:
 - **serwer** (`node server.js`): pełny system, wspólna baza dla wszystkich
 - **link na claude.ai**: rezerwacje zapisują się we wbudowanej bazie linku. Rezerwować i wchodzić do panelu mogą właściciel oraz osoby z prawem edycji
 - **plik otwarty bez serwera**: tryb podglądu, dane w pamięci przeglądarki (hasło do panelu: `demo`)
+
+Instalacja aplikacji działa tylko w trybie serwera; na claude.ai aplikację można otworzyć i używać, ale nie zainstalować.
+
+## Aplikacja w App Store i Google Play
+
+Aplikacja to PWA: instaluje się prosto ze strony, bez sklepów. Żeby była też w sklepach, można ją opakować
+bez przepisywania kodu, np. narzędziem PWABuilder (Google Play, Microsoft Store) albo Capacitor (App Store).
+Potrzebne są konta deweloperskie salonu: Google Play (jednorazowo 25 USD) i Apple (99 USD rocznie).
 
 ## Przed wdrożeniem dla prawdziwego salonu
 

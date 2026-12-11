@@ -110,7 +110,7 @@ setInterval(() => { const t = Date.now() - 3600e3; for (const [k, v] of hits) if
 
 /* ---------- HTTP ---------- */
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css", ".svg": "image/svg+xml",
-  ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".ico": "image/x-icon", ".json": "application/json" };
+  ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".ico": "image/x-icon", ".json": "application/json", ".webmanifest": "application/manifest+json" };
 
 function send(res, status, body, headers = {}) {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers });
@@ -129,7 +129,7 @@ function serveStatic(req, res, pathname) {
   fs.readFile(file, (err, data) => {
     if (err) return send(res, 404, { error: "Nie znaleziono" });
     res.writeHead(200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream",
-      "cache-control": file.endsWith(".html") ? "no-cache" : "public, max-age=3600" });
+      "cache-control": /\.(html|webmanifest)$|sw\.js$/.test(file) ? "no-cache" : "public, max-age=3600" });
     res.end(data);
   });
 }
@@ -243,4 +243,4 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => console.log(`Aurelia działa: http://localhost:${PORT}  (panel: /#panel)`));
+server.listen(PORT, () => console.log(`Aurelia działa: http://localhost:${PORT}  (aplikacja: /app.html, panel: /#panel)`));

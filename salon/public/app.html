@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Aurelia — aplikacja</title>
+<meta name="claude:search" content="Aplikacja mobilna salonu urody Aurelia do rezerwacji wizyt: wybór zabiegu, specjalistki, dnia i godziny z wolnymi terminami na żywo, lista moich wizyt z odwoływaniem i profil z zapamiętanymi danymi. Instalowana aplikacja webowa (PWA) w kolorach kremu, różu i śliwki, podobna do Booksy.">
+<meta name="theme-color" content="#3d1f2b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Aurelia">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--cream:#f7f1ea;--sand:#efe4d8;--blush:#e8cfc4;--rose:#c98f86;--plum:#3d1f2b;--plum-2:#5a2f3f;--ink:#2a1a20;--muted:#7a6669;--gold:#b8925a;--line:rgba(61,31,43,.12);
+    --serif:"Cormorant Garamond",Georgia,serif;--sans:"Manrope",system-ui,sans-serif;--ease:cubic-bezier(.2,.7,.2,1);
+    --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);color-scheme:light}
+  *{box-sizing:border-box;margin:0;padding:0;min-width:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+  body{font:15px/1.5 var(--sans);color:var(--ink);background:var(--cream);-webkit-font-smoothing:antialiased;overflow:hidden}
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+  a{color:inherit;text-decoration:none}
+  h1,h2,h3{font-family:var(--serif);font-weight:500;color:var(--plum);line-height:1.1}
+  input,textarea{width:100%;padding:13px 15px;border-radius:14px;border:1px solid var(--line);background:#fff;font:inherit;font-size:16px;color:var(--ink)}
+  textarea{resize:none;min-height:76px}
+  input:focus,textarea:focus{outline:none;border-color:var(--rose);box-shadow:0 0 0 4px rgba(201,143,134,.18)}
+  :focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+  label.f{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px;font-weight:600}
+
+  /* scena: na komputerze telefon na środku, na telefonie pełny ekran */
+  .stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;gap:70px}
+  .side{display:none;max-width:340px}
+  .device{width:100%;height:100%;position:relative;background:var(--cream);overflow:hidden;overflow:clip}
+  @media (min-width:900px) and (display-mode:browser){
+    body{background:radial-gradient(circle at 70% 20%,#ecd6cc,transparent 55%),var(--sand)}
+    .side{display:block}
+    .device{width:390px;height:min(844px,calc(100vh - 48px));border-radius:48px;border:10px solid var(--plum);box-shadow:0 50px 100px -40px rgba(61,31,43,.6)}
+  }
+  .side h1{font-size:52px;margin:14px 0}
+  .side p{color:var(--muted);margin-bottom:22px}
+  .side .logo{font-family:var(--serif);font-size:28px;color:var(--plum)}
+
+  .app{position:absolute;inset:0;display:flex;flex-direction:column}
+  .bar{padding:calc(var(--st) + 14px) 18px 10px;display:flex;align-items:center;gap:10px;min-height:60px}
+  .bar h1{font-size:26px;flex:1}
+  .round{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line);background:#fff;color:var(--plum);flex:none}
+  .round[hidden]{display:none}
+  .screens{flex:1;overflow:hidden;overflow:clip;position:relative}
+  .scr{position:absolute;inset:0;overflow-y:auto;padding:4px 18px 24px;display:none;-webkit-overflow-scrolling:touch}
+  .scr.on{display:block;animation:in .35s var(--ease)}
+  @keyframes in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+  .tabbar{display:flex;background:#fff;border-top:1px solid var(--line);padding:8px 6px calc(var(--sb) + 8px)}
+  .tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:600;color:var(--muted);padding:4px 0;min-height:48px;transition:color .2s}
+  .tabbar svg{width:24px;height:24px}
+  .tabbar button.on{color:var(--plum)}
+  .tabbar button.on svg{transform:translateY(-1px)}
+
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:14px 22px;border-radius:999px;font-weight:600;font-size:15px;min-height:48px;transition:transform .2s,background .2s}
+  .btn:active{transform:scale(.97)}
+  .btn-p{background:var(--plum);color:var(--cream)}
+  .btn-l{background:var(--cream);color:var(--plum)}
+  .btn-o{border:1px solid var(--line);color:var(--plum);background:#fff}
+  .btn-d{border:1px solid #e3c2bd;color:#a2453c;background:#fff}
+  .btn.w{width:100%}
+  .btn:disabled{opacity:.45}
+
+  .card{background:#fff;border-radius:22px;padding:18px;margin-bottom:14px}
+  .h-sec{font-family:var(--serif);font-size:22px;color:var(--plum);margin:22px 0 10px;display:flex;justify-content:space-between;align-items:baseline}
+  .h-sec button{font-family:var(--sans);font-size:13px;color:var(--rose);font-weight:600}
+  .muted{color:var(--muted);font-size:13px}
+
+  /* START */
+  .hello{background:linear-gradient(150deg,#5a2f3f,var(--plum) 55%,#2a1520);color:var(--cream);border-radius:26px;padding:24px 22px;position:relative;overflow:hidden}
+  .hello::after{content:"";position:absolute;width:220px;height:220px;border-radius:50%;border:1px solid rgba(184,146,90,.45);right:-70px;top:-90px}
+  .hello h2{color:var(--cream);font-size:32px;margin-bottom:4px}
+  .hello p{color:rgba(247,241,234,.72);margin-bottom:18px}
+  .next{display:flex;gap:14px;align-items:center}
+  .datebox{width:62px;flex:none;text-align:center;border-radius:16px;background:var(--cream);padding:8px 0}
+  .datebox b{display:block;font-family:var(--serif);font-size:28px;line-height:1;color:var(--plum)}
+  .datebox small{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700}
+  .next h3{font-size:19px}
+  .pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:5px 11px;border-radius:999px;background:var(--sand);color:var(--plum)}
+  .pill i{width:7px;height:7px;border-radius:50%;background:#6fae84}
+  .cats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+  .cats button{background:#fff;border-radius:18px;padding:14px 4px;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--plum)}
+  .cats svg{width:30px;height:30px}
+  .hscroll{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -18px;padding:0 18px 6px;scrollbar-width:none}
+  .hscroll::-webkit-scrollbar{display:none}
+  .pop{flex:0 0 72%;scroll-snap-align:start;border-radius:22px;padding:18px;color:var(--cream);min-height:150px;display:flex;flex-direction:column;justify-content:flex-end;text-align:left}
+  .pop b{font-family:var(--serif);font-size:21px;font-weight:500;line-height:1.15}
+  .pop span{font-size:13px;opacity:.8}
+  .info-row{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+  .info-row:last-of-type{border:0}
+
+  /* REZERWACJA */
+  .prog{display:flex;gap:5px;margin:2px 0 16px}
+  .prog i{flex:1;height:4px;border-radius:4px;background:var(--line);transition:background .3s}
+  .prog i.on{background:var(--plum)}
+  .step{display:none}
+  .step.on{display:block;animation:in .3s var(--ease)}
+  .step h2{font-size:28px;margin-bottom:12px}
+  .chips{display:flex;gap:8px;overflow-x:auto;margin:0 -18px 14px;padding:0 18px;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:none;padding:9px 16px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:14px;font-weight:600;color:var(--muted);min-height:40px}
+  .chip.on{background:var(--plum);border-color:var(--plum);color:var(--cream)}
+  .opt{width:100%;display:flex;align-items:center;gap:14px;text-align:left;background:#fff;border:1.5px solid transparent;border-radius:18px;padding:14px 16px;margin-bottom:10px;transition:border-color .2s,transform .2s}
+  .opt:active{transform:scale(.985)}
+  .opt.on{border-color:var(--plum)}
+  .opt .t{flex:1}
+  .opt b{display:block;font-weight:600;color:var(--plum);font-size:15px;line-height:1.3}
+  .opt small{color:var(--muted);font-size:12.5px}
+  .opt .pr{font-family:var(--serif);font-size:20px;color:var(--plum);white-space:nowrap}
+  .av{width:46px;height:46px;flex:none;border-radius:50%;display:grid;place-items:center;font-family:var(--serif);font-size:20px;color:#fff}
+  .days{display:flex;gap:8px;overflow-x:auto;margin:0 -18px;padding:2px 18px 10px;scroll-snap-type:x proximity;scrollbar-width:none}
+  .days::-webkit-scrollbar{display:none}
+  .day{flex:0 0 58px;scroll-snap-align:start;border-radius:16px;background:#fff;padding:10px 0;text-align:center;border:1.5px solid transparent}
+  .day small{display:block;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase}
+  .day b{display:block;font-family:var(--serif);font-size:24px;font-weight:500;line-height:1.1;color:var(--plum)}
+  .day span{font-size:10.5px;color:var(--muted)}
+  .day:disabled{opacity:.35}
+  .day.on{background:var(--plum);border-color:var(--plum)}
+  .day.on b,.day.on small,.day.on span{color:var(--cream)}
+  .month{font-weight:700;font-size:13px;color:var(--muted);margin:4px 0 8px;text-transform:uppercase;letter-spacing:.06em}
+  .slot-h{font-size:12px;font-weight:700;color:var(--muted);margin:14px 0 8px;text-transform:uppercase;letter-spacing:.06em}
+  .slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+  .slots button{background:#fff;border-radius:12px;padding:11px 0;font-weight:600;font-size:14px;color:var(--plum);border:1.5px solid transparent;min-height:44px}
+  .slots button.on{background:var(--plum);color:var(--cream)}
+  .sum{background:var(--plum);color:var(--cream);border-radius:22px;padding:18px 20px}
+  .sum .r{display:flex;justify-content:space-between;gap:12px;padding:6px 0;font-size:14px}
+  .sum .r span:first-child{color:rgba(247,241,234,.6)}
+  .sum .r span:last-child{text-align:right}
+  .sum .tot{border-top:1px solid rgba(247,241,234,.18);margin-top:8px;padding-top:12px;display:flex;justify-content:space-between;align-items:baseline}
+  .sum .tot b{font-family:var(--serif);font-size:30px;font-weight:500}
+  .check{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--muted);margin-top:12px}
+  .check input{width:20px;height:20px;flex:none;accent-color:var(--plum);margin-top:1px}
+  .err{color:#a2453c;font-size:13.5px;min-height:20px;margin-top:10px}
+  .done{text-align:center;padding-top:30px}
+  .done .ok{width:92px;height:92px;border-radius:50%;background:var(--plum);display:grid;place-items:center;margin:0 auto 20px;animation:pop .6s var(--ease)}
+  .done .ok svg{stroke-dasharray:40;stroke-dashoffset:40;animation:draw .6s .35s forwards}
+  @keyframes pop{from{transform:scale(.4);opacity:0}}
+  @keyframes draw{to{stroke-dashoffset:0}}
+  .done h2{font-size:36px}
+  .code{display:inline-block;font-family:var(--serif);font-size:30px;letter-spacing:.18em;color:var(--plum);border:1.5px dashed var(--rose);border-radius:14px;padding:4px 18px;margin:12px 0;background:#fff}
+
+  /* WIZYTY */
+  .seg{display:flex;background:#fff;border-radius:999px;padding:4px;margin-bottom:14px}
+  .seg button{flex:1;padding:9px;border-radius:999px;font-weight:600;font-size:14px;color:var(--muted)}
+  .seg button.on{background:var(--plum);color:var(--cream)}
+  .visit{width:100%;text-align:left;display:flex;gap:14px;align-items:center}
+  .visit .t{flex:1}
+  .visit h3{font-size:18px;margin-bottom:2px}
+  .badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:700;background:#efe0e5;color:var(--plum)}
+  .badge.done{background:#e1ece4;color:#3f5e48}
+  .badge.noshow{background:#f4dcd8;color:#a2453c}
+  .badge.cancelled{background:#eee;color:#777}
+  .empty{text-align:center;padding:40px 10px;color:var(--muted)}
+  .empty svg{width:64px;height:64px;margin:0 auto 12px;display:block;color:var(--rose)}
+
+  /* PROFIL */
+  .me{display:flex;gap:14px;align-items:center;margin-bottom:6px}
+  .me .av{width:60px;height:60px;font-size:26px;background:linear-gradient(135deg,var(--blush),var(--rose))}
+  .install{background:linear-gradient(140deg,var(--blush),#f3e1d8);border-radius:22px;padding:18px}
+  .install h3{font-size:21px;margin-bottom:4px}
+  .install ol{padding-left:20px;font-size:14px;color:var(--ink);margin-top:8px}
+  .install li{margin:4px 0}
+  .link-row{display:flex;justify-content:space-between;align-items:center;padding:14px 0;border-bottom:1px solid var(--line);font-weight:600;color:var(--plum);width:100%;text-align:left}
+
+  /* arkusz i powiadomienia */
+  .shade{position:absolute;inset:0;background:rgba(42,26,32,.4);opacity:0;pointer-events:none;transition:opacity .3s;z-index:20}
+  .shade.on{opacity:1;pointer-events:auto}
+  .sheet{position:absolute;left:0;right:0;bottom:0;background:var(--cream);border-radius:26px 26px 0 0;padding:10px 20px calc(var(--sb) + 22px);transform:translateY(105%);visibility:hidden;transition:transform .35s var(--ease),visibility 0s .35s;z-index:21;max-height:88%;overflow-y:auto}
+  .sheet.on{transform:none;visibility:visible;transition:transform .35s var(--ease)}
+  .sheet .grab{width:42px;height:5px;border-radius:5px;background:var(--line);margin:0 auto 14px}
+  .sheet h2{font-size:28px;margin-bottom:4px}
+  .dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px 16px;margin:16px 0;font-size:14.5px}
+  .dl dt{color:var(--muted)}
+  .acts{display:grid;gap:10px;margin-top:16px}
+  .toast{position:absolute;left:50%;bottom:calc(var(--sb) + 86px);transform:translate(-50%,16px);background:var(--plum);color:var(--cream);padding:12px 20px;border-radius:999px;font-size:14px;opacity:0;transition:all .3s var(--ease);z-index:30;pointer-events:none;white-space:nowrap;max-width:90%}
+  .toast.on{opacity:1;transform:translate(-50%,0)}
+  .note{font-size:12px;color:var(--muted);text-align:center;margin-top:18px}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="stage">
+  <aside class="side">
+    <div class="logo">Aurelia</div>
+    <h1>Twój salon w&nbsp;telefonie</h1>
+    <p>Tak wygląda aplikacja Aurelia. Na telefonie otwiera się na pełnym ekranie, z własną ikoną, jak każda inna aplikacja.</p>
+    <button class="btn btn-p" id="sideInstall" hidden>Zainstaluj na komputerze</button>
+    <p style="margin-top:22px"><a href="index.html" style="color:var(--rose);font-weight:600">← Wróć na stronę salonu</a></p>
+  </aside>
+
+  <div class="device">
+    <div class="app">
+      <header class="bar">
+        <button class="round" id="back" hidden aria-label="Wstecz"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <h1 id="title">Aurelia</h1>
+        <a class="round" id="callBtn" href="tel:+48123456789" aria-label="Zadzwoń do salonu"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z"/></svg></a>
+      </header>
+
+      <main class="screens">
+        <!-- START -->
+        <section class="scr" data-scr="home">
+          <div class="hello">
+            <h2 id="hello">Dzień dobry</h2>
+            <p>Czas na chwilę dla siebie?</p>
+            <button class="btn btn-l" data-go="book">Zarezerwuj wizytę</button>
+          </div>
+          <div class="h-sec">Najbliższa wizyta <button data-go="visits">Wszystkie</button></div>
+          <div id="nextVisit"></div>
+          <div class="h-sec">Zabiegi</div>
+          <div class="cats" id="homeCats"></div>
+          <div class="h-sec">Polecamy</div>
+          <div class="hscroll" id="popular"></div>
+          <div class="h-sec">Salon</div>
+          <div class="card">
+            <div class="info-row"><span class="muted">Adres</span><span>ul. Józefa 18/2, Kraków</span></div>
+            <div class="info-row"><span class="muted">Telefon</span><span>+48 12 345 67 89</span></div>
+            <div class="info-row"><span class="muted">Dziś</span><span id="todayHours"></span></div>
+          </div>
+        </section>
+
+        <!-- REZERWACJA -->
+        <section class="scr" data-scr="book">
+          <div class="prog" id="prog"><i></i><i></i><i></i><i></i></div>
+          <div class="step" data-step="1">
+            <h2>Wybierz zabieg</h2>
+            <div class="chips" id="bCats"></div>
+            <div id="bSvcs"></div>
+          </div>
+          <div class="step" data-step="2">
+            <h2>Specjalistka</h2>
+            <div id="bStaff"></div>
+          </div>
+          <div class="step" data-step="3">
+            <h2>Termin</h2>
+            <div class="month" id="bMonth"></div>
+            <div class="days" id="bDays"></div>
+            <div id="bSlots"></div>
+          </div>
+          <div class="step" data-step="4">
+            <h2>Potwierdź</h2>
+            <div class="sum" id="bSum"></div>
+            <form id="bForm" novalidate>
+              <label class="f" for="fName">Imię i nazwisko</label><input id="fName" autocomplete="name" maxlength="80">
+              <label class="f" for="fPhone">Telefon</label><input id="fPhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="16">
+              <label class="f" for="fEmail">E-mail (opcjonalnie)</label><input id="fEmail" type="email" autocomplete="email" maxlength="120">
+              <label class="f" for="fNote">Uwagi (opcjonalnie)</label><textarea id="fNote" maxlength="300" placeholder="Np. alergie, pierwsza wizyta"></textarea>
+              <input id="fWebsite" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px">
+              <label class="check"><input type="checkbox" id="fRemember" checked> Zapamiętaj moje dane w aplikacji</label>
+              <label class="check"><input type="checkbox" id="fConsent"> Akceptuję regulamin salonu i przetwarzanie danych w celu realizacji wizyty.</label>
+              <div class="err" id="bErr" role="alert"></div>
+              <button class="btn btn-p w" type="submit" id="bSubmit">Rezerwuję</button>
+            </form>
+          </div>
+          <div class="step" data-step="5">
+            <div class="done">
+              <div class="ok"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#f7f1ea" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+              <h2>Zarezerwowane!</h2>
+              <p class="muted" id="doneText" style="font-size:15px;margin-top:6px"></p>
+              <div class="code" id="doneCode"></div>
+              <p class="muted">Wizyta jest już w zakładce „Wizyty”.</p>
+              <div class="acts">
+                <a class="btn btn-p w" id="doneCal" target="_blank" rel="noopener">Dodaj do Kalendarza Google</a>
+                <button class="btn btn-o w" data-go="visits">Moje wizyty</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- WIZYTY -->
+        <section class="scr" data-scr="visits">
+          <div class="seg" id="vSeg"><button class="on" data-v="up">Nadchodzące</button><button data-v="past">Historia</button></div>
+          <div id="vList"></div>
+          <button class="btn btn-o w" id="addByCode" style="margin-top:6px">Dodaj wizytę po kodzie</button>
+        </section>
+
+        <!-- PROFIL -->
+        <section class="scr" data-scr="profile">
+          <div class="me"><div class="av" id="meAv">A</div><div><h2 style="font-size:24px" id="meName">Twój profil</h2><span class="muted">Dane zostają tylko na tym urządzeniu</span></div></div>
+          <form id="pForm" novalidate>
+            <label class="f" for="pName">Imię i nazwisko</label><input id="pName" autocomplete="name" maxlength="80">
+            <label class="f" for="pPhone">Telefon</label><input id="pPhone" type="tel" autocomplete="tel" maxlength="16">
+            <label class="f" for="pEmail">E-mail</label><input id="pEmail" type="email" autocomplete="email" maxlength="120">
+          </form>
+          <div class="h-sec">Aplikacja</div>
+          <div class="install" id="installCard"></div>
+          <div class="h-sec">Więcej</div>
+          <div class="card" style="padding:4px 18px">
+            <a class="link-row" href="index.html">Strona salonu <span>→</span></a>
+            <a class="link-row" href="index.html#faq">Pytania i odpowiedzi <span>→</span></a>
+            <a class="link-row" href="index.html#panel">Panel dla pracowników salonu <span>→</span></a>
+            <button class="link-row" id="wipe" style="color:#a2453c;border:0">Usuń moje dane z urządzenia <span>→</span></button>
+          </div>
+          <p class="note" id="modeNote"></p>
+        </section>
+      </main>
+
+      <nav class="tabbar" id="tabbar">
+        <button data-tab="home" aria-label="Start"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V20h-5v-6H9v6H4z"/></svg>Start</button>
+        <button data-tab="book" aria-label="Rezerwuj"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17M12 13v4M10 15h4"/></svg>Rezerwuj</button>
+        <button data-tab="visits" aria-label="Wizyty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg>Wizyty</button>
+        <button data-tab="profile" aria-label="Profil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20c1.2-4 4-6 7.5-6s6.3 2 7.5 6"/></svg>Profil</button>
+      </nav>
+
+      <div class="shade" id="shade"></div>
+      <div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="grab"></div><div id="sheetBody"></div></div>
+      <div class="toast" id="toast" role="status"></div>
+    </div>
+  </div>
+</div>
+
+<script src="shared.js"></script>
+<script src="api.js"></script>
+<script>
+{
+const S = window.Salon, Api = window.Api;
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtDur = m => m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? " " + (m % 60) + " min" : ""}` : `${m} min`;
+const day = (k, o) => S.parseKey(k).toLocaleDateString("pl-PL", o);
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const staffName = id => (S.staffById(id) || {}).name || "Dowolna";
+const av = p => `<span class="av" style="background:linear-gradient(135deg,${p.color[0]},${p.color[1]})">${esc(p.name[0])}</span>`;
+const today = () => S.localNow().date;
+const store = {
+  get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* brak pamięci */ } },
+};
+let profile = store.get("aurelia.app.profile", { name: "", phone: "", email: "" });
+let visits = store.get("aurelia.app.visits", []); // [{code, phone, b}]
+let toastT;
+function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 2400); }
+const gcal = b => {
+  const s = S.service(b.service), dt = (d, t) => d.replace(/-/g, "") + "T" + t.replace(":", "") + "00";
+  return "https://calendar.google.com/calendar/render?action=TEMPLATE&ctz=Europe/Warsaw&text=" + encodeURIComponent(`${s ? s.name : "Wizyta"} · Aurelia`)
+    + "&dates=" + dt(b.date, b.start) + "/" + dt(b.date, b.end) + "&location=" + encodeURIComponent("Aurelia Atelier Urody, ul. Józefa 18/2, Kraków")
+    + "&details=" + encodeURIComponent("Kod rezerwacji: " + b.code);
+};
+const ICONS = {
+  twarz: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="16" cy="15" rx="8" ry="10"/><path d="M12.5 14h1M18.5 14h1M13.5 19.5c1.5 1.2 3.5 1.2 5 0"/></svg>',
+  dlonie: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M11 28v-6l-3-5a1.6 1.6 0 0 1 2.7-1.7L13 18V7a1.5 1.5 0 0 1 3 0v8-10a1.5 1.5 0 0 1 3 0v10-8a1.5 1.5 0 0 1 3 0v12c0 4-2 6-3 7v2"/></svg>',
+  oprawa: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 17c4-6 20-6 24 0-4 6-20 6-24 0Z"/><circle cx="16" cy="17" r="3.5"/><path d="M8 11l-1.5-2.5M12 9.5 11.3 7M16 9V6.5M20 9.5l.7-2.5M24 11l1.5-2.5"/></svg>',
+  cialo: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M16 5c4 6 4 11 0 18-4-7-4-12 0-18Z"/><path d="M16 23c5-4 9-5 12-4-3 4-7 6-12 4Zm0 0c-5-4-9-5-12-4 3 4 7 6 12 4Z"/></svg>',
+};
+
+/* ---------- nawigacja ---------- */
+const TITLES = { home: "Aurelia", book: "Rezerwacja", visits: "Moje wizyty", profile: "Profil" };
+let tab = "home";
+function show(t) {
+  tab = t;
+  $$(".scr").forEach(s => s.classList.toggle("on", s.dataset.scr === t));
+  $$("#tabbar button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  $("#title").textContent = TITLES[t];
+  $("#back").hidden = !(t === "book" && bk.step > 1 && bk.step < 5);
+  if (t === "home") renderHome();
+  if (t === "visits") { renderVisits(); refreshVisits(); }
+  if (t === "profile") renderProfile();
+  if (t === "book" && bk.step === 5) resetBook();
+}
+function route() {
+  const h = location.hash.slice(1);
+  const m = /^book-([a-z]+)$/.exec(h);
+  if (m && S.service(m[1])) { resetBook(); pickSvc(m[1]); return show("book"); }
+  if (h === "install") return show("profile");
+  show(TITLES[h] ? h : "home");
+}
+const go = t => { if (location.hash === "#" + t) route(); else location.hash = t; };
+$("#tabbar").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) { if (b.dataset.tab === "book" && tab === "book") resetBook(); go(b.dataset.tab); } });
+document.addEventListener("click", e => { const b = e.target.closest("[data-go]"); if (b) go(b.dataset.go); });
+addEventListener("hashchange", route);
+$("#back").onclick = () => setStep(bk.step - 1);
+
+/* ---------- START ---------- */
+$("#homeCats").innerHTML = S.CATS.map(c => `<button data-cat="${c.id}">${ICONS[c.id]}${c.name.split(" ")[0]}</button>`).join("");
+$("#homeCats").addEventListener("click", e => { const b = e.target.closest("[data-cat]"); if (!b) return; resetBook(); bk.cat = b.dataset.cat; renderSvcs(); go("book"); });
+const POP = [["hydra", "#5a2f3f", "#c98f86"], ["kobido", "#3d1f2b", "#8a5a5f"], ["hybryda", "#8a5a5f", "#d9a99c"], ["lift", "#6b4a3a", "#b8925a"]];
+$("#popular").innerHTML = POP.map(([id, a, b]) => { const s = S.service(id); return `<button class="pop" style="background:linear-gradient(150deg,${b},${a})" data-pop="${id}"><span>${fmtDur(s.dur)} · ${s.price} zł</span><b>${esc(s.name)}</b></button>`; }).join("");
+$("#popular").addEventListener("click", e => { const b = e.target.closest("[data-pop]"); if (b) location.hash = "book-" + b.dataset.pop; });
+function upcoming() {
+  const n = S.localNow();
+  return visits.filter(v => v.b.status === "confirmed" && S.minutesUntil(v.b.date, v.b.end, n) > 0).sort((a, b) => (a.b.date + a.b.start).localeCompare(b.b.date + b.b.start));
+}
+function renderHome() {
+  const first = (profile.name || "").split(" ")[0];
+  const h = new Date().getHours();
+  $("#hello").textContent = `${h < 18 ? "Dzień dobry" : "Dobry wieczór"}${first ? ", " + first : ""}`;
+  const v = upcoming()[0];
+  if (v) {
+    const s = S.service(v.b.service), mins = S.minutesUntil(v.b.date, v.b.start, S.localNow());
+    const when = mins < 60 ? "za chwilę" : mins < 1440 ? `za ${Math.round(mins / 60)} h` : `za ${Math.ceil(mins / 1440)} dni`;
+    $("#nextVisit").innerHTML = `<button class="card next" style="width:100%;text-align:left" data-visit="${esc(v.code)}">
+      <div class="datebox"><small>${esc(day(v.b.date, { month: "short" }))}</small><b>${esc(day(v.b.date, { day: "numeric" }))}</b></div>
+      <div style="flex:1"><h3>${esc(s ? s.name : v.b.service)}</h3><div class="muted">${esc(day(v.b.date, { weekday: "long" }))}, ${esc(v.b.start)} · ${esc(staffName(v.b.staff))}</div>
+      <span class="pill" style="margin-top:6px"><i></i>${when}</span></div></button>`;
+  } else {
+    $("#nextVisit").innerHTML = `<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span class="muted" style="font-size:14px">Nie masz zaplanowanych wizyt.</span><button class="btn btn-o" data-go="book" style="min-height:40px;padding:8px 16px">Umów</button></div>`;
+  }
+  const o = S.SALON.open[new Date().getDay()], m = new Date().getHours() * 60 + new Date().getMinutes();
+  $("#todayHours").textContent = o ? `${S.toHM(o[0])}–${S.toHM(o[1])} · ${m >= o[0] && m < o[1] ? "otwarte" : "zamknięte"}` : "zamknięte";
+}
+$("#nextVisit").addEventListener("click", e => { const b = e.target.closest("[data-visit]"); if (b) openVisit(b.dataset.visit); });
+
+/* ---------- REZERWACJA ---------- */
+const bk = { step: 1, cat: S.CATS[0].id, svc: null, staff: "any", date: null, time: null };
+let busy = [], busyAt = 0;
+async function loadBusy(force) {
+  if (!force && Date.now() - busyAt < 30000) return;
+  try { busy = await Api.busy(today(), S.addDays(today(), S.SALON.maxDays)); busyAt = Date.now(); }
+  catch (e) { toast(e.message); }
+}
+const slotsFor = d => S.freeSlots({ date: d, serviceId: bk.svc, staffId: bk.staff, busy, now: S.localNow() });
+function setStep(n) {
+  bk.step = n;
+  $$(".step").forEach(s => s.classList.toggle("on", +s.dataset.step === n));
+  $$("#prog i").forEach((i, k) => i.classList.toggle("on", k < n));
+  $("#prog").style.visibility = n === 5 ? "hidden" : "visible";
+  $("#back").hidden = !(tab === "book" && n > 1 && n < 5);
+  $('[data-scr="book"]').scrollTop = 0;
+  if (n === 1) renderSvcs();
+  if (n === 2) renderStaff();
+  if (n === 3) { renderDays(); loadBusy().then(renderDays); }
+  if (n === 4) renderConfirm();
+}
+function resetBook() { Object.assign(bk, { svc: null, staff: "any", date: null, time: null }); $("#bErr").textContent = ""; setStep(1); }
+function renderSvcs() {
+  $("#bCats").innerHTML = S.CATS.map(c => `<button class="chip ${c.id === bk.cat ? "on" : ""}" data-cat="${c.id}">${c.name}</button>`).join("");
+  $("#bSvcs").innerHTML = S.SERVICES.filter(s => s.cat === bk.cat).map(s => `
+    <button class="opt ${s.id === bk.svc ? "on" : ""}" data-svc="${s.id}"><span class="t"><b>${esc(s.name)}</b><small>${fmtDur(s.dur)} · ${esc(s.desc)}</small></span><span class="pr">${s.price} zł</span></button>`).join("");
+}
+function pickSvc(id) { if (bk.svc !== id) Object.assign(bk, { svc: id, staff: "any", date: null, time: null }); bk.cat = S.service(id).cat; setStep(2); }
+function renderStaff() {
+  $("#bStaff").innerHTML = `<button class="opt ${bk.staff === "any" ? "on" : ""}" data-staff="any"><span class="av" style="background:var(--plum)">✦</span><span class="t"><b>Dowolna specjalistka</b><small>Najwięcej wolnych terminów</small></span></button>`
+    + S.staffFor(bk.svc).map(p => `<button class="opt ${bk.staff === p.id ? "on" : ""}" data-staff="${p.id}">${av(p)}<span class="t"><b>${esc(p.name)}</b><small>${esc(p.role)}</small></span></button>`).join("");
+}
+function renderDays() {
+  const list = Array.from({ length: S.SALON.maxDays + 1 }, (_, i) => S.addDays(today(), i));
+  const counts = Object.fromEntries(list.map(d => [d, slotsFor(d).length]));
+  if (!bk.date || !counts[bk.date]) { bk.date = list.find(d => counts[d]) || null; bk.time = null; }
+  $("#bDays").innerHTML = list.map((d, i) => `<button class="day ${d === bk.date ? "on" : ""}" data-date="${d}" ${counts[d] ? "" : "disabled"}>
+    <small>${i === 0 ? "Dziś" : esc(day(d, { weekday: "short" }).replace(".", ""))}</small><b>${esc(day(d, { day: "numeric" }))}</b><span>${counts[d] ? counts[d] + " wolnych" : "brak"}</span></button>`).join("");
+  $("#bMonth").textContent = bk.date ? cap(day(bk.date, { month: "long", year: "numeric" })) : "";
+  const sel = $("#bDays .day.on"), strip = $("#bDays"); if (sel) strip.scrollLeft = sel.offsetLeft - strip.offsetLeft - (strip.clientWidth - sel.offsetWidth) / 2;
+  renderSlots();
+}
+function renderSlots() {
+  if (!bk.date) { $("#bSlots").innerHTML = `<div class="empty">Brak wolnych terminów w najbliższym miesiącu. Zadzwoń do salonu.</div>`; return; }
+  const list = slotsFor(bk.date);
+  const g = [["Rano", 0, 720], ["Popołudnie", 720, 960], ["Wieczór", 960, 1440]];
+  $("#bSlots").innerHTML = `<p style="font-family:var(--serif);font-size:20px;color:var(--plum);margin-top:6px">${esc(cap(day(bk.date, { weekday: "long", day: "numeric", month: "long" })))}</p>`
+    + g.map(([l, a, b]) => { const x = list.filter(s => S.toMin(s.time) >= a && S.toMin(s.time) < b); return x.length ? `<div class="slot-h">${l}</div><div class="slots">${x.map(s => `<button data-time="${s.time}" class="${s.time === bk.time ? "on" : ""}">${s.time}</button>`).join("")}</div>` : ""; }).join("");
+}
+function renderConfirm() {
+  const s = S.service(bk.svc);
+  $("#bSum").innerHTML = `<div class="r"><span>Zabieg</span><span>${esc(s.name)}</span></div>
+    <div class="r"><span>Termin</span><span>${esc(cap(day(bk.date, { weekday: "short", day: "numeric", month: "long" })))}, ${esc(bk.time)}</span></div>
+    <div class="r"><span>Czas</span><span>${fmtDur(s.dur)}</span></div>
+    <div class="r"><span>Specjalistka</span><span>${esc(bk.staff === "any" ? "Dowolna" : staffName(bk.staff))}</span></div>
+    <div class="tot"><span style="color:rgba(247,241,234,.6);font-size:13px">Płatność w salonie</span><b>${s.price} zł</b></div>`;
+  if (!$("#fName").value) $("#fName").value = profile.name;
+  if (!$("#fPhone").value) $("#fPhone").value = profile.phone;
+  if (!$("#fEmail").value) $("#fEmail").value = profile.email;
+}
+$("#bCats").addEventListener("click", e => { const b = e.target.closest("[data-cat]"); if (b) { bk.cat = b.dataset.cat; renderSvcs(); } });
+$("#bSvcs").addEventListener("click", e => { const b = e.target.closest("[data-svc]"); if (b) pickSvc(b.dataset.svc); });
+$("#bStaff").addEventListener("click", e => { const b = e.target.closest("[data-staff]"); if (!b) return; if (bk.staff !== b.dataset.staff) Object.assign(bk, { staff: b.dataset.staff, date: null, time: null }); setStep(3); });
+$("#bDays").addEventListener("click", e => { const b = e.target.closest("[data-date]"); if (!b || b.disabled) return; bk.date = b.dataset.date; bk.time = null; renderDays(); });
+$("#bSlots").addEventListener("click", e => { const b = e.target.closest("[data-time]"); if (!b) return; bk.time = b.dataset.time; setStep(4); });
+
+let sending = false;
+$("#bForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  if (sending) return;
+  const input = { service: bk.svc, staff: bk.staff, date: bk.date, time: bk.time, name: $("#fName").value, phone: $("#fPhone").value,
+    email: $("#fEmail").value, note: $("#fNote").value, website: $("#fWebsite").value };
+  const err = S.validateBooking(input) || (!$("#fConsent").checked && "Zaznacz zgodę na regulamin.");
+  $("#bErr").textContent = err || "";
+  if (err) return;
+  sending = true; $("#bSubmit").disabled = true; $("#bSubmit").textContent = "Rezerwuję…";
+  try {
+    const b = await Api.book(input);
+    if (!b) throw new Error("Nie udało się zapisać rezerwacji.");
+    if ($("#fRemember").checked) { profile = { name: input.name.trim(), phone: input.phone.trim(), email: input.email.trim() }; store.set("aurelia.app.profile", profile); }
+    visits = [{ code: b.code, phone: input.phone.trim(), b: pub(b) }, ...visits.filter(v => v.code !== b.code)];
+    store.set("aurelia.app.visits", visits);
+    loadBusy(true);
+    const s = S.service(b.service);
+    $("#doneText").textContent = `${cap(day(b.date, { weekday: "long", day: "numeric", month: "long" }))}, ${b.start}. ${s.name} u: ${staffName(b.staff)}.`;
+    $("#doneCode").textContent = b.code;
+    $("#doneCal").href = gcal(b);
+    $("#fNote").value = ""; $("#fConsent").checked = false;
+    setStep(5);
+  } catch (er) {
+    $("#bErr").textContent = er.status === 403 || (Api.mode === "db" && er.code === "invalid_argument")
+      ? "W wersji demonstracyjnej rezerwować mogą tylko osoby z prawem edycji tego linku." : er.message;
+    if (er.status === 409) { await loadBusy(true); bk.time = null; setTimeout(() => setStep(3), 1400); }
+  } finally { sending = false; $("#bSubmit").disabled = false; $("#bSubmit").textContent = "Rezerwuję"; }
+});
+const pub = b => ({ code: b.code, service: b.service, staff: b.staff, date: b.date, start: b.start, end: b.end, price: b.price, status: b.status });
+
+/* ---------- WIZYTY ---------- */
+let vTab = "up";
+$("#vSeg").addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (!b) return; vTab = b.dataset.v; $$("#vSeg button").forEach(x => x.classList.toggle("on", x === b)); renderVisits(); });
+function renderVisits() {
+  const up = upcoming(), upCodes = new Set(up.map(v => v.code));
+  const list = vTab === "up" ? up : visits.filter(v => !upCodes.has(v.code)).sort((a, b) => (b.b.date + b.b.start).localeCompare(a.b.date + a.b.start));
+  $("#vList").innerHTML = list.length ? list.map(v => {
+    const s = S.service(v.b.service);
+    return `<button class="card visit" data-visit="${esc(v.code)}"><div class="datebox"><small>${esc(day(v.b.date, { month: "short" }))}</small><b>${esc(day(v.b.date, { day: "numeric" }))}</b></div>
+      <div class="t"><h3>${esc(s ? s.name : v.b.service)}</h3><div class="muted">${esc(v.b.start)} · ${esc(staffName(v.b.staff))}</div></div>
+      <span class="badge ${esc(v.b.status)}">${esc(S.STATUSES[v.b.status] || v.b.status)}</span></button>`;
+  }).join("") : `<div class="empty"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2"><rect x="10" y="14" width="44" height="40" rx="8"/><path d="M10 26h44M22 8v10M42 8v10"/></svg>${vTab === "up" ? "Brak nadchodzących wizyt." : "Tu pojawi się historia Twoich wizyt."}</div>`;
+}
+let refreshing = false;
+async function refreshVisits() {
+  if (refreshing) return; refreshing = true;
+  let changed = false;
+  for (const v of visits.filter(x => x.b.date >= S.addDays(today(), -1))) {
+    try { const b = await Api.find(v.code, v.phone); if (b.status !== v.b.status || b.start !== v.b.start) { v.b = pub(b); changed = true; } } catch { /* offline lub brak dostępu */ }
+  }
+  refreshing = false;
+  if (changed) { store.set("aurelia.app.visits", visits); if (tab === "visits") renderVisits(); if (tab === "home") renderHome(); }
+}
+$("#vList").addEventListener("click", e => { const b = e.target.closest("[data-visit]"); if (b) openVisit(b.dataset.visit); });
+
+function openSheet(html) { $("#sheetBody").innerHTML = html; $("#sheet").classList.add("on"); $("#shade").classList.add("on"); }
+function closeSheet() { $("#sheet").classList.remove("on"); $("#shade").classList.remove("on"); }
+$("#shade").onclick = closeSheet;
+addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); });
+function openVisit(code) {
+  const v = visits.find(x => x.code === code); if (!v) return;
+  const b = v.b, s = S.service(b.service);
+  const canCancel = b.status === "confirmed" && S.minutesUntil(b.date, b.start, S.localNow()) >= S.SALON.cancelHours * 60;
+  const future = S.minutesUntil(b.date, b.end, S.localNow()) > 0;
+  openSheet(`<span class="badge ${esc(b.status)}">${esc(S.STATUSES[b.status] || b.status)}</span>
+    <h2 style="margin-top:8px">${esc(s ? s.name : b.service)}</h2>
+    <dl class="dl"><dt>Termin</dt><dd>${esc(cap(day(b.date, { weekday: "long", day: "numeric", month: "long" })))}, ${esc(b.start)}–${esc(b.end)}</dd>
+      <dt>Specjalistka</dt><dd>${esc(staffName(b.staff))}</dd><dt>Cena</dt><dd>${esc(b.price)} zł, płatne w salonie</dd><dt>Kod</dt><dd>${esc(b.code)}</dd>
+      <dt>Adres</dt><dd>ul. Józefa 18/2, Kraków</dd></dl>
+    <div class="acts">
+      ${b.status === "confirmed" && future ? `<a class="btn btn-p w" href="${esc(gcal(b))}" target="_blank" rel="noopener">Dodaj do Kalendarza Google</a>` : ""}
+      ${!future || b.status !== "confirmed" ? `<button class="btn btn-p w" data-again="${esc(b.service)}">Zarezerwuj ponownie</button>` : ""}
+      ${canCancel ? `<button class="btn btn-d w" id="vCancel">Odwołaj wizytę</button>` : b.status === "confirmed" && future ? `<p class="muted" style="text-align:center">Do wizyty zostało mniej niż ${S.SALON.cancelHours} h. Aby ją odwołać, zadzwoń: +48 12 345 67 89</p>` : ""}
+      <button class="btn btn-o w" id="vForget">Usuń z listy</button>
+    </div>`);
+  const c = $("#vCancel");
+  if (c) c.onclick = async () => {
+    if (!c.dataset.sure) { c.dataset.sure = 1; c.textContent = "Na pewno? Dotknij ponownie"; return; }
+    c.disabled = true;
+    try { const nb = await Api.find(v.code, v.phone, true); v.b = pub(nb); store.set("aurelia.app.visits", visits); closeSheet(); renderVisits(); loadBusy(true); toast("Wizyta odwołana."); }
+    catch (er) { toast(er.message); c.disabled = false; }
+  };
+  $("#vForget").onclick = () => { visits = visits.filter(x => x.code !== code); store.set("aurelia.app.visits", visits); closeSheet(); renderVisits(); renderHome(); };
+  const a = $("#sheetBody [data-again]"); if (a) a.onclick = () => { closeSheet(); location.hash = "book-" + a.dataset.again; };
+}
+$("#addByCode").onclick = () => {
+  openSheet(`<h2>Dodaj wizytę</h2><p class="muted">Masz kod z potwierdzenia albo od salonu? Wpisz go z numerem telefonu podanym przy rezerwacji.</p>
+    <form id="codeForm" novalidate><label class="f" for="cCode">Kod rezerwacji</label><input id="cCode" maxlength="6" autocomplete="off" style="text-transform:uppercase;letter-spacing:.15em">
+    <label class="f" for="cPhone">Telefon</label><input id="cPhone" type="tel" maxlength="16" value="${esc(profile.phone)}">
+    <div class="err" id="cErr"></div><button class="btn btn-p w" type="submit">Dodaj</button></form>`);
+  $("#codeForm").onsubmit = async e => {
+    e.preventDefault();
+    try {
+      const b = await Api.find($("#cCode").value, $("#cPhone").value);
+      visits = [{ code: b.code, phone: $("#cPhone").value.trim(), b: pub(b) }, ...visits.filter(v => v.code !== b.code)];
+      store.set("aurelia.app.visits", visits); closeSheet(); renderVisits(); toast("Wizyta dodana.");
+    } catch (er) { $("#cErr").textContent = er.message; }
+  };
+};
+
+/* ---------- PROFIL i instalacja ---------- */
+let installEvt = null;
+const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+function renderProfile() {
+  $("#pName").value = profile.name; $("#pPhone").value = profile.phone; $("#pEmail").value = profile.email;
+  $("#meAv").textContent = (profile.name || "A")[0].toUpperCase();
+  $("#meName").textContent = profile.name || "Twój profil";
+  let html;
+  if (standalone()) html = `<h3>Aplikacja jest zainstalowana</h3><p class="muted">Aurelia działa jak zwykła aplikacja na Twoim urządzeniu.</p>`;
+  else if (installEvt) html = `<h3>Zainstaluj aplikację</h3><p class="muted" style="margin-bottom:12px">Ikona Aurelii na ekranie głównym, szybki dostęp do rezerwacji.</p><button class="btn btn-p w" id="doInstall">Zainstaluj</button>`;
+  else if (isIOS) html = `<h3>Dodaj do ekranu głównego</h3><ol><li>Otwórz tę stronę w Safari.</li><li>Dotknij przycisku <b>Udostępnij</b> (kwadrat ze strzałką).</li><li>Wybierz <b>Do ekranu początkowego</b>.</li></ol>`;
+  else html = `<h3>Zainstaluj aplikację</h3><ol><li><b>Android (Chrome):</b> menu ⋮ → <b>Zainstaluj aplikację</b>.</li><li><b>Komputer (Chrome, Edge):</b> ikona instalacji na końcu paska adresu.</li><li><b>iPhone (Safari):</b> Udostępnij → <b>Do ekranu początkowego</b>.</li></ol>`;
+  $("#installCard").innerHTML = html;
+  const d = $("#doInstall"); if (d) d.onclick = doInstall;
+}
+async function doInstall() {
+  if (!installEvt) return;
+  installEvt.prompt();
+  const r = await installEvt.userChoice.catch(() => null);
+  installEvt = null; $("#sideInstall").hidden = true;
+  if (r && r.outcome === "accepted") toast("Aplikacja zainstalowana.");
+  renderProfile();
+}
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; $("#sideInstall").hidden = false; if (tab === "profile") renderProfile(); });
+addEventListener("appinstalled", () => { installEvt = null; $("#sideInstall").hidden = true; });
+$("#sideInstall").onclick = doInstall;
+$("#pForm").addEventListener("input", () => {
+  profile = { name: $("#pName").value.trim(), phone: $("#pPhone").value.trim(), email: $("#pEmail").value.trim() };
+  store.set("aurelia.app.profile", profile);
+  $("#meAv").textContent = (profile.name || "A")[0].toUpperCase();
+  $("#meName").textContent = profile.name || "Twój profil";
+});
+$("#wipe").onclick = () => {
+  const w = $("#wipe");
+  if (!w.dataset.sure) { w.dataset.sure = 1; w.firstChild.textContent = "Dotknij ponownie, aby usunąć "; return; }
+  profile = { name: "", phone: "", email: "" }; visits = [];
+  store.set("aurelia.app.profile", profile); store.set("aurelia.app.visits", visits);
+  delete w.dataset.sure; w.firstChild.textContent = "Usuń moje dane z urządzenia ";
+  renderProfile(); toast("Dane usunięte.");
+};
+
+/* ---------- start ---------- */
+if ("serviceWorker" in navigator && !window.claude && location.protocol.startsWith("http"))
+  navigator.serviceWorker.register("sw.js").catch(() => { /* bez trybu offline */ });
+resetBook();
+route();
+Api.init().then(mode => {
+  $("#modeNote").textContent = {
+    server: "Połączono z systemem rezerwacji salonu.",
+    db: "Wersja demonstracyjna: rezerwacje trafiają do wspólnej bazy tego linku.",
+    local: "Tryb podglądu: dane zapisują się tylko w tej przeglądarce.",
+  }[mode];
+  loadBusy(true).then(() => { if (bk.step === 3) renderDays(); });
+  refreshVisits();
+});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+{
+  "name": "Aurelia — Atelier Urody",
+  "short_name": "Aurelia",
+  "description": "Rezerwacje wizyt w salonie Aurelia: wolne terminy na żywo, Twoje wizyty i odwołania w jednym miejscu.",
+  "lang": "pl",
+  "start_url": "app.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f7f1ea",
+  "theme_color": "#3d1f2b",
+  "categories": ["lifestyle", "health", "beauty"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Zarezerwuj wizytę", "url": "app.html#book", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Moje wizyty", "url": "app.html#visits", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
