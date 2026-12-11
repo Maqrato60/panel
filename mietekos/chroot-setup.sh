@@ -97,6 +97,7 @@ install -D -m 0644 "$SRC/art/wallpaper.png" /usr/share/backgrounds/mietekos/miet
 install -D -m 0644 "$SRC/art/login.png" /usr/share/backgrounds/mietekos/login.png
 chmod 0755 /usr/local/sbin/mietekos-* 2>/dev/null || true
 install -D -m 0644 "$SRC/art/logo.png" /usr/share/pixmaps/mietekos.png
+install -m 0644 "$SRC/art/logo.png" /etc/skel/.face
 install -D -m 0644 "$SRC/art/logo.png" /usr/share/icons/hicolor/256x256/apps/mietekos.png
 install -D -m 0644 "$SRC/art/claude.png" /usr/share/icons/hicolor/256x256/apps/mietekos-claude.png
 install -D -m 0644 "$SRC/art/logo.png" /etc/calamares/branding/mietekos/logo.png
@@ -123,7 +124,7 @@ def put(sec, key, value):
             sec.remove(p)
     ET.SubElement(sec, "property", name=key, type="string", value=value)
 
-commands = section(section(root, "commands"), "custom")
+commands = section(section(root, "commands"), "default")
 for key, cmd in {
     "Super_L": "xfce4-popup-whiskermenu",
     "<Super>e": "thunar",
@@ -143,7 +144,7 @@ for key, cmd in {
 }.items():
     put(commands, key, cmd)
 
-xfwm = section(section(root, "xfwm4"), "custom")
+xfwm = section(section(root, "xfwm4"), "default")
 for key, action in {
     "<Super>Left": "tile_left_key",
     "<Super>Right": "tile_right_key",
