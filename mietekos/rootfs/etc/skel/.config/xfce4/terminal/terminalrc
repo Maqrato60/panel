@@ -1,0 +1,6 @@
+[Configuration]
+FontName=DejaVu Sans Mono 11
+ColorBackground=#16121f
+ColorForeground=#e8e3f5
+ColorCursor=#ff6fb5
+MiscMenubarDefault=FALSE

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Terminal
+Comment=Wiersz poleceń
+Exec=xfce4-terminal
+Icon=utilities-terminal
+Terminal=false

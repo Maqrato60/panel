@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Witaj w MietekOS
+Comment=Centrum powitalne — wszystko w jednym miejscu
+Exec=mietekos-witaj
+Icon=mietekos
+Categories=System;Settings;
+Terminal=false

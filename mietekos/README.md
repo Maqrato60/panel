@@ -1,0 +1,95 @@
+# MietekOS
+
+Twój własny system operacyjny na laptopa. Uruchamiasz go z pendrive'a, a jak się spodoba,
+instalujesz na dysku. Bazuje na Ubuntu 24.04 LTS (aktualizacje do 2029 r.), ma lekki pulpit XFCE
+i jest po polsku.
+
+## Co jest w środku
+
+| Do czego          | Programy                                                        |
+|-------------------|-----------------------------------------------------------------|
+| Internet          | Firefox, Transmission (torrenty)                                |
+| Biuro             | LibreOffice (Writer, Calc, Impress), czytnik PDF, kalendarz, skaner |
+| Muzyka i filmy    | VLC, Rhythmbox, Audacity, OBS Studio (nagrywanie ekranu)        |
+| Grafika           | GIMP, gThumb, Ristretto, Cheese (kamerka)                       |
+| Gry               | Saper, Sudoku, Pasjans, Szachy, 2048, Quadrapassel, SuperTux    |
+| Narzędzia         | Pliki, Terminal, Kalkulator, Dyski, GParted, archiwa (zip/rar/7z) |
+| Sklep z aplikacjami | GNOME Software + Flathub (tysiące darmowych programów)        |
+| Laptop            | Wi-Fi, Bluetooth, dźwięk, drukarki, oszczędzanie baterii (TLP)  |
+| Instalator        | Calamares: instalacja na dysk, także obok Windowsa              |
+
+Do tego **Centrum powitalne MietekOS** (włącza się po zalogowaniu), własna tapeta, logo,
+menu startowe i nazwa systemu.
+
+## Jak zdobyć plik ISO
+
+### Sposób 1: pobierz gotowy (najprościej)
+
+1. Wejdź na GitHubie w zakładkę **Actions** i wybierz **„MietekOS — budowanie ISO”**.
+2. Otwórz ostatnie udane uruchomienie (zielony ptaszek).
+3. Na dole w **Artifacts** pobierz **MietekOS-ISO** i rozpakuj plik zip.
+
+Automat buduje system sam po każdej zmianie w folderze `mietekos/`. Możesz go też włączyć
+ręcznie przyciskiem **Run workflow**.
+
+### Sposób 2: zbuduj sam (Ubuntu 24.04, około 20 GB wolnego miejsca)
+
+```bash
+sudo apt-get install debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin mtools dosfstools librsvg2-bin
+```
+
+```bash
+cd mietekos && sudo ./build.sh
+```
+
+Gotowy plik znajdziesz w `mietekos/out/MietekOS-1.0-amd64.iso`. Szybsze budowanie, ale
+trochę większy plik, daje `sudo COMPRESSION=zstd ./build.sh`.
+
+## Jak wgrać na pendrive i uruchomić
+
+1. Weź pendrive'a 8 GB lub większego. **Wszystko, co na nim jest, zostanie skasowane.**
+2. Wgraj ISO programem [balenaEtcher](https://etcher.balena.io/) albo [Rufus](https://rufus.ie/)
+   (w Rufusie wybierz tryb „DD” jeśli zapyta).
+3. Włóż pendrive'a do laptopa, włącz go i wciśnij klawisz menu startowego. Zwykle to **F12**,
+   **F9**, **F11** albo **Esc**, zależy od producenta.
+4. Wybierz pendrive'a, a potem **„Uruchom MietekOS”**.
+
+Jeśli laptop nie chce wystartować z pendrive'a, wyłącz **Secure Boot** w ustawieniach UEFI/BIOS
+(jest też opcja „Ustawienia UEFI” w menu startowym MietekOS).
+
+W trybie z pendrive'a zalogujesz się automatycznie jako **mietek** (bez hasła).
+
+## Instalacja na dysku
+
+W Centrum powitalnym kliknij **„Zainstaluj MietekOS na dysku”** albo znajdź **Zainstaluj MietekOS**
+w menu. Instalator zapyta o język, strefę czasową, klawiaturę i dysk, a potem o nazwę
+użytkownika i hasło. Możesz zainstalować system obok Windowsa albo zamiast niego.
+**Zrób kopię ważnych plików przed instalacją!**
+
+## Jak zmienić system pod siebie
+
+| Co chcesz zmienić          | Gdzie                                                    |
+|----------------------------|----------------------------------------------------------|
+| Dodać lub usunąć programy  | `packages.txt`, jeden pakiet w linii                     |
+| Tapetę, logo               | `branding/wallpaper.svg`, `branding/logo.svg`            |
+| Wygląd pulpitu i panelu    | `rootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/`       |
+| Centrum powitalne          | `rootfs/usr/local/bin/mietekos-witaj` (Python + GTK)     |
+| Menu startowe pendrive'a   | `grub/grub.cfg`                                          |
+| Wersję                     | `VERSION`                                                |
+| Instalator                 | `rootfs/etc/calamares/`                                  |
+
+Pliki z `rootfs/` są kopiowane wprost do systemu (np. `rootfs/etc/casper.conf` trafia do
+`/etc/casper.conf`).
+
+## Jak to działa (dla ciekawych)
+
+`build.sh` po kolei:
+
+1. pobiera minimalne Ubuntu 24.04 (`debootstrap`),
+2. robi grafiki z plików SVG,
+3. wchodzi do środka nowego systemu (`chroot`) i uruchamia `chroot-setup.sh`, który
+   instaluje programy, ustawia język polski i nakłada pliki z `rootfs/`,
+4. pakuje system do `filesystem.squashfs`,
+5. składa obraz ISO, który startuje zarówno na starszych komputerach (BIOS), jak i nowych (UEFI).
+
+Snapy są wyłączone: programy są zwykłymi pakietami `.deb` albo z Flathuba.

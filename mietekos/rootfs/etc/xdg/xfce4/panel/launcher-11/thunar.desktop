@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Pliki
+Comment=Przeglądaj pliki i foldery
+Exec=thunar %F
+Icon=system-file-manager
+Terminal=false

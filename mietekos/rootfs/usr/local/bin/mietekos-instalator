@@ -1,0 +1,3 @@
+#!/bin/sh
+# Uruchamia instalator MietekOS (Calamares) z uprawnieniami administratora.
+exec sudo -E /usr/bin/calamares -d

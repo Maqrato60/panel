@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Zainstaluj MietekOS
+Comment=Zainstaluj MietekOS na dysku tego komputera
+Exec=mietekos-instalator
+Icon=system-software-install
+Categories=System;
+Terminal=false

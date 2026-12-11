@@ -1,0 +1,26 @@
+---
+componentName: mietekos
+welcomeStyleCalamares: true
+windowExpanding: normal
+windowSize: 900px,620px
+strings:
+    productName:         MietekOS
+    shortProductName:    MietekOS
+    version:             "@VERSION@"
+    shortVersion:        "@VERSION@"
+    versionedName:       MietekOS @VERSION@
+    shortVersionedName:  MietekOS @VERSION@
+    bootloaderEntryName: MietekOS
+    productUrl:          https://github.com/maqrato60/panel
+    supportUrl:          https://github.com/maqrato60/panel/issues
+images:
+    productLogo:         "logo.png"
+    productIcon:         "logo.png"
+    productWelcome:      "welcome.png"
+slideshow:               "show.qml"
+slideshowAPI:            1
+style:
+   SidebarBackground:        "#1b1430"
+   SidebarText:              "#FFFFFF"
+   SidebarTextCurrent:       "#ff6fb5"
+   SidebarBackgroundCurrent: "#2c1a4d"
