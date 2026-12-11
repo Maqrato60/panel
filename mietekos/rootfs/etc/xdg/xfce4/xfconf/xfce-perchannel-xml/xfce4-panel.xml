@@ -21,6 +21,8 @@
       <property name="plugin-ids" type="array">
         <value type="int" value="1"/>
         <value type="int" value="10"/>
+        <value type="int" value="14"/>
+        <value type="int" value="15"/>
         <value type="int" value="11"/>
         <value type="int" value="12"/>
         <value type="int" value="13"/>
@@ -42,6 +44,8 @@
       <property name="show-button-title" type="bool" value="true"/>
       <property name="show-button-icon" type="bool" value="true"/>
       <property name="favorites" type="array">
+        <value type="string" value="mietekos-claude.desktop"/>
+        <value type="string" value="mietekos-projekty.desktop"/>
         <value type="string" value="xfce4-terminal-emulator.desktop"/>
         <value type="string" value="thunar.desktop"/>
         <value type="string" value="libreoffice-writer.desktop"/>
@@ -53,6 +57,16 @@
     <property name="plugin-10" type="string" value="launcher">
       <property name="items" type="array">
         <value type="string" value="browser.desktop"/>
+      </property>
+    </property>
+    <property name="plugin-14" type="string" value="launcher">
+      <property name="items" type="array">
+        <value type="string" value="claude.desktop"/>
+      </property>
+    </property>
+    <property name="plugin-15" type="string" value="launcher">
+      <property name="items" type="array">
+        <value type="string" value="projekty.desktop"/>
       </property>
     </property>
     <property name="plugin-11" type="string" value="launcher">

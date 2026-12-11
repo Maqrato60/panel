@@ -1,0 +1,696 @@
+#!/usr/bin/env python3
+"""Konfiguracja MietekOS — kreator pierwszego uruchomienia.
+
+Kroki: powitanie → internet (Wi-Fi) → wygląd → konto Claude (wymagane)
+→ projekty i Git → gotowe. Uruchamia się sam przy pierwszym logowaniu.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
+
+CONFIG_DIR = os.path.expanduser("~/.config/mietekos")
+STATE_FILE = os.path.join(CONFIG_DIR, "konfiguracja.json")
+CLAUDE_INSTALL = "curl -fsSL https://claude.ai/install.sh | bash"
+LOCAL_BIN = os.path.expanduser("~/.local/bin")
+
+STEPS = [
+    ("witaj", "Witaj"),
+    ("internet", "Internet"),
+    ("wyglad", "Wygląd"),
+    ("claude", "Konto Claude"),
+    ("projekty", "Projekty"),
+    ("gotowe", "Gotowe"),
+]
+
+CSS = b"""
+window.oobe { background: #120d22; }
+.side { background: linear-gradient(180deg, #1b1430, #2c1a4d); padding: 30px 22px; }
+.side-step { color: #8a7fb0; font-size: 14px; padding: 8px 6px; }
+.side-step.current { color: #ffffff; font-weight: 800; }
+.side-step.done { color: #ff8cc5; }
+.page { padding: 48px 56px; }
+.h1 { color: #fff; font-size: 34px; font-weight: 800; }
+.lead { color: #d9cdf5; font-size: 15px; }
+.muted { color: #a99fc9; font-size: 12px; }
+.ok { color: #5fd38d; font-weight: 800; font-size: 15px; }
+.warn { color: #ffb347; font-weight: 700; }
+.big { font-size: 15px; font-weight: 800; padding: 10px 26px; border-radius: 10px; }
+.primary { background: linear-gradient(90deg, #ff6fb5, #a66bff); color: #fff; border: none; }
+.primary:disabled { background: #3a3150; color: #7d7499; }
+.claude-btn { background: linear-gradient(90deg, #d97757, #ff6fb5); color: #fff; border: none; }
+.choice { background: rgba(255,255,255,0.05); border: 2px solid rgba(255,255,255,0.08);
+          border-radius: 14px; padding: 16px; color: #fff; }
+.choice:checked, .choice.selected { border-color: #ff6fb5; background: rgba(255,111,181,0.15); }
+.card { background: rgba(255,255,255,0.05); border-radius: 12px; padding: 16px;
+        border: 1px solid rgba(255,255,255,0.08); }
+textview, textview text { background: #1b1430; color: #e8e3f5; }
+.log { font-family: monospace; font-size: 11px; }
+"""
+
+
+def load_state() -> dict:
+    try:
+        with open(STATE_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(state: dict) -> None:
+    os.makedirs(CONFIG_DIR, exist_ok=True)
+    with open(STATE_FILE, "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False, indent=2)
+
+
+def is_live() -> bool:
+    try:
+        with open("/proc/cmdline") as f:
+            return "boot=casper" in f.read()
+    except OSError:
+        return False
+
+
+def claude_bin():
+    return shutil.which("claude") or shutil.which("claude", path=LOCAL_BIN)
+
+
+def claude_logged_in() -> bool:
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        return True
+    if os.path.exists(os.path.expanduser("~/.claude/.credentials.json")):
+        return True
+    try:
+        with open(os.path.expanduser("~/.claude.json"), encoding="utf-8") as f:
+            return bool(json.load(f).get("oauthAccount"))
+    except (OSError, ValueError):
+        return False
+
+
+def online() -> bool:
+    try:
+        out = subprocess.run(["nmcli", "-t", "networking", "connectivity", "check"],
+                             capture_output=True, text=True, timeout=8).stdout.strip()
+        if out:
+            return out == "full"
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        return subprocess.run(["curl", "-sfI", "--max-time", "6", "https://claude.ai"],
+                              capture_output=True).returncode == 0
+    except OSError:
+        return False
+
+
+def run_bg(cmd: list, done=None) -> None:
+    def work():
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+            res = (r.returncode, (r.stdout + r.stderr).strip())
+        except (OSError, subprocess.SubprocessError) as e:
+            res = (1, str(e))
+        if done:
+            GLib.idle_add(done, *res)
+    threading.Thread(target=work, daemon=True).start()
+
+
+def terminal(command: str, cwd: str = None) -> None:
+    cwd = cwd or os.path.expanduser("~")
+    subprocess.Popen(["xfce4-terminal", f"--working-directory={cwd}", "--title=Claude",
+                      "-x", "bash", "-lc", command], start_new_session=True)
+
+
+class Wizard(Gtk.Window):
+    def __init__(self) -> None:
+        super().__init__(title="Konfiguracja MietekOS")
+        self.get_style_context().add_class("oobe")
+        self.set_default_size(1100, 720)
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.set_icon_name("mietekos")
+        self.state = load_state()
+        self.index = 0
+
+        prov = Gtk.CssProvider()
+        prov.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov,
+                                                 Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        root = Gtk.Box()
+        self.add(root)
+
+        side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        side.get_style_context().add_class("side")
+        side.set_size_request(250, -1)
+        logo = Gtk.Image.new_from_icon_name("mietekos", Gtk.IconSize.DIALOG)
+        logo.set_pixel_size(72)
+        logo.set_halign(Gtk.Align.START)
+        side.pack_start(logo, False, False, 0)
+        brand = Gtk.Label(label="MietekOS", xalign=0)
+        brand.get_style_context().add_class("h1")
+        side.pack_start(brand, False, False, 12)
+        self.side_labels = []
+        for _key, label in STEPS:
+            lbl = Gtk.Label(label=label, xalign=0)
+            lbl.get_style_context().add_class("side-step")
+            side.pack_start(lbl, False, False, 0)
+            self.side_labels.append(lbl)
+        root.pack_start(side, False, False, 0)
+
+        main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT,
+                               transition_duration=250)
+        main.pack_start(self.stack, True, True, 0)
+
+        nav = Gtk.Box(spacing=12, margin=24)
+        self.back_btn = Gtk.Button(label="Wstecz")
+        self.back_btn.get_style_context().add_class("big")
+        self.back_btn.connect("clicked", lambda *_: self.go(self.index - 1))
+        self.next_btn = Gtk.Button(label="Dalej")
+        for c in ("big", "primary"):
+            self.next_btn.get_style_context().add_class(c)
+        self.next_btn.connect("clicked", lambda *_: self.on_next())
+        nav.pack_start(self.back_btn, False, False, 0)
+        nav.pack_end(self.next_btn, False, False, 0)
+        main.pack_end(nav, False, False, 0)
+        root.pack_start(main, True, True, 0)
+
+        for key, _label in STEPS:
+            self.stack.add_named(getattr(self, f"page_{key}")(), key)
+
+        start = self.state.get("resume_step", 0) if self.state.get("done") else 0
+        self.go(start)
+        GLib.timeout_add_seconds(2, self._tick)
+        self.connect("delete-event", self._on_close)
+
+    # --- nawigacja ------------------------------------------------------------
+    def go(self, i: int) -> None:
+        i = max(0, min(i, len(STEPS) - 1))
+        self.index = i
+        key = STEPS[i][0]
+        self.stack.set_visible_child_name(key)
+        for n, lbl in enumerate(self.side_labels):
+            ctx = lbl.get_style_context()
+            for c in ("current", "done"):
+                ctx.remove_class(c)
+            if n == i:
+                ctx.add_class("current")
+            elif n < i:
+                ctx.add_class("done")
+        self.back_btn.set_sensitive(i > 0)
+        self.next_btn.set_label("Zaczynamy!" if key == "gotowe" else "Dalej")
+        if key == "internet":
+            self.scan_wifi()
+        if key == "gotowe":
+            self._fill_summary()
+        self._update_next()
+
+    def on_next(self) -> None:
+        key = STEPS[self.index][0]
+        if key == "projekty":
+            self.apply_projects()
+        if key == "gotowe":
+            self.finish()
+            return
+        self.go(self.index + 1)
+
+    def _update_next(self) -> None:
+        key = STEPS[self.index][0]
+        ok = True
+        if key == "claude":
+            ok = claude_logged_in() or self.offline_skip
+        self.next_btn.set_sensitive(ok)
+
+    def _tick(self) -> bool:
+        if STEPS[self.index][0] == "claude":
+            self._refresh_claude()
+            threading.Thread(target=lambda: GLib.idle_add(self._net_for_claude, online()),
+                             daemon=True).start()
+        if STEPS[self.index][0] == "internet":
+            self._refresh_net_label()
+        return True
+
+    def _on_close(self, *_):
+        dlg = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION,
+                                buttons=Gtk.ButtonsType.YES_NO,
+                                text="Przerwać konfigurację?")
+        dlg.format_secondary_text("Kreator uruchomi się ponownie przy następnym logowaniu.")
+        resp = dlg.run()
+        dlg.destroy()
+        if resp == Gtk.ResponseType.YES:
+            Gtk.main_quit()
+            return False
+        return True
+
+    # --- strony ---------------------------------------------------------------
+    def _page(self, title: str, lead: str) -> Gtk.Box:
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        box.get_style_context().add_class("page")
+        t = Gtk.Label(label=title, xalign=0, wrap=True)
+        t.get_style_context().add_class("h1")
+        box.pack_start(t, False, False, 0)
+        if lead:
+            lbl = Gtk.Label(label=lead, xalign=0, wrap=True)
+            lbl.get_style_context().add_class("lead")
+            box.pack_start(lbl, False, False, 0)
+        return box
+
+    def page_witaj(self) -> Gtk.Widget:
+        box = self._page("Cześć! Skonfigurujmy Twój komputer.",
+                         "Za kilka minut MietekOS będzie gotowy: podłączymy internet, wybierzesz wygląd, "
+                         "zalogujesz się do Claude i przygotujemy miejsce na Twoje projekty.")
+        img = Gtk.Image.new_from_file("/usr/share/backgrounds/mietekos/mietekos.png")
+        try:
+            from gi.repository import GdkPixbuf
+            pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(
+                "/usr/share/backgrounds/mietekos/mietekos.png", 640, 360, True)
+            img = Gtk.Image.new_from_pixbuf(pb)
+        except Exception:  # noqa: BLE001
+            pass
+        img.set_halign(Gtk.Align.START)
+        box.pack_start(img, False, False, 10)
+        return box
+
+    def page_internet(self) -> Gtk.Widget:
+        box = self._page("Połącz się z internetem",
+                         "Internet jest potrzebny do zalogowania się do Claude i pobierania aktualizacji.")
+        self.net_label = Gtk.Label(xalign=0)
+        box.pack_start(self.net_label, False, False, 0)
+        sw = Gtk.ScrolledWindow(min_content_height=260)
+        self.wifi_list = Gtk.ListBox()
+        sw.add(self.wifi_list)
+        frame = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        frame.get_style_context().add_class("card")
+        frame.pack_start(sw, True, True, 0)
+        box.pack_start(frame, True, True, 0)
+        row = Gtk.Box(spacing=10)
+        self.wifi_pass = Gtk.Entry(placeholder_text="Hasło do sieci Wi-Fi", visibility=False,
+                                   width_chars=30)
+        self.wifi_pass.connect("activate", lambda *_: self.connect_wifi())
+        conn = Gtk.Button(label="Połącz")
+        conn.connect("clicked", lambda *_: self.connect_wifi())
+        scan = Gtk.Button(label="Odśwież listę")
+        scan.connect("clicked", lambda *_: self.scan_wifi())
+        row.pack_start(self.wifi_pass, False, False, 0)
+        row.pack_start(conn, False, False, 0)
+        row.pack_start(scan, False, False, 0)
+        box.pack_start(row, False, False, 0)
+        hint = Gtk.Label(label="Masz kabel sieciowy? Po prostu go podłącz i kliknij „Dalej”.", xalign=0)
+        hint.get_style_context().add_class("muted")
+        box.pack_start(hint, False, False, 0)
+        return box
+
+    def page_wyglad(self) -> Gtk.Widget:
+        box = self._page("Wybierz wygląd", "Możesz to zmienić później w Ustawieniach.")
+        row = Gtk.Box(spacing=16)
+        first = None
+        for key, title, desc in (("dark", "Ciemny", "Elegancki, oszczędza oczy wieczorem"),
+                                 ("light", "Jasny", "Klasyczny i czytelny w dzień")):
+            btn = Gtk.RadioButton.new_from_widget(first)
+            btn.set_mode(False)
+            btn.get_style_context().add_class("choice")
+            inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            prev = Gtk.DrawingArea()
+            prev.set_size_request(260, 150)
+            prev.connect("draw", self._draw_theme_preview, key)
+            inner.pack_start(prev, False, False, 0)
+            t = Gtk.Label(label=title, xalign=0)
+            t.set_markup(f"<b>{title}</b>")
+            inner.pack_start(t, False, False, 0)
+            d = Gtk.Label(label=desc, xalign=0)
+            d.get_style_context().add_class("muted")
+            inner.pack_start(d, False, False, 0)
+            btn.add(inner)
+            btn.connect("toggled", lambda b, k=key: b.get_active() and self.apply_theme(k))
+            row.pack_start(btn, False, False, 0)
+            first = first or btn
+        box.pack_start(row, False, False, 0)
+        return box
+
+    def _draw_theme_preview(self, _w, cr, key) -> None:
+        bg, panel, win, bar = (((0.11, 0.08, 0.19), (0.07, 0.05, 0.12), (0.22, 0.2, 0.28), (0.16, 0.14, 0.22))
+                               if key == "dark" else
+                               ((0.85, 0.82, 0.93), (0.95, 0.95, 0.97), (1, 1, 1), (0.9, 0.9, 0.93)))
+        cr.set_source_rgb(*bg)
+        cr.rectangle(0, 0, 260, 150)
+        cr.fill()
+        cr.set_source_rgb(*win)
+        cr.rectangle(40, 20, 180, 95)
+        cr.fill()
+        cr.set_source_rgb(*bar)
+        cr.rectangle(40, 20, 180, 16)
+        cr.fill()
+        cr.set_source_rgb(*panel)
+        cr.rectangle(0, 130, 260, 20)
+        cr.fill()
+        cr.set_source_rgb(1, 0.44, 0.71)
+        cr.rectangle(6, 134, 30, 12)
+        cr.fill()
+
+    def page_claude(self) -> Gtk.Widget:
+        self.offline_skip = False
+        box = self._page("Zaloguj się do Claude",
+                         "Claude to Twój asystent AI wbudowany w MietekOS: pomaga w projektach, pisze i poprawia "
+                         "kod, odpowiada na pytania. Ten krok jest wymagany.")
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        card.get_style_context().add_class("card")
+
+        r1 = Gtk.Box(spacing=12)
+        self.c1_label = Gtk.Label(xalign=0)
+        self.c1_btn = Gtk.Button(label="Zainstaluj Claude")
+        self.c1_btn.connect("clicked", lambda *_: self.install_claude())
+        self.c1_spinner = Gtk.Spinner()
+        r1.pack_start(Gtk.Label(label="1.", xalign=0), False, False, 0)
+        r1.pack_start(self.c1_label, True, True, 0)
+        r1.pack_end(self.c1_btn, False, False, 0)
+        r1.pack_end(self.c1_spinner, False, False, 0)
+        card.pack_start(r1, False, False, 0)
+
+        r2 = Gtk.Box(spacing=12)
+        self.c2_label = Gtk.Label(xalign=0)
+        self.c2_btn = Gtk.Button(label="Zaloguj się do Claude")
+        for c in ("big", "claude-btn"):
+            self.c2_btn.get_style_context().add_class(c)
+        self.c2_btn.connect("clicked", lambda *_: self.login_claude())
+        r2.pack_start(Gtk.Label(label="2.", xalign=0), False, False, 0)
+        r2.pack_start(self.c2_label, True, True, 0)
+        r2.pack_end(self.c2_btn, False, False, 0)
+        card.pack_start(r2, False, False, 0)
+
+        how = Gtk.Label(xalign=0, wrap=True)
+        how.set_markup("<small>Po kliknięciu „Zaloguj się” otworzy się okno Claude i przeglądarka. "
+                       "Zaloguj się swoim kontem Claude i zatwierdź dostęp. Ten kreator sam wykryje, "
+                       "że jesteś zalogowany.</small>")
+        how.get_style_context().add_class("muted")
+        card.pack_start(how, False, False, 0)
+        box.pack_start(card, False, False, 0)
+
+        web = Gtk.Button(label="Zaloguj się też do Claude w przeglądarce (claude.ai)", halign=Gtk.Align.START)
+        web.connect("clicked", lambda *_: subprocess.Popen(["mietekos-claude"], start_new_session=True))
+        box.pack_start(web, False, False, 0)
+
+        self.c_status = Gtk.Label(xalign=0, wrap=True)
+        box.pack_start(self.c_status, False, False, 0)
+
+        self.c_log = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.CHAR)
+        self.c_log.get_style_context().add_class("log")
+        sw = Gtk.ScrolledWindow(min_content_height=110)
+        sw.add(self.c_log)
+        self.c_log_box = sw
+        box.pack_start(sw, True, True, 0)
+        sw.set_no_show_all(True)
+
+        self.c_offline_btn = Gtk.Button(label="Nie mam teraz internetu — dokończę później",
+                                        halign=Gtk.Align.START)
+        self.c_offline_btn.connect("clicked", lambda *_: self._offline_skip())
+        self.c_offline_btn.set_no_show_all(True)
+        box.pack_start(self.c_offline_btn, False, False, 0)
+        GLib.idle_add(self._refresh_claude)
+        return box
+
+    def page_projekty(self) -> Gtk.Widget:
+        box = self._page("Twoje projekty",
+                         "Aplikacja „Projekty” trzyma wszystkie Twoje projekty w jednym miejscu: oceny, notatki, "
+                         "statusy, Git i przycisk „Zapytaj Claude”.")
+        grid = Gtk.Grid(column_spacing=12, row_spacing=12)
+        grid.get_style_context().add_class("card")
+        self.p_dir = Gtk.FileChooserButton(title="Folder projektów", action=Gtk.FileChooserAction.SELECT_FOLDER)
+        os.makedirs(os.path.expanduser("~/Projekty"), exist_ok=True)
+        self.p_dir.set_filename(os.path.expanduser("~/Projekty"))
+        self.p_name = Gtk.Entry(placeholder_text="Imię i nazwisko (podpis w Gicie)", hexpand=True)
+        self.p_mail = Gtk.Entry(placeholder_text="E-mail (np. ten z GitHuba)", hexpand=True)
+        self.p_name.set_text(self._git_cfg("user.name"))
+        self.p_mail.set_text(self._git_cfg("user.email"))
+        for i, (label, w) in enumerate((("Folder projektów:", self.p_dir), ("Podpis:", self.p_name),
+                                        ("E-mail:", self.p_mail))):
+            grid.attach(Gtk.Label(label=label, xalign=1), 0, i, 1, 1)
+            grid.attach(w, 1, i, 1, 1)
+        box.pack_start(grid, False, False, 0)
+
+        lbl = Gtk.Label(label="Masz projekty na GitHubie? Wklej adresy (jeden w linii), a pobierzemy je:", xalign=0)
+        lbl.get_style_context().add_class("lead")
+        box.pack_start(lbl, False, False, 0)
+        sw = Gtk.ScrolledWindow(min_content_height=110)
+        self.p_repos = Gtk.TextView(wrap_mode=Gtk.WrapMode.CHAR, left_margin=8, top_margin=8)
+        sw.add(self.p_repos)
+        box.pack_start(sw, False, False, 0)
+        return box
+
+    def page_gotowe(self) -> Gtk.Widget:
+        box = self._page("Wszystko gotowe!", "")
+        self.summary = Gtk.Label(xalign=0, wrap=True)
+        self.summary.get_style_context().add_class("lead")
+        box.pack_start(self.summary, False, False, 0)
+        tips = Gtk.Label(xalign=0, wrap=True)
+        tips.set_markup(
+            "<b>Przydatne skróty:</b>\n"
+            "  <b>Win</b>  menu Start          <b>Win+E</b>  pliki          <b>Win+C</b>  Claude\n"
+            "  <b>Win+P</b>  Projekty          <b>Win+L</b>  zablokuj        <b>Win+I</b>  ustawienia\n"
+            "  <b>Ctrl+Shift+Esc</b>  menedżer zadań     <b>Print Screen</b>  zrzut ekranu\n"
+            "  <b>Win+←/→</b>  okno na pół ekranu    <b>Win+↑</b>  maksymalizuj")
+        tips.get_style_context().add_class("lead")
+        box.pack_start(tips, False, False, 10)
+        return box
+
+    # --- logika: internet -------------------------------------------------------
+    def scan_wifi(self) -> None:
+        self._refresh_net_label()
+
+        def done(_code, out):
+            for c in self.wifi_list.get_children():
+                self.wifi_list.remove(c)
+            seen = set()
+            for line in out.splitlines():
+                parts = line.replace("\\:", "\x00").split(":")
+                if len(parts) < 4:
+                    continue
+                active, ssid, signal, sec = [p.replace("\x00", ":") for p in parts[:4]]
+                if not ssid or ssid in seen:
+                    continue
+                seen.add(ssid)
+                row = Gtk.ListBoxRow()
+                row.ssid = ssid
+                row.secure = bool(sec and sec != "--")
+                b = Gtk.Box(spacing=12, margin=8)
+                icon = "network-wireless-signal-excellent" if int(signal or 0) > 66 else (
+                    "network-wireless-signal-good" if int(signal or 0) > 33 else "network-wireless-signal-weak")
+                b.pack_start(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.LARGE_TOOLBAR), False, False, 0)
+                name = Gtk.Label(label=ssid, xalign=0)
+                name.set_ellipsize(Pango.EllipsizeMode.END)
+                b.pack_start(name, True, True, 0)
+                tag = "połączono" if active == "yes" else ("🔒" if row.secure else "otwarta")
+                b.pack_end(Gtk.Label(label=tag), False, False, 0)
+                row.add(b)
+                self.wifi_list.add(row)
+            if not seen:
+                row = Gtk.ListBoxRow(selectable=False)
+                row.add(Gtk.Label(label="Nie znaleziono sieci Wi-Fi (albo komputer nie ma karty Wi-Fi).",
+                                  margin=12))
+                self.wifi_list.add(row)
+            self.wifi_list.show_all()
+
+        run_bg(["nmcli", "-t", "-f", "ACTIVE,SSID,SIGNAL,SECURITY", "dev", "wifi", "list", "--rescan", "yes"],
+               done)
+
+    def connect_wifi(self) -> None:
+        row = self.wifi_list.get_selected_row()
+        if row is None or not hasattr(row, "ssid"):
+            self.net_label.set_markup("<span foreground='#ffb347'>Najpierw kliknij sieć na liście.</span>")
+            return
+        cmd = ["nmcli", "dev", "wifi", "connect", row.ssid]
+        if row.secure and self.wifi_pass.get_text():
+            cmd += ["password", self.wifi_pass.get_text()]
+        self.net_label.set_text(f"Łączę z „{row.ssid}”…")
+
+        def done(code, out):
+            if code == 0:
+                self.wifi_pass.set_text("")
+                self.scan_wifi()
+            else:
+                self.net_label.set_markup(
+                    f"<span foreground='#ff6f6f'>Nie udało się połączyć: "
+                    f"{GLib.markup_escape_text(out[-160:])}</span>")
+
+        run_bg(cmd, done)
+
+    def _refresh_net_label(self) -> None:
+        def done(ok):
+            if STEPS[self.index][0] != "internet":
+                return
+            if ok:
+                self.net_label.set_markup("<span foreground='#5fd38d' weight='bold'>✔ Masz internet.</span>")
+            elif not self.net_label.get_text().startswith("Łączę"):
+                self.net_label.set_markup("<span foreground='#ffb347'>Brak internetu. "
+                                          "Wybierz sieć Wi-Fi poniżej.</span>")
+
+        threading.Thread(target=lambda: GLib.idle_add(done, online()), daemon=True).start()
+
+    # --- logika: wygląd ----------------------------------------------------------
+    def apply_theme(self, key: str) -> None:
+        theme, icons = ("Arc-Dark", "Papirus-Dark") if key == "dark" else ("Arc", "Papirus")
+        for channel, prop, value in (("xsettings", "/Net/ThemeName", theme),
+                                     ("xsettings", "/Net/IconThemeName", icons),
+                                     ("xfwm4", "/general/theme", theme)):
+            subprocess.run(["xfconf-query", "-c", channel, "-p", prop, "-s", value], check=False)
+        self.state["theme"] = key
+
+    # --- logika: Claude ----------------------------------------------------------
+    def _refresh_claude(self) -> bool:
+        installed = claude_bin() is not None
+        logged = claude_logged_in()
+        if installed:
+            self.c1_label.set_markup("<span foreground='#5fd38d' weight='bold'>✔ Claude jest zainstalowany</span>")
+            self.c1_btn.hide()
+        else:
+            self.c1_label.set_text("Zainstaluj Claude (pobierze się z internetu, ok. 1 minuty)")
+            self.c1_btn.show()
+        self.c2_btn.set_sensitive(installed and not logged)
+        if logged:
+            self.c2_label.set_markup("<span foreground='#5fd38d' weight='bold'>✔ Zalogowano do Claude!</span>")
+            self.c2_btn.hide()
+            self.c_status.set_markup("<span foreground='#5fd38d'>Świetnie! Kliknij „Dalej”.</span>")
+            self.c_offline_btn.hide()
+        else:
+            self.c2_label.set_text("Zaloguj się swoim kontem Claude")
+            self.c2_btn.show()
+        self._update_next()
+        return False
+
+    def _net_for_claude(self, is_online: bool) -> bool:
+        if not claude_logged_in() and not is_online:
+            self.c_offline_btn.show()
+        elif is_online and not self.offline_skip:
+            self.c_offline_btn.hide()
+        return False
+
+    def install_claude(self) -> None:
+        self.c1_btn.set_sensitive(False)
+        self.c1_spinner.start()
+        self.c_log_box.show()
+        self.c_log.show()
+        self.c_log.get_buffer().set_text("Sprawdzam połączenie z internetem…\n")
+
+        def work():
+            if not online():
+                GLib.idle_add(self._install_failed, "Brak internetu. Połącz się w poprzednim kroku.")
+                return
+            GLib.idle_add(self._log, f"$ {CLAUDE_INSTALL}\n")
+            proc = subprocess.Popen(["bash", "-lc", CLAUDE_INSTALL], stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, text=True)
+            for line in proc.stdout:
+                GLib.idle_add(self._log, line)
+            proc.wait()
+            if proc.returncode == 0 and claude_bin():
+                GLib.idle_add(self._install_ok)
+            else:
+                GLib.idle_add(self._install_failed, "Instalacja się nie udała. Spróbuj ponownie.")
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _log(self, text: str) -> None:
+        buf = self.c_log.get_buffer()
+        buf.insert(buf.get_end_iter(), text)
+        self.c_log.scroll_to_iter(buf.get_end_iter(), 0, False, 0, 0)
+
+    def _install_ok(self) -> None:
+        self.c1_spinner.stop()
+        self._refresh_claude()
+
+    def _install_failed(self, msg: str) -> None:
+        self.c1_spinner.stop()
+        self.c1_btn.set_sensitive(True)
+        self.c_status.set_markup(f"<span foreground='#ff6f6f'>{GLib.markup_escape_text(msg)}</span>")
+        self.c_offline_btn.show()
+
+    def login_claude(self) -> None:
+        exe = claude_bin()
+        if not exe:
+            return
+        self.c_status.set_text("Dokończ logowanie w oknie Claude i w przeglądarce…")
+        terminal(f"export PATH=\"$HOME/.local/bin:$PATH\"; echo 'Logowanie do Claude — postępuj zgodnie "
+                 f"z instrukcjami.'; echo; '{exe}'; exec bash")
+
+    def _offline_skip(self) -> None:
+        self.offline_skip = True
+        self.state["claude_pending"] = True
+        self.c_status.set_markup("<span foreground='#ffb347'>OK — przy następnym logowaniu kreator "
+                                 "poprosi Cię o zalogowanie do Claude.</span>")
+        self._update_next()
+
+    # --- logika: projekty i koniec ----------------------------------------------
+    def _git_cfg(self, key: str) -> str:
+        try:
+            return subprocess.run(["git", "config", "--global", key], capture_output=True,
+                                  text=True).stdout.strip()
+        except OSError:
+            return ""
+
+    def apply_projects(self) -> None:
+        folder = self.p_dir.get_filename() or os.path.expanduser("~/Projekty")
+        os.makedirs(CONFIG_DIR, exist_ok=True)
+        data_file = os.path.join(CONFIG_DIR, "projekty.json")
+        try:
+            with open(data_file, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            data = {"projects": {}, "extra": []}
+        data["projects_dir"] = folder
+        with open(data_file, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        for key, entry in (("user.name", self.p_name), ("user.email", self.p_mail)):
+            if entry.get_text().strip():
+                subprocess.run(["git", "config", "--global", key, entry.get_text().strip()], check=False)
+        subprocess.run(["git", "config", "--global", "init.defaultBranch", "main"], check=False)
+        buf = self.p_repos.get_buffer()
+        repos = [r.strip() for r in buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False).splitlines()
+                 if r.strip()]
+        self.state["projects_dir"] = folder
+        self.state["clone"] = repos
+
+    def _fill_summary(self) -> None:
+        lines = ["✔ Internet skonfigurowany" if online() else "• Internet: możesz połączyć się później (ikona w prawym dolnym rogu)",
+                 "✔ Zalogowano do Claude" if claude_logged_in() else "• Claude: dokończysz przy następnym logowaniu",
+                 f"✔ Folder projektów: {self.state.get('projects_dir', os.path.expanduser('~/Projekty'))}"]
+        if self.state.get("clone"):
+            lines.append(f"✔ Do pobrania z GitHuba: {len(self.state['clone'])} projekt(y)")
+        self.summary.set_text("\n".join(lines))
+
+    def finish(self) -> None:
+        done_claude = claude_logged_in()
+        self.state.update({"done": True, "claude_pending": not done_claude,
+                           "resume_step": 3 if not done_claude else 0})
+        save_state(self.state)
+        folder = self.state.get("projects_dir") or os.path.expanduser("~/Projekty")
+        repos = self.state.pop("clone", [])
+        save_state(self.state)
+        if repos:
+            cmds = "; ".join(f"git clone {json.dumps(r)}" for r in repos)
+            terminal(f"cd {json.dumps(folder)} && {cmds}; echo; read -p 'Gotowe! Enter zamyka okno.' _", folder)
+        subprocess.run(["flatpak", "remote-add", "--user", "--if-not-exists", "flathub",
+                        "https://dl.flathub.org/repo/flathub.flatpakrepo"], check=False,
+                       capture_output=True)
+        subprocess.Popen(["mietekos-projekty"], start_new_session=True)
+        Gtk.main_quit()
+
+
+def main() -> None:
+    state = load_state()
+    if "--autostart" in sys.argv:
+        if is_live():
+            return
+        if state.get("done") and not (state.get("claude_pending") and not claude_logged_in()):
+            return
+    win = Wizard()
+    win.show_all()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

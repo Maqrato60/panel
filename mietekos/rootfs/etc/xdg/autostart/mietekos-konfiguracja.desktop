@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Konfiguracja MietekOS
+Exec=mietekos-konfiguracja --autostart
+Icon=mietekos
+OnlyShowIn=XFCE;
+X-GNOME-Autostart-Delay=2

@@ -74,6 +74,19 @@ else
   BROWSER_DESKTOP=org.gnome.Epiphany.desktop
 fi
 
+echo "[chroot] Edytor kodu: Visual Studio Code"
+if [ "${SKIP_VSCODE:-0}" != "1" ] && \
+   curl -fsSL --max-time 30 https://packages.microsoft.com/keys/microsoft.asc -o /tmp/microsoft.asc; then
+  install -d -m 0755 /etc/apt/keyrings
+  gpg --dearmor < /tmp/microsoft.asc > /etc/apt/keyrings/packages.microsoft.gpg
+  echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/packages.microsoft.gpg] https://packages.microsoft.com/repos/code stable main" \
+    > /etc/apt/sources.list.d/vscode.list
+  apt-get update
+  apt-get "${APT_OPTS[@]}" install code || echo "[chroot] VS Code niedostępny — zostaje Geany"
+else
+  echo "[chroot] Repozytorium Microsoftu niedostępne — edytorem kodu jest Geany"
+fi
+
 echo "[chroot] Flatpak + Flathub (tysiące dodatkowych aplikacji w Sklepie)"
 flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo || \
   echo "[chroot] (Flathub zostanie dodany przy pierwszym uruchomieniu)"
@@ -83,9 +96,81 @@ cp -a "$SRC/rootfs/." /
 install -D -m 0644 "$SRC/art/wallpaper.png" /usr/share/backgrounds/mietekos/mietekos.png
 install -D -m 0644 "$SRC/art/logo.png" /usr/share/pixmaps/mietekos.png
 install -D -m 0644 "$SRC/art/logo.png" /usr/share/icons/hicolor/256x256/apps/mietekos.png
+install -D -m 0644 "$SRC/art/claude.png" /usr/share/icons/hicolor/256x256/apps/mietekos-claude.png
 install -D -m 0644 "$SRC/art/logo.png" /etc/calamares/branding/mietekos/logo.png
 install -D -m 0644 "$SRC/art/wallpaper.png" /etc/calamares/branding/mietekos/welcome.png
-chmod 0755 /usr/local/bin/mietekos-* /usr/local/sbin/mietekos-* 2>/dev/null || true
+chmod 0755 /usr/local/bin/mietekos-* 2>/dev/null || true
+gtk-update-icon-cache -f /usr/share/icons/hicolor 2>/dev/null || true
+
+echo "[chroot] Skróty klawiszowe jak w Windowsie"
+python3 - <<'PYEOF'
+import xml.etree.ElementTree as ET
+path = "/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml"
+tree = ET.parse(path)
+root = tree.getroot()
+
+def section(parent, name):
+    for p in parent.findall("property"):
+        if p.get("name") == name:
+            return p
+    return ET.SubElement(parent, "property", name=name, type="empty")
+
+def put(sec, key, value):
+    for p in list(sec):
+        if p.get("name") == key:
+            sec.remove(p)
+    ET.SubElement(sec, "property", name=key, type="string", value=value)
+
+commands = section(section(root, "commands"), "custom")
+for key, cmd in {
+    "Super_L": "xfce4-popup-whiskermenu",
+    "<Super>e": "thunar",
+    "<Super>l": "xflock4",
+    "<Super>r": "xfce4-appfinder --collapsed",
+    "<Super>i": "xfce4-settings-manager",
+    "<Super>c": "mietekos-claude",
+    "<Super>p": "mietekos-projekty",
+    "<Super>t": "xfce4-terminal",
+    "<Super>d": "xfdesktop --windowlist",
+    "<Primary><Shift>Escape": "xfce4-taskmanager",
+    "<Primary><Alt>Delete": "xfce4-taskmanager",
+    "<Primary><Alt>t": "xfce4-terminal",
+    "Print": "xfce4-screenshooter -f",
+    "<Shift><Super>s": "xfce4-screenshooter -r",
+    "<Alt>Print": "xfce4-screenshooter -w",
+}.items():
+    put(commands, key, cmd)
+
+xfwm = section(section(root, "xfwm4"), "custom")
+for key, action in {
+    "<Super>Left": "tile_left_key",
+    "<Super>Right": "tile_right_key",
+    "<Super>Up": "maximize_window_key",
+    "<Super>Down": "hide_window_key",
+    "<Super>Tab": "cycle_windows_key",
+    "<Alt>F4": "close_window_key",
+}.items():
+    put(xfwm, key, action)
+tree.write(path, encoding="UTF-8", xml_declaration=True)
+PYEOF
+
+echo "[chroot] Ekran startowy z logo MietekOS"
+if [ -d /usr/share/plymouth/themes/spinner ]; then
+  install -m 0644 "$SRC/art/plymouth.png" /usr/share/plymouth/themes/spinner/watermark.png
+  sed -i 's/^WatermarkVerticalAlignment=.*/WatermarkVerticalAlignment=.45/'     /usr/share/plymouth/themes/spinner/spinner.plymouth 2>/dev/null || true
+  update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth     /usr/share/plymouth/themes/spinner/spinner.plymouth 200
+  update-alternatives --set default.plymouth /usr/share/plymouth/themes/spinner/spinner.plymouth
+fi
+
+echo "[chroot] Zapora sieciowa (włączona)"
+sed -i "s/^ENABLED=.*/ENABLED=yes/" /etc/ufw/ufw.conf 2>/dev/null || true
+
+echo "[chroot] Automatyczne aktualizacje zabezpieczeń"
+cat > /etc/apt/apt.conf.d/20auto-upgrades <<'APTEOF'
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+APT::Periodic::AutocleanInterval "7";
+APTEOF
 sed -i "s/@VERSION@/$VERSION/g" /etc/calamares/branding/mietekos/branding.desc
 
 # Domyślna tapeta XFCE -> tapeta MietekOS (działa dla każdego monitora).
@@ -128,7 +213,8 @@ X-XFCE-Commands=gtk-launch $BROWSER_DESKTOP
 EOF
 
 echo "[chroot] Tożsamość systemu: MietekOS $VERSION"
-cat > /etc/os-release <<EOF
+rm -f /etc/os-release /usr/lib/os-release
+cat > /usr/lib/os-release <<EOF
 PRETTY_NAME="MietekOS $VERSION"
 NAME="MietekOS"
 VERSION_ID="$VERSION"
@@ -142,8 +228,7 @@ BUG_REPORT_URL="https://github.com/maqrato60/panel/issues"
 UBUNTU_CODENAME=noble
 LOGO=mietekos
 EOF
-rm -f /usr/lib/os-release
-cp /etc/os-release /usr/lib/os-release
+ln -sf ../usr/lib/os-release /etc/os-release
 cat > /etc/lsb-release <<EOF
 DISTRIB_ID=MietekOS
 DISTRIB_RELEASE=$VERSION
@@ -177,7 +262,7 @@ update-initramfs -u -k all
 echo "[chroot] Sprzątanie"
 apt-get -y autoremove --purge
 apt-get clean
-rm -rf /var/lib/apt/lists/* /var/cache/apt/*.bin /tmp/*.gpg /root/.cache /var/log/*.log
+rm -rf /var/lib/apt/lists/* /var/cache/apt/*.bin /tmp/*.gpg /tmp/*.asc /root/.cache /var/log/*.log
 : > /etc/machine-id
 rm -f /var/lib/dbus/machine-id
 find /var/log -type f -exec truncate -s 0 {} +

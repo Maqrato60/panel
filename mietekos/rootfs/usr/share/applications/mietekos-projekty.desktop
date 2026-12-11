@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Projekty
+GenericName=Menedżer projektów
+Comment=Wszystkie Twoje projekty: oceny, notatki, Git i Claude
+Exec=mietekos-projekty
+Icon=folder-development
+Categories=Development;Office;
+Keywords=projekty;git;kod;oceny;
+Terminal=false
+StartupWMClass=mietekos-projekty

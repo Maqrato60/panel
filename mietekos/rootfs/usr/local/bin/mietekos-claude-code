@@ -1,0 +1,9 @@
+#!/bin/sh
+# Claude Code w terminalu (w bieżącym folderze albo w folderze podanym jako argument).
+DIR="${1:-$HOME/Projekty}"
+[ -d "$DIR" ] || DIR="$HOME"
+exec xfce4-terminal --title="Claude" --working-directory="$DIR" -x bash -lc '
+export PATH="$HOME/.local/bin:$PATH"
+if command -v claude >/dev/null; then claude; else
+  echo "Claude Code nie jest zainstalowany. Uruchom „Konfiguracja MietekOS” z menu."; fi
+exec bash'

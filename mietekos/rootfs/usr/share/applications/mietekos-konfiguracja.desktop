@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Konfiguracja MietekOS
+Comment=Internet, wygląd, konto Claude i projekty
+Exec=mietekos-konfiguracja
+Icon=preferences-system
+Categories=Settings;System;
+Terminal=false

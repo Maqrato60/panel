@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Claude Code
+GenericName=Asystent programisty
+Comment=Claude w terminalu — pisze i poprawia kod w Twoich projektach
+Exec=mietekos-claude-code
+Icon=mietekos-claude
+Categories=Development;
+Terminal=false

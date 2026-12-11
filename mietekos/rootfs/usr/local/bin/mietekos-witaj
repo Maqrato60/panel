@@ -5,6 +5,7 @@ import subprocess
 import gi
 
 gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
 from gi.repository import Gtk, Gdk  # noqa: E402
 
 CONFIG_DIR = os.path.expanduser("~/.config/mietekos")
@@ -39,6 +40,8 @@ def run(*cmd: str) -> None:
 
 
 TILES = [
+    ("Claude", "mietekos-claude", "Twój asystent AI", ("mietekos-claude",)),
+    ("Projekty", "folder-development", "Oceny, notatki, Git, Claude", ("mietekos-projekty",)),
     ("Internet", "web-browser", "Przeglądaj strony WWW", ("exo-open --launch WebBrowser",)),
     ("Pliki", "system-file-manager", "Twoje dokumenty i zdjęcia", ("thunar",)),
     ("Biuro", "libreoffice-writer", "Pisz dokumenty, rób tabelki", ("libreoffice --writer",)),
@@ -47,7 +50,7 @@ TILES = [
     ("Gry", "applications-games", "Saper, pasjans, szachy…", ("gnome-mines",)),
     ("Sklep z aplikacjami", "org.gnome.Software", "Doinstaluj co chcesz", ("gnome-software",)),
     ("Ustawienia", "preferences-system", "Wygląd, Wi-Fi, ekran", ("xfce4-settings-manager",)),
-    ("Terminal", "utilities-terminal", "Dla zaawansowanych", ("xfce4-terminal",)),
+    ("Kopia zapasowa", "timeshift", "Punkty przywracania systemu", ("timeshift-launcher",)),
 ]
 
 CSS = b"""
@@ -69,7 +72,7 @@ checkbutton, checkbutton label { color: #d9cdf5; }
 class Welcome(Gtk.Window):
     def __init__(self) -> None:
         super().__init__(title="Witaj w MietekOS")
-        self.set_default_size(860, 600)
+        self.set_default_size(1040, 560)
         self.set_position(Gtk.WindowPosition.CENTER)
         self.set_icon_name("mietekos")
 
@@ -101,7 +104,7 @@ class Welcome(Gtk.Window):
 
         grid = Gtk.Grid(column_spacing=12, row_spacing=12, column_homogeneous=True)
         for i, (name, icon, desc, cmd) in enumerate(TILES):
-            grid.attach(self._tile(name, icon, desc, cmd), i % 3, i // 3, 1, 1)
+            grid.attach(self._tile(name, icon, desc, cmd), i % 5, i // 5, 1, 1)
         root.pack_start(grid, True, True, 0)
 
         bottom = Gtk.Box(spacing=12)
@@ -146,8 +149,12 @@ class Welcome(Gtk.Window):
 
 
 def main() -> None:
-    if "--autostart" in os.sys.argv and os.path.exists(NO_AUTOSTART):
-        return
+    if "--autostart" in os.sys.argv:
+        if os.path.exists(NO_AUTOSTART):
+            return
+        # Na zainstalowanym systemie najpierw działa kreator konfiguracji.
+        if not is_live() and not os.path.exists(os.path.join(CONFIG_DIR, "konfiguracja.json")):
+            return
     win = Welcome()
     win.connect("destroy", Gtk.main_quit)
     win.show_all()

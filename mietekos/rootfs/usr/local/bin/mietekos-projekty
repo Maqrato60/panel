@@ -1,0 +1,804 @@
+#!/usr/bin/env python3
+"""MietekOS Projekty — menedżer Twoich projektów.
+
+Lista projektów, oceny (gwiazdki), statusy, notatki, tagi, informacje z Gita
+i szybkie akcje: edytuj, otwórz folder, terminal, zapytaj Claude, commit i push.
+Dane trzymane są w ~/.config/mietekos/projekty.json.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
+
+APP_TITLE = "Projekty"
+CONFIG_DIR = os.path.expanduser("~/.config/mietekos")
+DATA_FILE = os.path.join(CONFIG_DIR, "projekty.json")
+DEFAULT_DIR = os.path.expanduser("~/Projekty")
+
+STATUSES = [
+    ("pomysl", "Pomysł", "#8a7fb0"),
+    ("w-trakcie", "W trakcie", "#ffb347"),
+    ("testy", "Testy", "#5ec8ff"),
+    ("gotowe", "Gotowe", "#5fd38d"),
+    ("wstrzymane", "Wstrzymane", "#ff6f6f"),
+]
+STATUS_LABEL = {k: v for k, v, _ in STATUSES}
+STATUS_COLOR = {k: c for k, _, c in STATUSES}
+
+SORTS = [
+    ("modified", "Ostatnio zmieniane"),
+    ("name", "Nazwa"),
+    ("rating", "Ocena"),
+    ("status", "Status"),
+]
+
+TEMPLATES = {
+    "Pusty": {},
+    "Strona WWW": {
+        "index.html": "<!DOCTYPE html>\n<html lang=\"pl\">\n<head>\n  <meta charset=\"utf-8\">\n"
+        "  <title>{name}</title>\n  <link rel=\"stylesheet\" href=\"style.css\">\n</head>\n<body>\n"
+        "  <h1>{name}</h1>\n  <script src=\"app.js\"></script>\n</body>\n</html>\n",
+        "style.css": "body {{ font-family: sans-serif; margin: 40px; }}\n",
+        "app.js": "console.log('{name} działa!');\n",
+    },
+    "Python": {
+        "main.py": "def main():\n    print(\"Cześć z projektu {name}!\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+        "requirements.txt": "",
+        ".gitignore": "__pycache__/\n.venv/\n",
+    },
+    "Node.js": {
+        "package.json": "{{\n  \"name\": \"{slug}\",\n  \"version\": \"0.1.0\",\n  \"main\": \"index.js\",\n"
+        "  \"scripts\": {{ \"start\": \"node index.js\" }}\n}}\n",
+        "index.js": "console.log('Cześć z projektu {name}!');\n",
+        ".gitignore": "node_modules/\n",
+    },
+}
+
+CSS = b"""
+.sidebar { background: #1a1528; }
+.sidebar row { padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,0.04); }
+.sidebar row:selected { background: rgba(255,111,181,0.22); }
+.proj-name { font-weight: 700; font-size: 13px; }
+.proj-meta { font-size: 11px; color: #a99fc9; }
+.chip { border-radius: 9px; padding: 1px 8px; font-size: 10px; font-weight: 700; color: #120d22; }
+.detail-title { font-size: 26px; font-weight: 800; }
+.detail-path { color: #a99fc9; font-size: 11px; }
+.section { font-weight: 800; font-size: 12px; color: #ff8cc5; letter-spacing: 1px; }
+.card { background: rgba(255,255,255,0.05); border-radius: 12px; padding: 14px;
+        border: 1px solid rgba(255,255,255,0.08); }
+.star { font-size: 22px; padding: 0 2px; color: #5a5175; background: none; border: none; box-shadow: none; }
+.star.on { color: #ffcc4d; }
+.claude { background: linear-gradient(90deg, #d97757, #ff6fb5); color: #fff; font-weight: 800;
+          border: none; border-radius: 10px; padding: 8px 16px; }
+.claude:hover { background: linear-gradient(90deg, #e88a6a, #ff8cc5); }
+.empty-title { font-size: 22px; font-weight: 800; }
+.stat-num { font-size: 22px; font-weight: 800; }
+.stat-label { font-size: 11px; color: #a99fc9; }
+"""
+
+
+# ----------------------------------------------------------------------------
+# Dane
+# ----------------------------------------------------------------------------
+class Store:
+    def __init__(self) -> None:
+        self.data = {"projects_dir": DEFAULT_DIR, "projects": {}, "extra": []}
+        try:
+            with open(DATA_FILE, encoding="utf-8") as f:
+                self.data.update(json.load(f))
+        except (OSError, ValueError):
+            pass
+        os.makedirs(self.projects_dir, exist_ok=True)
+
+    @property
+    def projects_dir(self) -> str:
+        return os.path.expanduser(self.data.get("projects_dir") or DEFAULT_DIR)
+
+    def save(self) -> None:
+        os.makedirs(CONFIG_DIR, exist_ok=True)
+        tmp = DATA_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(self.data, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, DATA_FILE)
+
+    def meta(self, path: str) -> dict:
+        m = self.data["projects"].setdefault(path, {})
+        m.setdefault("status", "w-trakcie")
+        m.setdefault("rating", 0)
+        m.setdefault("notes", "")
+        m.setdefault("tags", "")
+        m.setdefault("description", "")
+        m.setdefault("added", time.time())
+        return m
+
+    def paths(self) -> list:
+        found = []
+        root = self.projects_dir
+        if os.path.isdir(root):
+            for name in os.listdir(root):
+                p = os.path.join(root, name)
+                if os.path.isdir(p) and not name.startswith("."):
+                    found.append(p)
+        for p in self.data.get("extra", []):
+            if os.path.isdir(p) and p not in found:
+                found.append(p)
+        return found
+
+    def add_extra(self, path: str) -> None:
+        if path not in self.data["extra"] and os.path.dirname(path) != self.projects_dir:
+            self.data["extra"].append(path)
+        self.meta(path)
+        self.save()
+
+    def forget(self, path: str) -> None:
+        if path in self.data["extra"]:
+            self.data["extra"].remove(path)
+        self.data["projects"].pop(path, None)
+        self.save()
+
+
+def git(path: str, *args: str) -> str:
+    try:
+        return subprocess.run(
+            ["git", "-C", path, *args], capture_output=True, text=True, timeout=5
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def git_info(path: str) -> dict:
+    if not os.path.isdir(os.path.join(path, ".git")):
+        return {}
+    return {
+        "branch": git(path, "rev-parse", "--abbrev-ref", "HEAD") or "?",
+        "last": git(path, "log", "-1", "--format=%s (%cr)"),
+        "changes": len([line for line in git(path, "status", "--porcelain").splitlines() if line]),
+        "remote": git(path, "remote", "get-url", "origin"),
+    }
+
+
+def last_modified(path: str) -> float:
+    newest = os.path.getmtime(path)
+    try:
+        for entry in os.scandir(path):
+            if entry.name.startswith(".") and entry.name != ".git":
+                continue
+            try:
+                newest = max(newest, entry.stat(follow_symlinks=False).st_mtime)
+            except OSError:
+                pass
+    except OSError:
+        pass
+    return newest
+
+
+def human_time(ts: float) -> str:
+    diff = time.time() - ts
+    if diff < 60:
+        return "przed chwilą"
+    if diff < 3600:
+        return f"{int(diff // 60)} min temu"
+    if diff < 86400:
+        return f"{int(diff // 3600)} godz. temu"
+    if diff < 86400 * 30:
+        return f"{int(diff // 86400)} dni temu"
+    return time.strftime("%d.%m.%Y", time.localtime(ts))
+
+
+def which(*names: str):
+    extra = os.path.expanduser("~/.local/bin")
+    for n in names:
+        found = shutil.which(n) or shutil.which(n, path=extra)
+        if found:
+            return found
+    return None
+
+
+def spawn(cmd: list, cwd: str = None) -> None:
+    try:
+        subprocess.Popen(cmd, cwd=cwd, start_new_session=True)
+    except OSError as e:
+        print(f"Nie udało się uruchomić {cmd}: {e}", file=sys.stderr)
+
+
+def open_terminal(path: str, command: str = None) -> None:
+    term = which("xfce4-terminal", "gnome-terminal", "x-terminal-emulator")
+    if not term:
+        return
+    if command and term.endswith("xfce4-terminal"):
+        spawn([term, f"--working-directory={path}", "-x", "bash", "-lc", f"{command}; exec bash"])
+    elif command:
+        spawn([term, "--", "bash", "-lc", f"cd '{path}' && {command}; exec bash"])
+    else:
+        spawn([term, f"--working-directory={path}"] if term.endswith("xfce4-terminal") else [term], cwd=path)
+
+
+def open_editor(path: str) -> None:
+    editor = which("code", "codium", "geany", "gnome-text-editor", "mousepad")
+    if editor:
+        spawn([editor, path], cwd=path)
+
+
+def slugify(name: str) -> str:
+    keep = "".join(c.lower() if c.isalnum() else "-" for c in name)
+    while "--" in keep:
+        keep = keep.replace("--", "-")
+    return keep.strip("-") or "projekt"
+
+
+# ----------------------------------------------------------------------------
+# Interfejs
+# ----------------------------------------------------------------------------
+class ProjectRow(Gtk.ListBoxRow):
+    def __init__(self, path: str, meta: dict, modified: float) -> None:
+        super().__init__()
+        self.path = path
+        self.meta = meta
+        self.modified = modified
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        top = Gtk.Box(spacing=6)
+        name = Gtk.Label(label=os.path.basename(path), xalign=0)
+        name.set_ellipsize(Pango.EllipsizeMode.END)
+        name.get_style_context().add_class("proj-name")
+        top.pack_start(name, True, True, 0)
+        chip = Gtk.Label(label=STATUS_LABEL.get(meta["status"], "?"))
+        chip.get_style_context().add_class("chip")
+        _paint(chip, STATUS_COLOR.get(meta["status"], "#888"))
+        top.pack_end(chip, False, False, 0)
+        box.pack_start(top, False, False, 0)
+        stars = "★" * meta["rating"] + "☆" * (5 - meta["rating"])
+        sub = Gtk.Label(label=f"{stars}   ·   {human_time(modified)}", xalign=0)
+        sub.get_style_context().add_class("proj-meta")
+        box.pack_start(sub, False, False, 0)
+        self.add(box)
+
+
+def _paint(widget: Gtk.Widget, color: str) -> None:
+    prov = Gtk.CssProvider()
+    prov.load_from_data(f"* {{ background: {color}; }}".encode())
+    widget.get_style_context().add_provider(prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+
+
+class ProjectsWindow(Gtk.ApplicationWindow):
+    def __init__(self, app: Gtk.Application) -> None:
+        super().__init__(application=app, title=APP_TITLE)
+        self.set_default_size(1180, 760)
+        self.set_icon_name("folder-development")
+        self.store = Store()
+        self.current = None
+        self._notes_timer = None
+        self._loading = False
+
+        prov = Gtk.CssProvider()
+        prov.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+
+        # Pasek tytułu
+        hb = Gtk.HeaderBar(show_close_button=True, title=APP_TITLE)
+        hb.set_subtitle(self.store.projects_dir)
+        self.set_titlebar(hb)
+        self.header = hb
+
+        new_btn = Gtk.Button.new_from_icon_name("list-add-symbolic", Gtk.IconSize.BUTTON)
+        new_btn.set_tooltip_text("Nowy projekt (Ctrl+N)")
+        new_btn.connect("clicked", lambda *_: self.new_project())
+        hb.pack_start(new_btn)
+
+        clone_btn = Gtk.Button(label="Sklonuj z GitHuba")
+        clone_btn.connect("clicked", lambda *_: self.clone_project())
+        hb.pack_start(clone_btn)
+
+        add_btn = Gtk.Button.new_from_icon_name("folder-open-symbolic", Gtk.IconSize.BUTTON)
+        add_btn.set_tooltip_text("Dodaj istniejący folder")
+        add_btn.connect("clicked", lambda *_: self.add_existing())
+        hb.pack_start(add_btn)
+
+        menu_btn = Gtk.MenuButton()
+        menu_btn.add(Gtk.Image.new_from_icon_name("open-menu-symbolic", Gtk.IconSize.BUTTON))
+        menu = Gtk.Menu()
+        for label, cb in (
+            ("Zmień folder projektów…", self.change_root),
+            ("Odśwież (F5)", self.refresh),
+            ("Otwórz Claude w przeglądarce", lambda *_: spawn(["mietekos-claude"])),
+        ):
+            item = Gtk.MenuItem(label=label)
+            item.connect("activate", lambda _w, c=cb: c())
+            menu.append(item)
+        menu.show_all()
+        menu_btn.set_popup(menu)
+        hb.pack_end(menu_btn)
+
+        self.sort_combo = Gtk.ComboBoxText()
+        for key, label in SORTS:
+            self.sort_combo.append(key, label)
+        self.sort_combo.set_active_id(self.store.data.get("sort", "modified"))
+        self.sort_combo.connect("changed", lambda *_: self._sort_changed())
+        hb.pack_end(self.sort_combo)
+
+        # Układ: lista po lewej, szczegóły po prawej
+        paned = Gtk.Paned()
+        self.add(paned)
+
+        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        left.get_style_context().add_class("sidebar")
+        left.set_size_request(320, -1)
+        self.search = Gtk.SearchEntry(placeholder_text="Szukaj projektów, tagów, notatek…", margin=8)
+        self.search.connect("search-changed", lambda *_: self.listbox.invalidate_filter())
+        left.pack_start(self.search, False, False, 0)
+
+        self.status_filter = Gtk.ComboBoxText(margin_start=8, margin_end=8, margin_bottom=6)
+        self.status_filter.append("all", "Wszystkie statusy")
+        for key, label, _c in STATUSES:
+            self.status_filter.append(key, label)
+        self.status_filter.set_active_id("all")
+        self.status_filter.connect("changed", lambda *_: self.listbox.invalidate_filter())
+        left.pack_start(self.status_filter, False, False, 0)
+
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.listbox = Gtk.ListBox()
+        self.listbox.set_filter_func(self._filter)
+        self.listbox.set_sort_func(self._sort)
+        self.listbox.connect("row-selected", self._row_selected)
+        scroll.add(self.listbox)
+        left.pack_start(scroll, True, True, 0)
+
+        self.stats = Gtk.Box(spacing=0, margin=10, homogeneous=True)
+        left.pack_end(self.stats, False, False, 0)
+        paned.pack1(left, False, False)
+
+        self.detail_stack = Gtk.Stack()
+        self.detail_stack.add_named(self._build_empty(), "empty")
+        self.detail_stack.add_named(self._build_detail(), "detail")
+        paned.pack2(self.detail_stack, True, False)
+
+        accel = Gtk.AccelGroup()
+        self.add_accel_group(accel)
+        accel.connect(Gdk.keyval_from_name("n"), Gdk.ModifierType.CONTROL_MASK, 0,
+                      lambda *_: self.new_project() or True)
+        accel.connect(Gdk.keyval_from_name("F5"), 0, 0, lambda *_: self.refresh() or True)
+        accel.connect(Gdk.keyval_from_name("f"), Gdk.ModifierType.CONTROL_MASK, 0,
+                      lambda *_: self.search.grab_focus() or True)
+
+        self.refresh()
+        GLib.timeout_add_seconds(20, self._auto_refresh)
+
+    # --- widoki --------------------------------------------------------------
+    def _build_empty(self) -> Gtk.Widget:
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14,
+                      halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        img = Gtk.Image.new_from_icon_name("folder-development", Gtk.IconSize.DIALOG)
+        img.set_pixel_size(96)
+        box.pack_start(img, False, False, 0)
+        t = Gtk.Label(label="Wybierz projekt z listy")
+        t.get_style_context().add_class("empty-title")
+        box.pack_start(t, False, False, 0)
+        box.pack_start(Gtk.Label(label="…albo zacznij coś nowego."), False, False, 0)
+        row = Gtk.Box(spacing=10, halign=Gtk.Align.CENTER)
+        b1 = Gtk.Button(label="Nowy projekt")
+        b1.connect("clicked", lambda *_: self.new_project())
+        b2 = Gtk.Button(label="Sklonuj z GitHuba")
+        b2.connect("clicked", lambda *_: self.clone_project())
+        row.pack_start(b1, False, False, 0)
+        row.pack_start(b2, False, False, 0)
+        box.pack_start(row, False, False, 0)
+        return box
+
+    def _build_detail(self) -> Gtk.Widget:
+        scroll = Gtk.ScrolledWindow()
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16, margin=26)
+        scroll.add(outer)
+
+        self.d_title = Gtk.Label(xalign=0, selectable=True)
+        self.d_title.get_style_context().add_class("detail-title")
+        self.d_path = Gtk.Label(xalign=0, selectable=True)
+        self.d_path.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+        self.d_path.get_style_context().add_class("detail-path")
+        outer.pack_start(self.d_title, False, False, 0)
+        outer.pack_start(self.d_path, False, False, 0)
+
+        actions = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=8,
+                              column_spacing=8, row_spacing=8)
+        claude = Gtk.Button(label="✦  Zapytaj Claude")
+        claude.get_style_context().add_class("claude")
+        claude.set_tooltip_text("Otwiera Claude Code w folderze tego projektu")
+        claude.connect("clicked", lambda *_: self.ask_claude())
+        actions.add(claude)
+        for label, icon, cb in (
+            ("Edytuj kod", "accessories-text-editor", lambda: open_editor(self.current)),
+            ("Folder", "folder", lambda: spawn(["xdg-open", self.current])),
+            ("Terminal", "utilities-terminal", lambda: open_terminal(self.current)),
+            ("Commit i push", "document-send", self.commit_push),
+            ("Pobierz zmiany", "view-refresh", self.pull),
+        ):
+            b = Gtk.Button(label=label, image=Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON),
+                           always_show_image=True)
+            b.connect("clicked", lambda _w, c=cb: self.current and c())
+            actions.add(b)
+        outer.pack_start(actions, False, False, 0)
+
+        # Ocena i status
+        card = self._card(outer, "OCENA I STATUS")
+        row = Gtk.Box(spacing=18)
+        self.star_buttons = []
+        stars = Gtk.Box()
+        for i in range(1, 6):
+            b = Gtk.Button(label="★", relief=Gtk.ReliefStyle.NONE)
+            b.get_style_context().add_class("star")
+            b.set_tooltip_text(f"Oceń na {i}/5")
+            b.connect("clicked", lambda _w, n=i: self.set_rating(n))
+            stars.pack_start(b, False, False, 0)
+            self.star_buttons.append(b)
+        row.pack_start(stars, False, False, 0)
+        self.d_status = Gtk.ComboBoxText()
+        for key, label, _c in STATUSES:
+            self.d_status.append(key, label)
+        self.d_status.connect("changed", self._status_changed)
+        row.pack_start(Gtk.Label(label="Status:"), False, False, 0)
+        row.pack_start(self.d_status, False, False, 0)
+        card.pack_start(row, False, False, 0)
+
+        grid = Gtk.Grid(column_spacing=10, row_spacing=8)
+        self.d_desc = Gtk.Entry(placeholder_text="Krótki opis projektu", hexpand=True)
+        self.d_desc.connect("changed", lambda w: self._set_meta("description", w.get_text()))
+        self.d_tags = Gtk.Entry(placeholder_text="np. szkoła, gra, strona", hexpand=True)
+        self.d_tags.connect("changed", lambda w: self._set_meta("tags", w.get_text()))
+        grid.attach(Gtk.Label(label="Opis:", xalign=1), 0, 0, 1, 1)
+        grid.attach(self.d_desc, 1, 0, 1, 1)
+        grid.attach(Gtk.Label(label="Tagi:", xalign=1), 0, 1, 1, 1)
+        grid.attach(self.d_tags, 1, 1, 1, 1)
+        card.pack_start(grid, False, False, 0)
+
+        # Git
+        card = self._card(outer, "GIT")
+        self.d_git = Gtk.Label(xalign=0, selectable=True, wrap=True)
+        card.pack_start(self.d_git, False, False, 0)
+
+        # Notatki
+        card = self._card(outer, "NOTATKI (zapisują się same)")
+        sw = Gtk.ScrolledWindow(min_content_height=180)
+        self.d_notes = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, left_margin=8, right_margin=8,
+                                    top_margin=8, bottom_margin=8)
+        self.d_notes.get_buffer().connect("changed", self._notes_changed)
+        sw.add(self.d_notes)
+        card.pack_start(sw, True, True, 0)
+
+        # Pliki
+        card = self._card(outer, "PLIKI")
+        self.d_files = Gtk.Label(xalign=0, selectable=True, wrap=True)
+        self.d_files.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        card.pack_start(self.d_files, False, False, 0)
+
+        forget = Gtk.Button(label="Usuń z listy (pliki zostają na dysku)", halign=Gtk.Align.START)
+        forget.connect("clicked", lambda *_: self.forget())
+        outer.pack_start(forget, False, False, 0)
+        return scroll
+
+    def _card(self, parent: Gtk.Box, title: str) -> Gtk.Box:
+        lbl = Gtk.Label(label=title, xalign=0)
+        lbl.get_style_context().add_class("section")
+        parent.pack_start(lbl, False, False, 0)
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        card.get_style_context().add_class("card")
+        parent.pack_start(card, False, False, 0)
+        return card
+
+    # --- lista ---------------------------------------------------------------
+    def refresh(self) -> None:
+        selected = self.current
+        for child in self.listbox.get_children():
+            self.listbox.remove(child)
+        counts = {k: 0 for k, _l, _c in STATUSES}
+        paths = self.store.paths()
+        for p in paths:
+            meta = self.store.meta(p)
+            counts[meta["status"]] = counts.get(meta["status"], 0) + 1
+            row = ProjectRow(p, meta, last_modified(p))
+            self.listbox.add(row)
+            if p == selected:
+                self.listbox.select_row(row)
+        self.listbox.show_all()
+        self.store.save()
+        self.header.set_subtitle(self.store.projects_dir)
+
+        for child in self.stats.get_children():
+            self.stats.remove(child)
+        for num, label in (
+            (len(paths), "projektów"),
+            (counts.get("w-trakcie", 0), "w trakcie"),
+            (counts.get("gotowe", 0), "gotowych"),
+        ):
+            b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            n = Gtk.Label(label=str(num))
+            n.get_style_context().add_class("stat-num")
+            t = Gtk.Label(label=label)
+            t.get_style_context().add_class("stat-label")
+            b.pack_start(n, False, False, 0)
+            b.pack_start(t, False, False, 0)
+            self.stats.pack_start(b, True, True, 0)
+        self.stats.show_all()
+        if selected and selected not in paths:
+            self.current = None
+            self.detail_stack.set_visible_child_name("empty")
+
+    def _auto_refresh(self) -> bool:
+        if self.current and not self.d_notes.has_focus():
+            self._fill_dynamic()
+        return True
+
+    def _filter(self, row: ProjectRow) -> bool:
+        st = self.status_filter.get_active_id()
+        if st and st != "all" and row.meta["status"] != st:
+            return False
+        q = self.search.get_text().strip().lower()
+        if not q:
+            return True
+        hay = " ".join([os.path.basename(row.path), row.meta["tags"], row.meta["notes"],
+                        row.meta["description"]]).lower()
+        return q in hay
+
+    def _sort(self, a: ProjectRow, b: ProjectRow) -> int:
+        key = self.sort_combo.get_active_id()
+        if key == "name":
+            va, vb = os.path.basename(a.path).lower(), os.path.basename(b.path).lower()
+            return (va > vb) - (va < vb)
+        if key == "rating":
+            return b.meta["rating"] - a.meta["rating"]
+        if key == "status":
+            order = [k for k, _l, _c in STATUSES]
+            return order.index(a.meta["status"]) - order.index(b.meta["status"])
+        return (b.modified > a.modified) - (b.modified < a.modified)
+
+    def _sort_changed(self) -> None:
+        self.store.data["sort"] = self.sort_combo.get_active_id()
+        self.store.save()
+        self.listbox.invalidate_sort()
+
+    def _row_selected(self, _lb, row) -> None:
+        if row is None:
+            return
+        self.current = row.path
+        self._fill_detail()
+        self.detail_stack.set_visible_child_name("detail")
+
+    # --- szczegóły -----------------------------------------------------------
+    def _fill_detail(self) -> None:
+        self._loading = True
+        meta = self.store.meta(self.current)
+        self.d_title.set_text(os.path.basename(self.current))
+        self.d_path.set_text(self.current)
+        self.d_status.set_active_id(meta["status"])
+        self.d_desc.set_text(meta["description"])
+        self.d_tags.set_text(meta["tags"])
+        self.d_notes.get_buffer().set_text(meta["notes"])
+        self._paint_stars(meta["rating"])
+        self._fill_dynamic()
+        self._loading = False
+
+    def _fill_dynamic(self) -> None:
+        info = git_info(self.current)
+        if info:
+            changes = info["changes"]
+            ch = "brak niezapisanych zmian" if changes == 0 else f"{changes} zmienionych plików"
+            text = f"Gałąź: <b>{GLib.markup_escape_text(info['branch'])}</b>   ·   {ch}"
+            if info["last"]:
+                text += f"\nOstatni commit: {GLib.markup_escape_text(info['last'])}"
+            if info["remote"]:
+                text += f"\nZdalne repozytorium: {GLib.markup_escape_text(info['remote'])}"
+            self.d_git.set_markup(text)
+        else:
+            self.d_git.set_markup("To nie jest repozytorium Git. "
+                                  "<i>Commit i push</i> utworzy je automatycznie.")
+        try:
+            entries = sorted(e for e in os.listdir(self.current) if not e.startswith("."))
+        except OSError:
+            entries = []
+        shown = entries[:40]
+        more = f"   … i {len(entries) - 40} więcej" if len(entries) > 40 else ""
+        self.d_files.set_text(("   ".join(shown) or "(pusty folder)") + more)
+
+    def _paint_stars(self, rating: int) -> None:
+        for i, b in enumerate(self.star_buttons, start=1):
+            ctx = b.get_style_context()
+            (ctx.add_class if i <= rating else ctx.remove_class)("on")
+
+    def set_rating(self, n: int) -> None:
+        meta = self.store.meta(self.current)
+        meta["rating"] = 0 if meta["rating"] == n else n
+        self._paint_stars(meta["rating"])
+        self.store.save()
+        self._update_row()
+
+    def _status_changed(self, combo) -> None:
+        if not self._loading and self.current:
+            self._set_meta("status", combo.get_active_id())
+            self._update_row()
+
+    def _set_meta(self, key: str, value) -> None:
+        if self._loading or not self.current:
+            return
+        self.store.meta(self.current)[key] = value
+        self.store.save()
+
+    def _notes_changed(self, buf) -> None:
+        if self._loading or not self.current:
+            return
+        if self._notes_timer:
+            GLib.source_remove(self._notes_timer)
+        path = self.current
+        text = buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False)
+
+        def save():
+            self.store.meta(path)["notes"] = text
+            self.store.save()
+            self._notes_timer = None
+            return False
+
+        self._notes_timer = GLib.timeout_add(600, save)
+
+    def _update_row(self) -> None:
+        self.refresh()
+
+    # --- akcje ---------------------------------------------------------------
+    def ask_claude(self) -> None:
+        if which("claude"):
+            open_terminal(self.current, "claude")
+        else:
+            self._info("Claude Code nie jest jeszcze zainstalowany",
+                       "Uruchom „Konfiguracja MietekOS” z menu, aby zainstalować Claude i się zalogować.\n"
+                       "Na razie otwieram Claude w przeglądarce.")
+            spawn(["mietekos-claude"])
+
+    def commit_push(self) -> None:
+        path = self.current
+        msg = self._ask("Commit i push", "Opisz, co zmieniłeś:", "Aktualizacja projektu")
+        if msg is None:
+            return
+        script = (
+            "set -e; [ -d .git ] || git init -b main; git add -A; "
+            f"git commit -m {json.dumps(msg)} || echo 'Brak zmian do zapisania.'; "
+            "if git remote get-url origin >/dev/null 2>&1; then git push -u origin HEAD; "
+            "else echo; echo 'Brak zdalnego repozytorium (origin) — zmiany zapisane tylko lokalnie.'; fi; "
+            "echo; read -p 'Gotowe. Naciśnij Enter, aby zamknąć…' _; exit"
+        )
+        open_terminal(path, script)
+        GLib.timeout_add_seconds(3, lambda: self._fill_dynamic() or False)
+
+    def pull(self) -> None:
+        open_terminal(self.current, "git pull; echo; read -p 'Naciśnij Enter, aby zamknąć…' _; exit")
+
+    def new_project(self) -> None:
+        dlg = Gtk.Dialog(title="Nowy projekt", transient_for=self, modal=True)
+        dlg.add_buttons("Anuluj", Gtk.ResponseType.CANCEL, "Utwórz", Gtk.ResponseType.OK)
+        dlg.set_default_response(Gtk.ResponseType.OK)
+        box = dlg.get_content_area()
+        box.set_spacing(10)
+        box.set_margin_start(18)
+        box.set_margin_end(18)
+        box.set_margin_top(14)
+        name = Gtk.Entry(placeholder_text="Nazwa projektu", activates_default=True)
+        tmpl = Gtk.ComboBoxText()
+        for t in TEMPLATES:
+            tmpl.append(t, t)
+        tmpl.set_active(0)
+        box.pack_start(Gtk.Label(label="Nazwa:", xalign=0), False, False, 0)
+        box.pack_start(name, False, False, 0)
+        box.pack_start(Gtk.Label(label="Szablon:", xalign=0), False, False, 0)
+        box.pack_start(tmpl, False, False, 0)
+        dlg.show_all()
+        resp = dlg.run()
+        title, template = name.get_text().strip(), tmpl.get_active_id()
+        dlg.destroy()
+        if resp != Gtk.ResponseType.OK or not title:
+            return
+        path = os.path.join(self.store.projects_dir, title.replace("/", "-"))
+        if os.path.exists(path):
+            self._info("Taki projekt już istnieje", path)
+            return
+        os.makedirs(path)
+        slug = slugify(title)
+        files = {"README.md": f"# {title}\n\nNowy projekt utworzony w MietekOS.\n"}
+        files.update(TEMPLATES.get(template, {}))
+        for fname, content in files.items():
+            with open(os.path.join(path, fname), "w", encoding="utf-8") as f:
+                f.write(content.format(name=title, slug=slug) if "{" in content else content)
+        subprocess.run(["git", "init", "-q", "-b", "main", path], check=False)
+        meta = self.store.meta(path)
+        meta["status"] = "pomysl"
+        self.store.save()
+        self.current = path
+        self.refresh()
+
+    def clone_project(self) -> None:
+        url = self._ask("Sklonuj z GitHuba", "Adres repozytorium (np. https://github.com/uzytkownik/projekt):", "")
+        if not url:
+            return
+        name = os.path.basename(url.rstrip("/")).removesuffix(".git") or "projekt"
+        dest = os.path.join(self.store.projects_dir, name)
+        open_terminal(self.store.projects_dir,
+                      f"git clone {json.dumps(url)} {json.dumps(dest)}; echo; "
+                      "read -p 'Naciśnij Enter, aby zamknąć…' _; exit")
+        self.current = dest
+        GLib.timeout_add_seconds(4, lambda: self.refresh() or False)
+
+    def add_existing(self) -> None:
+        dlg = Gtk.FileChooserDialog(title="Wybierz folder projektu", transient_for=self,
+                                    action=Gtk.FileChooserAction.SELECT_FOLDER)
+        dlg.add_buttons("Anuluj", Gtk.ResponseType.CANCEL, "Dodaj", Gtk.ResponseType.OK)
+        if dlg.run() == Gtk.ResponseType.OK:
+            path = dlg.get_filename()
+            self.store.add_extra(path)
+            self.current = path
+            self.refresh()
+        dlg.destroy()
+
+    def change_root(self) -> None:
+        dlg = Gtk.FileChooserDialog(title="Folder z projektami", transient_for=self,
+                                    action=Gtk.FileChooserAction.SELECT_FOLDER)
+        dlg.add_buttons("Anuluj", Gtk.ResponseType.CANCEL, "Wybierz", Gtk.ResponseType.OK)
+        dlg.set_filename(self.store.projects_dir)
+        if dlg.run() == Gtk.ResponseType.OK:
+            self.store.data["projects_dir"] = dlg.get_filename()
+            self.store.save()
+            self.refresh()
+        dlg.destroy()
+
+    def forget(self) -> None:
+        if not self.current:
+            return
+        if os.path.dirname(self.current) == self.store.projects_dir:
+            self._info("Ten projekt leży w folderze projektów",
+                       "Aby zniknął z listy, przenieś lub usuń jego folder w menedżerze plików.")
+            return
+        self.store.forget(self.current)
+        self.current = None
+        self.detail_stack.set_visible_child_name("empty")
+        self.refresh()
+
+    # --- okienka -------------------------------------------------------------
+    def _ask(self, title: str, prompt: str, default: str):
+        dlg = Gtk.Dialog(title=title, transient_for=self, modal=True)
+        dlg.add_buttons("Anuluj", Gtk.ResponseType.CANCEL, "OK", Gtk.ResponseType.OK)
+        dlg.set_default_response(Gtk.ResponseType.OK)
+        box = dlg.get_content_area()
+        box.set_spacing(8)
+        for m in ("start", "end", "top"):
+            getattr(box, f"set_margin_{m}")(16)
+        box.pack_start(Gtk.Label(label=prompt, xalign=0), False, False, 0)
+        entry = Gtk.Entry(text=default, activates_default=True, width_chars=50)
+        box.pack_start(entry, False, False, 0)
+        dlg.show_all()
+        resp = dlg.run()
+        text = entry.get_text().strip()
+        dlg.destroy()
+        return text if resp == Gtk.ResponseType.OK else None
+
+    def _info(self, title: str, text: str) -> None:
+        dlg = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.INFO,
+                                buttons=Gtk.ButtonsType.OK, text=title)
+        dlg.format_secondary_text(text)
+        dlg.run()
+        dlg.destroy()
+
+
+class App(Gtk.Application):
+    def __init__(self) -> None:
+        super().__init__(application_id="pl.mietekos.Projekty")
+
+    def do_activate(self) -> None:
+        win = self.get_active_window() or ProjectsWindow(self)
+        win.show_all()
+        win.present()
+
+
+if __name__ == "__main__":
+    sys.exit(App().run(sys.argv))

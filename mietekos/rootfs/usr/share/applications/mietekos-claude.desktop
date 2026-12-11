@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Claude
+GenericName=Asystent AI
+Comment=Twój asystent AI — rozmowa w przeglądarce
+Exec=mietekos-claude
+Icon=mietekos-claude
+Categories=Network;Office;
+Keywords=ai;asystent;chat;claude;
+Terminal=false
+Actions=Code;
+
+[Desktop Action Code]
+Name=Claude Code (terminal, do projektów)
+Exec=mietekos-claude-code

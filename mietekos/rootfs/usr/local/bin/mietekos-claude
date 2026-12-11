@@ -1,0 +1,10 @@
+#!/bin/sh
+# Otwiera Claude (claude.ai) w osobnym oknie przeglądarki.
+URL="${1:-https://claude.ai/new}"
+if command -v firefox >/dev/null; then
+  exec firefox --new-window "$URL"
+elif command -v epiphany-browser >/dev/null; then
+  exec epiphany-browser --new-window "$URL"
+else
+  exec xdg-open "$URL"
+fi
