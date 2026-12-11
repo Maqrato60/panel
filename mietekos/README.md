@@ -4,6 +4,14 @@ Twój własny system operacyjny na laptopa. Uruchamiasz go z pendrive'a, a jak s
 instalujesz na dysku. Bazuje na Ubuntu 24.04 LTS (aktualizacje do 2029 r.), ma lekki pulpit XFCE
 i jest po polsku.
 
+## Zrzuty ekranu
+
+| | |
+|---|---|
+| ![Ekran blokady](zrzuty/02-ekran-blokady.png) | ![Logowanie](zrzuty/03-logowanie.png) |
+| ![Pulpit](zrzuty/04-pulpit.png) | ![Menu Start](zrzuty/05-menu-start.png) |
+| ![Projekty](zrzuty/06-projekty.png) | ![Kreator — logowanie do Claude](zrzuty/07-kreator-claude.png) |
+
 ## Co jest w środku
 
 | Do czego          | Programy                                                        |
