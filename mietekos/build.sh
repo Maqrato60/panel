@@ -77,7 +77,8 @@ deb $MIRROR $SUITE main restricted universe multiverse
 deb $MIRROR $SUITE-updates main restricted universe multiverse
 deb $MIRROR $SUITE-security main restricted universe multiverse
 EOF
-cp /etc/resolv.conf "$ROOT/etc/resolv.conf" 2>/dev/null || echo "nameserver 1.1.1.1" > "$ROOT/etc/resolv.conf"
+rm -f "$ROOT/etc/resolv.conf"
+cp -L /etc/resolv.conf "$ROOT/etc/resolv.conf" 2>/dev/null || echo "nameserver 1.1.1.1" > "$ROOT/etc/resolv.conf"
 
 rm -rf "$ROOT/tmp/mietekos"
 mkdir -p "$ROOT/tmp/mietekos"
@@ -92,7 +93,8 @@ chroot "$ROOT" /usr/bin/env -i \
   /bin/bash /tmp/mietekos/chroot-setup.sh
 
 rm -rf "$ROOT/tmp/mietekos"
-: > "$ROOT/etc/resolv.conf"
+rm -f "$ROOT/etc/resolv.conf"
+ln -s ../run/systemd/resolve/stub-resolv.conf "$ROOT/etc/resolv.conf"
 umount_all
 
 # --- 4. Struktura ISO --------------------------------------------------------
