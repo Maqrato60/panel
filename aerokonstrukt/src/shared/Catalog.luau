@@ -1,0 +1,592 @@
+--!strict
+-- Katalog gry: lokalizacje fabryk, modele i klienci. Dane są zamrożone; serwer
+-- czyta ceny i parametry wyłącznie stąd, nigdy z argumentów klienta.
+
+local Types = require("./Types")
+
+type Location = Types.Location
+type Model = Types.Model
+type Customer = Types.Customer
+type Component = Types.Component
+type Tech = Types.Tech
+type RivalInfo = Types.RivalInfo
+
+local function freezeAll<T>(list: { T }): { T }
+	for _, item in list do
+		table.freeze(item :: any)
+	end
+	return table.freeze(list)
+end
+
+local LocationListRaw: { Location } = {
+	{
+		id = "rzeszow",
+		name = "Rzeszów – Dolina Lotnicza",
+		region = "PL",
+		description = "Doświadczeni inżynierowie lotniczy i rozsądne płace. Solidny wybór na start.",
+		buildCost = 150_000,
+		laborMult = 0.8,
+		speedMult = 1.1,
+		materialMult = 1.0,
+		taxRate = 0.19,
+		maxLines = 4,
+	},
+	{
+		id = "gdansk",
+		name = "Gdańsk – Port Północny",
+		region = "PL",
+		description = "Port morski obniża koszty materiałów. Produkcja w normalnym tempie.",
+		buildCost = 120_000,
+		laborMult = 0.85,
+		speedMult = 1.0,
+		materialMult = 0.9,
+		taxRate = 0.19,
+		maxLines = 3,
+	},
+	{
+		id = "ostrawa",
+		name = "Ostrawa – Śląsk Przemysłowy",
+		region = "CZ",
+		description = "Tanie hale i niskie płace, ale wolniejsza produkcja.",
+		buildCost = 100_000,
+		laborMult = 0.7,
+		speedMult = 0.9,
+		materialMult = 1.05,
+		taxRate = 0.21,
+		maxLines = 3,
+	},
+	{
+		id = "kowno",
+		name = "Kowno – Strefa Bałtycka",
+		region = "LT",
+		description = "Najtańsza budowa i najniższe podatki. Mało miejsca na linie.",
+		buildCost = 80_000,
+		laborMult = 0.6,
+		speedMult = 0.85,
+		materialMult = 1.1,
+		taxRate = 0.15,
+		maxLines = 2,
+	},
+	{
+		id = "lyon",
+		name = "Lyon – Zagłębie Rodanu",
+		region = "FR",
+		description = "Szybka, precyzyjna produkcja. Wyższe płace i podatki.",
+		buildCost = 220_000,
+		laborMult = 1.2,
+		speedMult = 1.25,
+		materialMult = 1.0,
+		taxRate = 0.25,
+		maxLines = 5,
+	},
+	{
+		id = "monachium",
+		name = "Monachium – Bawarski Klaster",
+		region = "DE",
+		description = "Najszybsze linie i najwięcej miejsca. Drogo w budowie i utrzymaniu.",
+		buildCost = 260_000,
+		laborMult = 1.35,
+		speedMult = 1.3,
+		materialMult = 0.95,
+		taxRate = 0.30,
+		maxLines = 6,
+	},
+}
+local LocationList = freezeAll(LocationListRaw)
+
+local ModelListRaw: { Model } = {
+	{
+		id = "wrobel",
+		name = "Wróbel R1",
+		category = "dron",
+		description = "Lekki dron rekreacyjny z kamerą. Szybki w produkcji, niska marża.",
+		buildTime = 20,
+		materialCost = 1_200,
+		basePrice = 2_600,
+		requiredReputation = 0,
+		size = 1,
+	},
+	{
+		id = "pelikan",
+		name = "Pelikan D4",
+		category = "dron",
+		description = "Dron dostawczy do 5 kg ładunku. Chętnie kupowany przez firmy kurierskie.",
+		buildTime = 45,
+		materialCost = 6_000,
+		basePrice = 12_500,
+		requiredReputation = 0,
+		size = 1,
+	},
+	{
+		id = "zuraw",
+		name = "Żuraw AG-8",
+		category = "dron",
+		description = "Dron rolniczy do oprysków i mapowania pól.",
+		buildTime = 70,
+		materialCost = 14_000,
+		basePrice = 29_000,
+		requiredReputation = 50,
+		size = 2,
+	},
+	{
+		id = "sokol",
+		name = "Sokół P-12",
+		category = "dron",
+		description = "Długodystansowy dron patrolowy dla służb i inspekcji infrastruktury.",
+		buildTime = 120,
+		materialCost = 38_000,
+		basePrice = 82_000,
+		requiredReputation = 150,
+		size = 2,
+	},
+	{
+		id = "osa",
+		name = "Osa H-1",
+		category = "helikopter",
+		description = "Lekki dwumiejscowy śmigłowiec szkolno-turystyczny.",
+		buildTime = 200,
+		materialCost = 95_000,
+		basePrice = 210_000,
+		requiredReputation = 220,
+		size = 3,
+	},
+	{
+		id = "jaskolka",
+		name = "Jaskółka T-2",
+		category = "samolot",
+		description = "Dwumiejscowy samolot szkolny dla aeroklubów i szkół lotniczych.",
+		buildTime = 240,
+		materialCost = 120_000,
+		basePrice = 260_000,
+		requiredReputation = 300,
+		size = 4,
+	},
+	{
+		id = "kondor",
+		name = "Kondor H-6",
+		category = "helikopter",
+		description = "Średni śmigłowiec ratowniczy i transportowy dla służb medycznych.",
+		buildTime = 400,
+		materialCost = 380_000,
+		basePrice = 840_000,
+		requiredReputation = 420,
+		size = 5,
+	},
+	{
+		id = "albatros",
+		name = "Albatros J-7",
+		category = "samolot",
+		description = "Odrzutowiec dyspozycyjny na 8 pasażerów. Prestiż i ogromne kontrakty.",
+		buildTime = 480,
+		materialCost = 520_000,
+		basePrice = 1_150_000,
+		requiredReputation = 550,
+		size = 6,
+	},
+	{
+		id = "orlik",
+		name = "Orlik R-40",
+		category = "samolot",
+		description = "Turbośmigłowy samolot regionalny na 40 pasażerów. Szczyt możliwości fabryki.",
+		buildTime = 900,
+		materialCost = 1_600_000,
+		basePrice = 3_400_000,
+		requiredReputation = 750,
+		size = 10,
+	},
+}
+local ModelList = freezeAll(ModelListRaw)
+
+local CustomerListRaw: { Customer } = {
+	{
+		id = "poczta",
+		name = "Poczta Krajowa Ekspres",
+		region = "PL",
+		interests = { "pelikan", "wrobel" },
+		minReputation = 0,
+	},
+	{
+		id = "nebula",
+		name = "Nebula Toys",
+		region = "DE",
+		interests = { "wrobel" },
+		minReputation = 0,
+	},
+	{
+		id = "kadr",
+		name = "Studio Filmowe Kadr",
+		region = "PL",
+		interests = { "wrobel", "sokol" },
+		minReputation = 0,
+	},
+	{
+		id = "baltcargo",
+		name = "BaltCargo Logistics",
+		region = "LT",
+		interests = { "pelikan", "zuraw" },
+		minReputation = 0,
+	},
+	{
+		id = "klos",
+		name = "AgroSpółdzielnia Kłos",
+		region = "PL",
+		interests = { "zuraw" },
+		minReputation = 40,
+	},
+	{
+		id = "vinea",
+		name = "Winnice Vinea",
+		region = "FR",
+		interests = { "zuraw", "wrobel" },
+		minReputation = 40,
+	},
+	{
+		id = "straz",
+		name = "Straż Graniczna Regionu Śląsk",
+		region = "CZ",
+		interests = { "sokol", "pelikan" },
+		minReputation = 120,
+	},
+	{
+		id = "aeroklub",
+		name = "Aeroklub Rodański",
+		region = "FR",
+		interests = { "jaskolka", "wrobel" },
+		minReputation = 250,
+	},
+	{
+		id = "lpr",
+		name = "Ratownictwo Lotnicze Bałtyk",
+		region = "LT",
+		interests = { "kondor", "osa" },
+		minReputation = 200,
+	},
+	{
+		id = "panorama",
+		name = "Panorama Lotów Widokowych",
+		region = "CZ",
+		interests = { "osa", "wrobel" },
+		minReputation = 200,
+	},
+	{
+		id = "regiolot",
+		name = "RegioLot Linie Lotnicze",
+		region = "PL",
+		interests = { "orlik", "jaskolka" },
+		minReputation = 650,
+	},
+	{
+		id = "hanse",
+		name = "Hanse Executive Charter",
+		region = "DE",
+		interests = { "albatros", "kondor", "jaskolka" },
+		minReputation = 450,
+	},
+}
+local CustomerList = freezeAll(CustomerListRaw)
+
+local ComponentListRaw: { Component } = {
+	-- Napęd
+	{
+		id = "naped_std",
+		name = "Napęd standardowy",
+		slot = "naped",
+		code = "",
+		description = "Sprawdzony, tani napęd.",
+		costMult = 1,
+		timeMult = 1,
+		quality = 0,
+	},
+	{
+		id = "naped_hybryda",
+		name = "Napęd hybrydowy",
+		slot = "naped",
+		code = "H",
+		description = "Cichszy i oszczędniejszy. Klienci płacą więcej.",
+		costMult = 1.15,
+		timeMult = 1.05,
+		quality = 6,
+		requiresTech = "t_hybryda",
+	},
+	{
+		id = "naped_moc",
+		name = "Napęd wysokiej mocy",
+		slot = "naped",
+		code = "X",
+		description = "Większy zasięg i udźwig. Drogi, ale ceniony.",
+		costMult = 1.3,
+		timeMult = 1.1,
+		quality = 12,
+		requiresTech = "t_moc",
+	},
+	-- Awionika
+	{
+		id = "awionika_std",
+		name = "Awionika podstawowa",
+		slot = "awionika",
+		code = "",
+		description = "Podstawowe przyrządy i łączność.",
+		costMult = 1,
+		timeMult = 1,
+		quality = 0,
+	},
+	{
+		id = "awionika_auto",
+		name = "Autopilot",
+		slot = "awionika",
+		code = "A",
+		description = "Automatyczne trasy i lądowanie.",
+		costMult = 1.1,
+		timeMult = 1,
+		quality = 5,
+		requiresTech = "t_autopilot",
+	},
+	{
+		id = "awionika_ai",
+		name = "Awionika z AI",
+		slot = "awionika",
+		code = "I",
+		description = "Unikanie przeszkód i samodzielne misje.",
+		costMult = 1.35,
+		timeMult = 1.05,
+		quality = 14,
+		requiresTech = "t_ai",
+	},
+	-- Konstrukcja
+	{
+		id = "konstrukcja_std",
+		name = "Aluminium",
+		slot = "konstrukcja",
+		code = "",
+		description = "Klasyczna konstrukcja aluminiowa.",
+		costMult = 1,
+		timeMult = 1,
+		quality = 0,
+	},
+	{
+		id = "konstrukcja_modul",
+		name = "Konstrukcja modułowa",
+		slot = "konstrukcja",
+		code = "M",
+		description = "Taniej i szybciej, kosztem odrobiny jakości.",
+		costMult = 0.9,
+		timeMult = 0.8,
+		quality = -3,
+		requiresTech = "t_modul",
+	},
+	{
+		id = "konstrukcja_kompozyt",
+		name = "Kompozyt węglowy",
+		slot = "konstrukcja",
+		code = "C",
+		description = "Lżej i wytrzymalej. Dłuższa produkcja.",
+		costMult = 1.25,
+		timeMult = 1.15,
+		quality = 8,
+		requiresTech = "t_kompozyt",
+	},
+}
+local ComponentList = freezeAll(ComponentListRaw)
+
+local TechListRaw: { Tech } = {
+	{
+		id = "t_biuro",
+		name = "Biuro konstrukcyjne",
+		branch = "Konstrukcja",
+		description = "Pozwala projektować własne odmiany modeli.",
+		cost = 50_000,
+		duration = 60,
+		requires = {},
+		requiredReputation = 0,
+		effect = { designs = true },
+	},
+	{
+		id = "t_lean",
+		name = "Lean manufacturing",
+		branch = "Produkcja",
+		description = "Lepsza organizacja pracy: +10% szybkości produkcji.",
+		cost = 80_000,
+		duration = 120,
+		requires = {},
+		requiredReputation = 0,
+		effect = { speed = 0.1 },
+	},
+	{
+		id = "t_robot",
+		name = "Robotyzacja linii",
+		branch = "Produkcja",
+		description = "Roboty spawalnicze i montażowe: +15% szybkości produkcji.",
+		cost = 250_000,
+		duration = 300,
+		requires = { "t_lean" },
+		requiredReputation = 100,
+		effect = { speed = 0.15 },
+	},
+	{
+		id = "t_magazyn",
+		name = "Magazyn wysokiego składowania",
+		branch = "Logistyka",
+		description = "+10 miejsc magazynu w każdej fabryce.",
+		cost = 60_000,
+		duration = 90,
+		requires = {},
+		requiredReputation = 0,
+		effect = { warehouse = 10 },
+	},
+	{
+		id = "t_hurt",
+		name = "Zakupy hurtowe",
+		branch = "Logistyka",
+		description = "Umowy ramowe z dostawcami: -8% kosztu materiałów.",
+		cost = 100_000,
+		duration = 150,
+		requires = {},
+		requiredReputation = 0,
+		effect = { material = 0.08 },
+	},
+	{
+		id = "t_sprzedaz",
+		name = "Dział sprzedaży",
+		branch = "Handel",
+		description = "+1 aktywny kontrakt naraz.",
+		cost = 120_000,
+		duration = 180,
+		requires = {},
+		requiredReputation = 50,
+		effect = { contractSlots = 1 },
+	},
+	{
+		id = "t_modul",
+		name = "Konstrukcje modułowe",
+		branch = "Konstrukcja",
+		description = "Odblokowuje podzespół: konstrukcja modułowa.",
+		cost = 60_000,
+		duration = 100,
+		requires = { "t_biuro" },
+		requiredReputation = 0,
+		effect = {},
+	},
+	{
+		id = "t_kompozyt",
+		name = "Kompozyty węglowe",
+		branch = "Konstrukcja",
+		description = "Odblokowuje podzespół: kompozyt węglowy.",
+		cost = 200_000,
+		duration = 300,
+		requires = { "t_modul" },
+		requiredReputation = 120,
+		effect = {},
+	},
+	{
+		id = "t_hybryda",
+		name = "Napęd hybrydowy",
+		branch = "Napęd",
+		description = "Odblokowuje podzespół: napęd hybrydowy.",
+		cost = 90_000,
+		duration = 150,
+		requires = { "t_biuro" },
+		requiredReputation = 0,
+		effect = {},
+	},
+	{
+		id = "t_moc",
+		name = "Napęd wysokiej mocy",
+		branch = "Napęd",
+		description = "Odblokowuje podzespół: napęd wysokiej mocy.",
+		cost = 300_000,
+		duration = 360,
+		requires = { "t_hybryda" },
+		requiredReputation = 200,
+		effect = {},
+	},
+	{
+		id = "t_autopilot",
+		name = "Autopilot",
+		branch = "Awionika",
+		description = "Odblokowuje podzespół: autopilot.",
+		cost = 70_000,
+		duration = 120,
+		requires = { "t_biuro" },
+		requiredReputation = 0,
+		effect = {},
+	},
+	{
+		id = "t_ai",
+		name = "Awionika z AI",
+		branch = "Awionika",
+		description = "Odblokowuje podzespół: awionika z AI.",
+		cost = 350_000,
+		duration = 420,
+		requires = { "t_autopilot" },
+		requiredReputation = 250,
+		effect = {},
+	},
+}
+local TechList = freezeAll(TechListRaw)
+for _, tech in TechList do
+	table.freeze(tech.requires)
+	table.freeze(tech.effect)
+end
+
+local RivalListRaw: { RivalInfo } = {
+	{
+		id = "skyforge",
+		name = "SkyForge Industries",
+		region = "DE",
+		specialty = { "samolot" },
+		strength = 0.8,
+	},
+	{
+		id = "wirnik",
+		name = "Wirnik Aero",
+		region = "PL",
+		specialty = { "helikopter", "dron" },
+		strength = 0.6,
+	},
+	{
+		id = "nordrone",
+		name = "NorDrone Systems",
+		region = "LT",
+		specialty = { "dron" },
+		strength = 0.7,
+	},
+	{
+		id = "aerolumen",
+		name = "AeroLumen",
+		region = "FR",
+		specialty = { "samolot", "helikopter" },
+		strength = 0.5,
+	},
+}
+local RivalList = freezeAll(RivalListRaw)
+for _, rival in RivalList do
+	table.freeze(rival.specialty)
+end
+
+local function indexById<T>(list: { T }): { [string]: T }
+	local map: { [string]: T } = {}
+	for _, item in list do
+		map[(item :: any).id] = item
+	end
+	return table.freeze(map)
+end
+
+return table.freeze({
+	LocationList = LocationList,
+	ModelList = ModelList,
+	CustomerList = CustomerList,
+	Locations = indexById(LocationList),
+	Models = indexById(ModelList),
+	Customers = indexById(CustomerList),
+	ComponentList = ComponentList,
+	Components = indexById(ComponentList),
+	TechList = TechList,
+	Techs = indexById(TechList),
+	RivalList = RivalList,
+	Rivals = indexById(RivalList),
+	DEFAULT_COMPONENTS = table.freeze({
+		naped = "naped_std",
+		awionika = "awionika_std",
+		konstrukcja = "konstrukcja_std",
+	}),
+})

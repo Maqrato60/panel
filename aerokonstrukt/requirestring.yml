@@ -1,0 +1,10 @@
+# Biblioteka standardowa Selene: Roblox + require po ścieżce tekstowej.
+# Roblox obsługuje require("./Types") / require("../Catalog"), a wygenerowany
+# roblox.yml zna tylko require(ModuleScript). Plik roblox.yml tworzy
+# `selene generate-roblox-std` (robi to CI).
+---
+base: roblox
+globals:
+  require:
+    args:
+      - type: any

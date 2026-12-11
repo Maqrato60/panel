@@ -1,0 +1,56 @@
+name: AeroKonstrukt CI
+
+on:
+  push:
+    branches: [main]
+    paths: ["aerokonstrukt/**", ".github/workflows/aerokonstrukt.yml"]
+  pull_request:
+    paths: ["aerokonstrukt/**", ".github/workflows/aerokonstrukt.yml"]
+
+defaults:
+  run:
+    working-directory: aerokonstrukt
+
+env:
+  STYLUA_VERSION: v2.0.2
+  SELENE_VERSION: 0.28.0
+  LUAU_VERSION: "0.703"
+  LUAU_LSP_VERSION: 1.53.0
+  ROJO_VERSION: v7.4.4
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: |
+          mkdir -p "$HOME/bin" /tmp/dl
+          cd /tmp/dl
+          curl -sSLo stylua.zip "https://github.com/JohnnyMorganz/StyLua/releases/download/${STYLUA_VERSION}/stylua-linux-x86_64.zip"
+          curl -sSLo selene.zip "https://github.com/Kampfkarren/selene/releases/download/${SELENE_VERSION}/selene-${SELENE_VERSION}-linux.zip"
+          curl -sSLo luau.zip "https://github.com/luau-lang/luau/releases/download/${LUAU_VERSION}/luau-ubuntu.zip"
+          curl -sSLo lsp.zip "https://github.com/JohnnyMorganz/luau-lsp/releases/download/${LUAU_LSP_VERSION}/luau-lsp-linux-x86_64.zip"
+          curl -sSLo rojo.zip "https://github.com/rojo-rbx/rojo/releases/download/${ROJO_VERSION}/rojo-${ROJO_VERSION#v}-linux-x86_64.zip"
+          for z in *.zip; do unzip -oq "$z" -d "$HOME/bin"; done
+          chmod +x "$HOME/bin"/*
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+        working-directory: .
+
+      - name: Format (StyLua)
+        run: stylua --check src tests
+
+      - name: Lint (Selene)
+        run: |
+          selene generate-roblox-std
+          selene src
+
+      - name: Type check (luau-lsp, strict)
+        run: |
+          curl -sSLo globalTypes.d.luau "https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/${LUAU_LSP_VERSION}/scripts/globalTypes.d.luau"
+          rojo sourcemap default.project.json -o sourcemap.json
+          luau-lsp analyze --definitions=globalTypes.d.luau --sourcemap=sourcemap.json src
+
+      - name: Logic tests
+        run: luau tests/run.luau
