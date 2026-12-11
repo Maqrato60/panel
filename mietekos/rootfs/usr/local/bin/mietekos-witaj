@@ -72,7 +72,7 @@ checkbutton, checkbutton label { color: #d9cdf5; }
 class Welcome(Gtk.Window):
     def __init__(self) -> None:
         super().__init__(title="Witaj w MietekOS")
-        self.set_default_size(1040, 560)
+        self.set_default_size(960, 620)
         self.set_position(Gtk.WindowPosition.CENTER)
         self.set_icon_name("mietekos")
 
@@ -104,7 +104,7 @@ class Welcome(Gtk.Window):
 
         grid = Gtk.Grid(column_spacing=12, row_spacing=12, column_homogeneous=True)
         for i, (name, icon, desc, cmd) in enumerate(TILES):
-            grid.attach(self._tile(name, icon, desc, cmd), i % 5, i // 5, 1, 1)
+            grid.attach(self._tile(name, icon, desc, cmd), i % 4, i // 4, 1, 1)
         root.pack_start(grid, True, True, 0)
 
         bottom = Gtk.Box(spacing=12)

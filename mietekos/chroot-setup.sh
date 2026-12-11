@@ -183,8 +183,8 @@ done
 
 # Domyślna przeglądarka w panelu (ikona obok menu).
 if [ -f "/usr/share/applications/$BROWSER_DESKTOP" ]; then
-  install -d /etc/xdg/xfce4/panel/launcher-10
-  cp "/usr/share/applications/$BROWSER_DESKTOP" /etc/xdg/xfce4/panel/launcher-10/browser.desktop
+  install -d /etc/skel/.config/xfce4/panel/launcher-10
+  cp "/usr/share/applications/$BROWSER_DESKTOP" /etc/skel/.config/xfce4/panel/launcher-10/browser.desktop
 fi
 cat > /etc/xdg/mimeapps.list <<EOF
 [Default Applications]

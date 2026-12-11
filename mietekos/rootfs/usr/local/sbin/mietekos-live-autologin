@@ -1,0 +1,11 @@
+#!/bin/sh
+# Tylko w trybie Live (pendrive): automatyczne logowanie użytkownika "mietek".
+grep -q 'boot=casper' /proc/cmdline || exit 0
+mkdir -p /etc/lightdm/lightdm.conf.d
+cat > /etc/lightdm/lightdm.conf.d/90-mietekos-live.conf <<CONF
+[Seat:*]
+autologin-user=mietek
+autologin-user-timeout=0
+autologin-session=xfce
+user-session=xfce
+CONF
