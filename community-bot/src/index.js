@@ -77,6 +77,18 @@ for (const [event, handlers] of events) {
 
 client.on(Events.InteractionCreate, async (interaction) => {
   try {
+    // Komenda z serwera, na którym bota nie ma jako członka (np. dodano go bez zakresu „bot”),
+    // nie ma dostępu do kanałów ani ról – zamiast błędu podajemy link do poprawnego dodania.
+    if (interaction.inGuild() && !interaction.inCachedGuild()) {
+      if (interaction.isAutocomplete()) return interaction.respond([]);
+      const invite = `https://discord.com/oauth2/authorize?client_id=${client.user.id}&permissions=8&scope=bot%20applications.commands`;
+      return ephemeral(interaction, { embeds: [errEmbed(
+        `Bota nie ma na tym serwerze jako członka, więc nie widzi kanałów ani ról.\nDodaj go tym linkiem (zakres **bot**): ${invite}`,
+      )] });
+    }
+    if (interaction.inCachedGuild() && !interaction.channel) {
+      await interaction.client.channels.fetch(interaction.channelId).catch(() => null);
+    }
     if (interaction.isChatInputCommand()) {
       const cmd = commands.get(interaction.commandName);
       if (cmd) await cmd.execute(interaction);
