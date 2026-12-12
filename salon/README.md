@@ -82,11 +82,25 @@ Strona sama wykrywa, gdzie działa:
 
 Instalacja aplikacji działa tylko w trybie serwera; na claude.ai aplikację można otworzyć i używać, ale nie zainstalować.
 
-## Aplikacja w App Store i Google Play
+## Aplikacja na telefon (Android i iPhone)
 
-Aplikacja to PWA: instaluje się prosto ze strony, bez sklepów. Żeby była też w sklepach, można ją opakować
-bez przepisywania kodu, np. narzędziem PWABuilder (Google Play, Microsoft Store) albo Capacitor (App Store).
-Potrzebne są konta deweloperskie salonu: Google Play (jednorazowo 25 USD) i Apple (99 USD rocznie).
+Prawdziwa aplikacja instalowana na telefonie, z ikoną Aurelii i ekranem startowym. Jest w folderze `mobile/` i zbudowano ją na Capacitorze z tego samego kodu co `public/app.html`.
+
+**Android:** po każdej zmianie w `salon/` GitHub Actions (`.github/workflows/salon-android.yml`) buduje plik `aurelia.apk`. Plik trafia do wydania `aurelia-android-latest`, a przycisk „Pobierz na Androida” na stronie prowadzi właśnie do niego.
+
+- Żeby aplikacja łączyła się z serwerem salonu, ustaw w repozytorium (Settings → Secrets and variables → Actions → Variables) zmienne `AURELIA_API_URL` (np. `https://aurelia.pl/`) i `AURELIA_SITE_URL`. Możesz też podać je przy ręcznym uruchomieniu workflow. Bez nich aplikacja działa w trybie podglądu i trzyma dane w telefonie.
+- Serwer pozwala aplikacji korzystać z publicznego API (CORS dla `https://localhost` i `capacitor://localhost`). Panel salonu zostaje dostępny tylko ze strony.
+- Plik APK instaluje się bezpośrednio: telefon zapyta o zgodę na instalację z „nieznanego źródła”.
+
+Budowanie lokalne (wymaga Android Studio / Android SDK i Javy 21):
+
+```bash
+cd mobile && npm ci && AURELIA_API_URL=https://aurelia.pl/ npm run sync && npx cap open android
+```
+
+**iPhone:** `npx cap add ios && npx cap open ios`. Do tego potrzebny jest Mac z Xcode.
+
+**Sklepy:** do Google Play i App Store potrzebne są konta deweloperskie salonu: Google Play (jednorazowo 25 USD) i Apple (99 USD rocznie). Do Google Play wysyła się podpisany plik `.aab` (`./gradlew bundleRelease`), do App Store archiwum z Xcode.
 
 ## Przed wdrożeniem dla prawdziwego salonu
 
