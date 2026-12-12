@@ -1,0 +1,22 @@
+{
+  "appId": "pl.aurelia.salon",
+  "appName": "Aurelia",
+  "webDir": "www",
+  "backgroundColor": "#f7f1ea",
+  "android": {
+    "adjustMarginsForEdgeToEdge": "force"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 900,
+      "launchAutoHide": true,
+      "backgroundColor": "#3d1f2b",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#f7f1ea",
+      "overlaysWebView": false
+    }
+  }
+}

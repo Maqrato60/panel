@@ -13,7 +13,7 @@ window.Api = (() => {
   };
   const K = { b: "aurelia.bookings", k: "aurelia.blocks" };
   async function j(url, opt = {}) {
-    const r = await fetch(url, { method: opt.method || "GET", credentials: "same-origin",
+    const r = await fetch((window.AURELIA_API || "") + url, { method: opt.method || "GET", credentials: "same-origin",
       headers: { "content-type": "application/json" }, body: opt.body ? JSON.stringify(opt.body) : undefined });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(data.error || "Błąd połączenia. Spróbuj ponownie."), { status: r.status });

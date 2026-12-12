@@ -577,7 +577,8 @@ $("#addByCode").onclick = () => {
 
 /* ---------- PROFIL i instalacja ---------- */
 let installEvt = null;
-const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const native = !!window.Capacitor;
+const standalone = () => native || matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 function renderProfile() {
   $("#pName").value = profile.name; $("#pPhone").value = profile.phone; $("#pEmail").value = profile.email;
@@ -618,7 +619,11 @@ $("#wipe").onclick = () => {
 };
 
 /* ---------- start ---------- */
-if ("serviceWorker" in navigator && !window.claude && location.protocol.startsWith("http"))
+if (native) { // w aplikacji natywnej linki do strony salonu prowadzą pod jej adres albo znikają
+  const site = window.AURELIA_SITE || "";
+  $$('a[href^="index.html"]').forEach(a => site ? (a.href = site + a.getAttribute("href"), a.target = "_blank") : a.remove());
+}
+if ("serviceWorker" in navigator && !window.claude && !native && location.protocol.startsWith("http"))
   navigator.serviceWorker.register("sw.js").catch(() => { /* bez trybu offline */ });
 resetBook();
 route();
@@ -626,7 +631,7 @@ Api.init().then(mode => {
   $("#modeNote").textContent = {
     server: "Połączono z systemem rezerwacji salonu.",
     db: "Wersja demonstracyjna: rezerwacje trafiają do wspólnej bazy tego linku.",
-    local: "Tryb podglądu: dane zapisują się tylko w tej przeglądarce.",
+    local: native ? "Tryb podglądu: aplikacja nie jest jeszcze połączona z serwerem salonu, dane zapisują się w telefonie." : "Tryb podglądu: dane zapisują się tylko w tej przeglądarce.",
   }[mode];
   loadBusy(true).then(() => { if (bk.step === 3) renderDays(); });
   refreshVisits();

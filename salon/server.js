@@ -14,6 +14,7 @@ const PUBLIC = path.join(__dirname, "public");
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "aurelia";
 const WEBHOOK_URL = process.env.WEBHOOK_URL || ""; // np. Make/Zapier/n8n → SMS i e-mail
 const TZ = "Europe/Warsaw";
+const APP_ORIGINS = new Set(["https://localhost", "capacitor://localhost", "http://localhost"]);
 
 if (!process.env.ADMIN_PASSWORD) console.warn("⚠  Ustaw ADMIN_PASSWORD. Teraz używane jest hasło domyślne „aurelia”.");
 
@@ -142,6 +143,16 @@ const server = http.createServer(async (req, res) => {
   const p = url.pathname, m = req.method;
   const ip = (req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
   if (!p.startsWith("/api/")) return m === "GET" ? serveStatic(req, res, p) : send(res, 405, { error: "method" });
+  // aplikacja na telefon (Android/iPhone) łączy się z innego adresu: zezwalamy jej na publiczne API, panel zostaje tylko dla strony
+  const origin = req.headers.origin;
+  if (APP_ORIGINS.has(origin) && !p.startsWith("/api/admin/")) {
+    res.setHeader("access-control-allow-origin", origin);
+    res.setHeader("vary", "Origin");
+    if (m === "OPTIONS") {
+      res.writeHead(204, { "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type", "access-control-max-age": "86400" });
+      return res.end();
+    }
+  }
 
   let body = {};
   if (m === "POST" || m === "PATCH") {
