@@ -1,6 +1,6 @@
 --!strict
--- Interfejs gry budowany w kodzie: górny pasek, zakładki (Fabryki, Produkcja,
--- Kontrakty, Magazyn), ekran wyboru siedziby i powiadomienia.
+-- Interfejs gry budowany w kodzie: górny pasek, zakładki (Produkcja, Kontrakty,
+-- Przetargi, Badania, Fabryki, Bank, Magazyn), ekran wyboru siedziby i powiadomienia.
 -- Wyświetla wyłącznie stan od serwera; przyciski tylko wysyłają prośby.
 
 local Players = game:GetService("Players")
@@ -10,6 +10,7 @@ local TweenService = game:GetService("TweenService")
 local Catalog = require(ReplicatedStorage.Shared.Catalog)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Economy = require(ReplicatedStorage.Shared.Logic.Economy)
+local Finance = require(ReplicatedStorage.Shared.Logic.Finance)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Production = require(ReplicatedStorage.Shared.Logic.Production)
 local Products = require(ReplicatedStorage.Shared.Logic.Products)
@@ -22,7 +23,7 @@ local ClientState = require(script.Parent.ClientState)
 type Snapshot = Types.Snapshot
 type Profile = Types.Profile
 type Spec = Types.Spec
-type Tab = "fabryki" | "produkcja" | "kontrakty" | "przetargi" | "badania" | "magazyn"
+type Tab = "fabryki" | "produkcja" | "kontrakty" | "przetargi" | "badania" | "bank" | "magazyn"
 type Timer = { label: TextLabel, bar: Frame?, finishAt: number, total: number, prefix: string }
 
 local GameUI = {}
@@ -60,6 +61,7 @@ local timers: { Timer } = {}
 local lineSelection: { [string]: { modelIndex: number, quantity: number } } = {}
 local designDraft = { baseIndex = 1, naped = 1, awionika = 1, konstrukcja = 1 }
 local bidDrafts: { [string]: number } = {}
+local loanDrafts: { [string]: number } = {}
 
 -- Pomocniki ----------------------------------------------------------------------
 
@@ -846,6 +848,134 @@ local function renderTenders(profile: Profile)
 	end
 end
 
+local function renderBank(profile: Profile)
+	local order = 1
+	local limit = Finance.creditLimit(profile)
+	local debt = Finance.debt(profile)
+	local available = Finance.available(profile)
+	heading("Bank", order)
+	order += 1
+	local summary = card(content, order)
+	order += 1
+	label(
+		summary,
+		`Limit kredytowy: <b>{Format.money(limit)}</b>  ·  zadłużenie: <b>{Format.money(debt)}</b>  ·  dostępne: <b>{Format.money(
+			available
+		)}</b>`,
+		15
+	)
+	label(
+		summary,
+		`Limit rośnie z wartością fabryk i reputacją; reputacja obniża też oprocentowanie. Raty ({Format.money(
+			Finance.monthlyPayments(profile)
+		)}) pobierane są co {Config.UPKEEP_INTERVAL} s razem z utrzymaniem — jeśli zabraknie pieniędzy, tracisz {Config.LOAN_LATE_REPUTATION} reputacji za każdą ratę.`,
+		13,
+		COLORS.muted
+	)
+	if #profile.loans > 0 then
+		local nextLabel = label(summary, "", 13, COLORS.warn)
+		table.insert(timers, {
+			label = nextLabel,
+			bar = nil,
+			finishAt = profile.lastUpkeepAt + Config.UPKEEP_INTERVAL,
+			total = Config.UPKEEP_INTERVAL,
+			prefix = "Najbliższa rata za ",
+		})
+	end
+
+	-- Aktywne kredyty
+	if #profile.loans > 0 then
+		heading(`Twoje kredyty ({#profile.loans}/{Config.MAX_LOANS})`, order)
+		order += 1
+		for _, loan in profile.loans do
+			local product = Catalog.LoanProducts[loan.productId]
+			local c = card(content, order)
+			order += 1
+			label(
+				c,
+				`<b>{product and product.name or "Kredyt"}</b>  ·  {Format.money(loan.principal)}`,
+				15
+			)
+			label(
+				c,
+				`Do spłaty: {Format.money(loan.remaining)}  ·  rata {Format.money(
+					loan.installment
+				)}  ·  zostało rat: {loan.periodsLeft}  ·  {Format.rate(loan.rate)}/mies.`,
+				14
+			)
+			local cost = Finance.repayCost(loan)
+			local r = row(c)
+			button(r, `Spłać całość ({Format.money(cost)})`, profile.money >= cost, function()
+				ClientState.request("RepayLoan", loan.id)
+			end, COLORS.warn)
+		end
+	end
+
+	-- Oferty
+	heading("Oferty kredytów", order)
+	order += 1
+	local canBorrow = #profile.loans < Config.MAX_LOANS and profile.money >= 0
+	for _, product in Catalog.LoanProductList do
+		local c = card(content, order)
+		order += 1
+		local rate = Finance.rate(profile, product)
+		label(c, `<b>{product.name}</b>`, 15)
+		label(c, product.description, 13, COLORS.muted)
+		local maxAmount = math.min(product.maxAmount, available)
+		maxAmount = math.floor(maxAmount / Config.LOAN_STEP) * Config.LOAN_STEP
+		if maxAmount < product.minAmount then
+			label(
+				c,
+				`Od {Format.money(product.minAmount)} · {product.periods} rat · {Format.rate(rate)}/mies. — za mały limit kredytowy.`,
+				13,
+				COLORS.muted
+			)
+			continue
+		end
+		local draft =
+			math.clamp(loanDrafts[product.id] or product.minAmount, product.minAmount, maxAmount)
+		loanDrafts[product.id] = draft
+		local installment = Finance.installment(draft, rate, product.periods)
+		label(
+			c,
+			`{product.periods} rat po {Format.money(installment)} · {Format.rate(rate)}/mies. · łącznie oddasz ok. {Format.money(
+				installment * product.periods
+			)}`,
+			14
+		)
+		local r = row(c)
+		local function adjust(delta: number)
+			local value = (loanDrafts[product.id] or draft) + delta
+			loanDrafts[product.id] = math.clamp(value, product.minAmount, maxAmount)
+			GameUI.render()
+		end
+		local bigStep = math.max(
+			Config.LOAN_STEP,
+			math.floor(product.maxAmount / 10 / Config.LOAN_STEP) * Config.LOAN_STEP
+		)
+		button(r, "−−", draft > product.minAmount, function()
+			adjust(-bigStep)
+		end)
+		button(r, "−", draft > product.minAmount, function()
+			adjust(-Config.LOAN_STEP)
+		end)
+		label(r, Format.money(draft), 14, COLORS.text, true).Size = UDim2.new(0, 120, 0, 32)
+		button(r, "+", draft < maxAmount, function()
+			adjust(Config.LOAN_STEP)
+		end)
+		button(r, "++", draft < maxAmount, function()
+			adjust(bigStep)
+		end)
+		button(r, "Weź kredyt", canBorrow, function()
+			ClientState.request("TakeLoan", product.id, loanDrafts[product.id] or draft)
+		end, COLORS.good)
+	end
+	if profile.money < 0 then
+		label(content, "Bank nie pożycza firmom z ujemnym saldem.", 13, COLORS.bad).LayoutOrder =
+			order
+	end
+end
+
 local function renderWarehouse(profile: Profile)
 	local used = Production.warehouseUsed(profile)
 	local capacity = Production.warehouseCapacity(profile)
@@ -912,6 +1042,11 @@ local function renderWarehouse(profile: Profile)
 	label(
 		c,
 		`Utrzymanie: {Format.money(Economy.upkeep(profile))} co {Config.UPKEEP_INTERVAL} s`,
+		14
+	)
+	label(
+		c,
+		`Kredyty spłacone: {profile.stats.loansRepaid}  ·  spóźnione raty: {profile.stats.latePayments}`,
 		14
 	)
 end
@@ -982,6 +1117,8 @@ function GameUI.render()
 		renderTenders(profile)
 	elseif currentTab == "badania" then
 		renderResearch(profile)
+	elseif currentTab == "bank" then
+		renderBank(profile)
 	else
 		renderWarehouse(profile)
 	end
@@ -1073,6 +1210,7 @@ local function buildShell()
 		{ id = "przetargi", text = "Przetargi" },
 		{ id = "badania", text = "Badania" },
 		{ id = "fabryki", text = "Fabryki" },
+		{ id = "bank", text = "Bank" },
 		{ id = "magazyn", text = "Magazyn" },
 	}
 	for index, def in tabDefs do
