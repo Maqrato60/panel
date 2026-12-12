@@ -5,6 +5,7 @@ const path = require('node:path');
 const { Client, GatewayIntentBits, Partials, Events, ActivityType, Collection } = require('discord.js');
 const db = require('./lib/db');
 const { errEmbed, ephemeral } = require('./lib/utils');
+const permissions = require('./features/permissions');
 
 /**
  * Każdy plik w src/features eksportuje obiekt:
@@ -28,6 +29,11 @@ const events = new Map();
 for (const feature of features) {
   for (const cmd of feature.commands ?? []) {
     if (commands.has(cmd.data.name)) throw new Error(`Zduplikowana komenda /${cmd.data.name}`);
+    // Uprawnienia sprawdza bot (features/permissions.js), żeby role nadane przez /permisje działały.
+    // Domyślne uprawnienie komendy zapamiętujemy, a w Discordzie komenda jest widoczna dla wszystkich.
+    const def = cmd.data.default_member_permissions;
+    cmd.requiredPerm = def ? BigInt(def) : null;
+    if (cmd.data.name !== 'permisje') cmd.data.setDefaultMemberPermissions(null);
     commands.set(cmd.data.name, cmd);
   }
   for (const [prefix, handler] of Object.entries(feature.components ?? {})) {
@@ -65,6 +71,8 @@ const client = new Client({
   allowedMentions: { parse: ['users', 'roles'], repliedUser: false },
 });
 
+client.botCommands = commands;
+
 for (const [event, handlers] of events) {
   client.on(event, (...args) => {
     for (const { feature, handler } of handlers) {
@@ -91,7 +99,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
     if (interaction.isChatInputCommand()) {
       const cmd = commands.get(interaction.commandName);
-      if (cmd) await cmd.execute(interaction);
+      if (!cmd) return;
+      const access = permissions.check(interaction, cmd);
+      if (!access.allowed) return ephemeral(interaction, { embeds: [errEmbed(access.reason)] });
+      interaction.botGranted = access.granted;
+      await cmd.execute(interaction);
       return;
     }
     if (interaction.isAutocomplete()) {

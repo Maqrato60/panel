@@ -10,6 +10,7 @@ const SECTIONS = [
   ['🎮 Rozrywka i aktywność', '`/poziom` · `/ranking` · `/poziomy` (konfiguracja)\n`/ostatnia-litera` · `/liczenie`\n`/kanaly-glosowe` · `/glosowy` – Twój prywatny kanał'],
   ['📊 Statystyki', '`/statystyki serwer` · `/statystyki kanaly`'],
   ['⚙️ Wygląd i automatyzacja', '`/embed` – wyślij, edytuj\n`/regulamin` – pokaż, edytuj, wyślij\n`/autoodpowiedzi` – dodaj, usuń, lista'],
+  ['🔐 Uprawnienia', '`/permisje zezwol|zablokuj|usun|reset|lista` – które role mogą używać których komend (tylko administrator)'],
 ];
 
 const command = new SlashCommandBuilder()

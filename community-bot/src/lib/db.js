@@ -27,6 +27,7 @@ const DEFAULTS = () => ({
   stats: { categoryId: null, channels: {} },
   rules: { title: '📜 Regulamin serwera', text: null, roleId: null },
   autoResponses: [],
+  permissions: {},
 });
 
 let data = { guilds: {} };

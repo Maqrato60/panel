@@ -78,6 +78,20 @@ Wszystkie komendy konfiguracyjne wymagają uprawnień administracyjnych (domyśl
 /autoodpowiedzi dodaj wyzwalacz:ip odpowiedz:Nasze IP to play.example.pl
 ```
 
+### 🔐 Uprawnienia do komend
+
+Uprawnienia sprawdza bot, więc w Discordzie wszystkie komendy są widoczne dla wszystkich. Wyjątkiem jest `/permisje`, którą widzą tylko administratorzy. Kiedy ktoś bez uprawnień użyje komendy, dostaje komunikat widoczny tylko dla niego.
+
+| Komenda | Działanie |
+|---|---|
+| `/permisje zezwol komenda:ban rola:@Moderator` | Od teraz `/ban` mogą używać **tylko** dozwolone role i administratorzy, nawet bez uprawnienia „Banowanie” w Discordzie |
+| `/permisje zablokuj komenda:poziom rola:@Wyciszony` | Ta rola nie może używać komendy |
+| `/permisje usun komenda:ban rola:@Moderator` | Usuwa rolę z reguł komendy |
+| `/permisje reset komenda:ban` | Przywraca domyślne uprawnienia (np. „Banowanie członków” dla `/ban`) |
+| `/permisje lista` | Pokazuje, kto może używać każdej komendy |
+
+Kolejność sprawdzania: administrator może wszystko, potem działa blokada roli, potem lista dozwolonych ról, a na końcu domyślne uprawnienie komendy.
+
 ### Zmienne w wiadomościach
 
 W powitaniach, pożegnaniach, boostach i auto-odpowiedziach można używać zmiennych:

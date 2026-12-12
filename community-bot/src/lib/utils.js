@@ -26,7 +26,8 @@ const fail = (i, text) => ephemeral(i, { embeds: [errEmbed(text)] });
 
 /** Sprawdza uprawnienie; jeśli brak – odpowiada błędem i zwraca false. */
 function requirePerm(interaction, perm = PermissionFlagsBits.ManageGuild) {
-  if (interaction.memberPermissions?.has(perm)) return true;
+  // botGranted: dostęp do komendy dała rola ustawiona przez /permisje.
+  if (interaction.botGranted || interaction.memberPermissions?.has(perm)) return true;
   fail(interaction, 'Nie masz uprawnień do tej komendy.');
   return false;
 }

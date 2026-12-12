@@ -4,7 +4,7 @@ const {
   ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder, ButtonBuilder, ButtonStyle,
 } = require('discord.js');
 const db = require('../lib/db');
-const { embed, ok, fail, ephemeral } = require('../lib/utils');
+const { embed, ok, fail, ephemeral, requirePerm } = require('../lib/utils');
 
 const TEMPLATE = `**1.** Szanuj innych członków – zakaz obrażania, nękania i dyskryminacji.
 **2.** Zakaz spamu, floodu i nadużywania wzmianek.
@@ -33,7 +33,7 @@ async function execute(interaction) {
   const sub = interaction.options.getSubcommand();
   if (sub === 'pokaz') return ephemeral(interaction, { embeds: [rulesEmbed(cfg)] });
 
-  if (!interaction.memberPermissions.has(PermissionFlagsBits.ManageGuild)) return fail(interaction, 'Nie masz uprawnień do tej komendy.');
+  if (!requirePerm(interaction)) return;
 
   if (sub === 'edytuj') {
     const modal = new ModalBuilder().setCustomId('rules:save').setTitle('Regulamin serwera').addComponents(
