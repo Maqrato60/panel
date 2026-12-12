@@ -3,7 +3,7 @@ import math, random, subprocess, sys, wave
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 sys.path.insert(0, sys.argv[3])
-from wyscig_ai_words import WORDS  # plik: wyscig-ai-words.py
+from wyscig_ai_words import WORDS
 
 W, H, FPS = 720, 1280, 30
 OUT, VOICE = sys.argv[1], sys.argv[2]
