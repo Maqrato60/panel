@@ -160,12 +160,37 @@ export type Contract = {
 	expiresAt: number, -- os.time() wygaśnięcia oferty
 }
 
+-- Oferta kredytowa banku (katalog).
+export type LoanProduct = {
+	id: string,
+	name: string,
+	description: string,
+	periods: number, -- liczba rat („miesięcy” gry)
+	rate: number, -- oprocentowanie za „miesiąc” przy zerowej reputacji
+	minAmount: number,
+	maxAmount: number,
+}
+
+-- Zaciągnięty kredyt. Rata jest stała (annuitet), odsetki liczone od salda.
+export type Loan = {
+	id: string,
+	productId: string,
+	principal: number, -- kwota pożyczona
+	remaining: number, -- saldo kapitału do spłaty
+	rate: number, -- oprocentowanie za „miesiąc” ustalone przy podpisaniu
+	installment: number, -- stała rata
+	periodsLeft: number,
+	takenAt: number,
+}
+
 export type Stats = {
 	unitsBuilt: number,
 	revenue: number,
 	contractsCompleted: number,
 	contractsFailed: number,
 	tendersWon: number,
+	loansRepaid: number,
+	latePayments: number,
 }
 
 export type Profile = {
@@ -190,6 +215,8 @@ export type Profile = {
 	tenders: { Tender },
 	nextTenderAt: number,
 	lastRivalTickAt: number,
+	-- v3: kredyty
+	loans: { Loan },
 }
 
 -- Wynik każdej akcji zwracany klientowi.

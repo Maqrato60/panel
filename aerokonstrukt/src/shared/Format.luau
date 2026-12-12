@@ -28,4 +28,15 @@ function Format.percent(value: number): string
 	return `{math.floor(value * 100 + 0.5)}%`
 end
 
+-- Procent z jednym miejscem po przecinku (oprocentowanie kredytów): 0.025 -> "2,5%".
+function Format.rate(value: number): string
+	local tenths = math.floor(value * 1000 + 0.5)
+	local whole = tenths // 10
+	local fraction = tenths % 10
+	if fraction == 0 then
+		return `{whole}%`
+	end
+	return `{whole},{fraction}%`
+end
+
 return table.freeze(Format)

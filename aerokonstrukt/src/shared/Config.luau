@@ -49,6 +49,17 @@ return table.freeze({
 	TENDER_MIN_BID_SHARE = 0.7, -- minimalna oferta = taki ułamek ceny bazowej
 	TENDER_MAX_PRICE_SHARE = 1.6,
 
+	-- Bank i kredyty
+	MAX_LOANS = 3,
+	LOAN_STEP = 10_000, -- kwoty kredytów są wielokrotnością tej wartości
+	CREDIT_BASE = 100_000, -- limit kredytowy każdej firmy z siedzibą
+	CREDIT_ASSET_SHARE = 0.6, -- + taki ułamek wartości fabryk i linii
+	CREDIT_PER_REPUTATION = 400, -- + tyle za każdy punkt reputacji
+	CREDIT_CAP = 5_000_000,
+	LOAN_REPUTATION_DISCOUNT = 0.35, -- maks. obniżka oprocentowania przy pełnej reputacji
+	LOAN_EARLY_FEE = 0.01, -- prowizja za wcześniejszą spłatę (od salda)
+	LOAN_LATE_REPUTATION = 5, -- utrata reputacji za ratę, na którą zabrakło pieniędzy
+
 	-- Symulacja
 	TICK_SECONDS = 1,
 })

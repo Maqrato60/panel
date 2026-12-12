@@ -35,6 +35,17 @@ odblokowuje coraz większe maszyny.
 - **Fabryka 3D** — każdy gracz dostaje działkę z halami (po jednej na fabrykę),
   liniami z aktualnie budowaną maszyną, lampkami stanu i płytą z gotowymi maszynami.
 
+## Aktualizacja 13.12.2026 — Bank i kredyty
+
+- Nowa zakładka **Bank** z trzema ofertami: kredyt obrotowy (10 rat), pomostowy
+  (18 rat) i inwestycyjny (30 rat). Maks. 3 kredyty naraz.
+- **Limit kredytowy** rośnie z wartością fabryk i linii oraz z reputacją; wysoka
+  reputacja obniża też oprocentowanie (do −35%).
+- Raty są stałe (annuitet) i pobierane co „miesiąc” razem z utrzymaniem. Gdy
+  zabraknie pieniędzy, bank i tak ściąga ratę, a firma traci reputację.
+- Wcześniejsza spłata całości z prowizją 1%. Bank nie pożycza firmom na minusie.
+- Ranking firm liczy teraz wartość **po odjęciu długów**.
+
 ## Architektura
 
 Serwer decyduje o wszystkim; klient wyświetla migawkę stanu i wysyła prośby.
@@ -47,7 +58,7 @@ src/shared/            → ReplicatedStorage.Shared
   Format.luau          formatowanie pieniędzy i czasu
   Logic/               czysta logika (testowana poza Robloxem)
     Production, Economy, Contracts, Schema, Validate,
-    Products (modele + projekty), Research, Tenders
+    Products (modele + projekty), Research, Tenders, Finance (kredyty)
 src/server/            → ServerScriptService.Server
   init.server.luau     start w dwóch fazach (init → start), jawna kolejność
   Systems/
@@ -56,6 +67,7 @@ src/server/            → ServerScriptService.Server
     StateSync          migawka stanu do klienta (łączona w obrębie klatki)
     Company            fabryki, linie, produkcja, rynek, utrzymanie
     ContractBoard      oferty, podpisywanie, dostawy, terminy
+    Bank               kredyty: zaciąganie i wcześniejsza spłata
     Lab                badania i biuro konstrukcyjne (projekty)
     Competition        rywale AI, przetargi, przejmowanie ofert
     World              działki i hale 3D budowane z części
