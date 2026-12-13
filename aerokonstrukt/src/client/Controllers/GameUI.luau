@@ -1094,7 +1094,9 @@ function GameUI.render()
 	local saving = if snapshot.persistent
 		then ""
 		else "  ·  ⚠ tryb testowy: postęp nie jest zapisywany"
-	topLabels.info.Text = `{hq and hq.name or "Brak siedziby"}  ·  {warehouse}{saving}`
+	local debt = Finance.debt(profile)
+	local debtText = if debt > 0 then `  ·  Dług {Format.money(debt)}` else ""
+	topLabels.info.Text = `{hq and hq.name or "Brak siedziby"}  ·  {warehouse}{debtText}{saving}`
 
 	onboarding.Visible = profile.hq == nil
 	if profile.hq == nil then

@@ -44,7 +44,9 @@ end
 function Finance.monthlyPayments(profile: Profile): number
 	local total = 0
 	for _, loan in profile.loans do
-		total += math.min(loan.installment, Finance.periodDue(loan))
+		-- Ostatnia rata zamyka kredyt (saldo + odsetki), więc może różnić się od stałej.
+		local due = Finance.periodDue(loan)
+		total += if loan.periodsLeft <= 1 then due else math.min(loan.installment, due)
 	end
 	return total
 end
