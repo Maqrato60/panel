@@ -563,6 +563,37 @@ for _, rival in RivalList do
 	table.freeze(rival.specialty)
 end
 
+local LoanProductListRaw: { Types.LoanProduct } = {
+	{
+		id = "obrotowy",
+		name = "Kredyt obrotowy",
+		description = "Szybka gotówka na materiały i pierwsze kontrakty. Krótki, ale droższy.",
+		periods = 10,
+		rate = 0.025,
+		minAmount = 20_000,
+		maxAmount = 500_000,
+	},
+	{
+		id = "inwestycyjny",
+		name = "Kredyt inwestycyjny",
+		description = "Na nowe hale i linie. Niższe oprocentowanie, spłata rozłożona na dłużej.",
+		periods = 30,
+		rate = 0.012,
+		minAmount = 100_000,
+		maxAmount = 3_000_000,
+	},
+	{
+		id = "pomostowy",
+		name = "Kredyt pomostowy",
+		description = "Na duży przetarg: wysoka kwota, raty przez średni okres.",
+		periods = 18,
+		rate = 0.018,
+		minAmount = 250_000,
+		maxAmount = 5_000_000,
+	},
+}
+local LoanProductList = freezeAll(LoanProductListRaw)
+
 local function indexById<T>(list: { T }): { [string]: T }
 	local map: { [string]: T } = {}
 	for _, item in list do
@@ -584,6 +615,8 @@ return table.freeze({
 	Techs = indexById(TechList),
 	RivalList = RivalList,
 	Rivals = indexById(RivalList),
+	LoanProductList = LoanProductList,
+	LoanProducts = indexById(LoanProductList),
 	DEFAULT_COMPONENTS = table.freeze({
 		naped = "naped_std",
 		awionika = "awionika_std",

@@ -3,6 +3,7 @@
 
 local Catalog = require("../Catalog")
 local Config = require("../Config")
+local Finance = require("./Finance")
 local Research = require("./Research")
 local Types = require("../Types")
 
@@ -68,16 +69,9 @@ function Economy.contractSlots(profile: Profile): number
 	return math.min(Config.MAX_ACTIVE_CONTRACTS + bonus, Config.MAX_ACTIVE_CONTRACTS_CAP)
 end
 
--- Szacunkowa wartość firmy do rankingu: gotówka + fabryki i linie.
+-- Szacunkowa wartość firmy do rankingu: gotówka + fabryki i linie − zadłużenie.
 function Economy.companyValue(profile: Profile): number
-	local value = profile.money
-	for locationId, factory in profile.factories do
-		local location = Catalog.Locations[locationId]
-		if location then
-			value += location.buildCost + Config.LINE_COST_BASE * math.max(0, #factory.lines - 1)
-		end
-	end
-	return value
+	return profile.money + Finance.assets(profile) - Finance.debt(profile)
 end
 
 function Economy.isModelUnlocked(profile: Profile, model: Model): boolean

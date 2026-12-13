@@ -5,6 +5,7 @@ local Catalog = require("../src/shared/Catalog")
 local Config = require("../src/shared/Config")
 local Contracts = require("../src/shared/Logic/Contracts")
 local Economy = require("../src/shared/Logic/Economy")
+local Finance = require("../src/shared/Logic/Finance")
 local Format = require("../src/shared/Format")
 local Production = require("../src/shared/Logic/Production")
 local Products = require("../src/shared/Logic/Products")
@@ -236,9 +237,11 @@ test("schemat: migracja v1 -> v2", function()
 	old.version = 1
 	old.research, old.designs, old.rivals, old.tenders = nil, nil, nil, nil
 	old.stats.tendersWon = nil
+	old.loans = nil
 	local migrated = Schema.migrate(old)
-	eq(migrated.version, 2)
+	eq(migrated.version, Schema.CURRENT_VERSION)
 	assert(migrated.research and migrated.designs and migrated.tenders, "nowe pola")
+	assert(migrated.loans, "migracje przechodzą łańcuchem aż do najnowszej wersji")
 	eq(migrated.stats.tendersWon, 0)
 end)
 
@@ -364,12 +367,134 @@ test("ekonomia: wartość firmy i bonus kontraktów z badań", function()
 	eq(Production.warehouseCapacity(profile), Config.WAREHOUSE_PER_FACTORY + 10)
 end)
 
+test("schemat: migracja v2 -> v3 (kredyty)", function()
+	local old: any = Schema.newProfile(0)
+	old.version = 2
+	old.loans = nil
+	old.stats.loansRepaid = nil
+	old.stats.latePayments = nil
+	local migrated = Schema.migrate(old)
+	eq(migrated.version, Schema.CURRENT_VERSION)
+	eq(#migrated.loans, 0)
+	eq(migrated.stats.loansRepaid, 0)
+	eq(migrated.stats.latePayments, 0)
+end)
+
+test("bank: katalog kredytów", function()
+	for _, product in Catalog.LoanProductList do
+		assert(Validate.id(product.id), `id {product.id}`)
+		eq(product.minAmount % Config.LOAN_STEP, 0, `min {product.id}`)
+		eq(product.maxAmount % Config.LOAN_STEP, 0, `max {product.id}`)
+		assert(product.maxAmount <= Config.CREDIT_CAP, `limit {product.id}`)
+		assert(product.periods > 0 and product.rate > 0, `parametry {product.id}`)
+	end
+end)
+
+test("bank: limit, oprocentowanie i odmowy", function()
+	local profile = Schema.newProfile(0)
+	local product = Catalog.LoanProducts.obrotowy
+	eq(Finance.creditLimit(profile), 0, "bez siedziby brak limitu")
+	assert(Finance.refusal(profile, product, 50_000), "bez siedziby odmowa")
+
+	profile.hq = "kowno"
+	profile.factories.kowno = { lines = { Production.newLine() }, builtAt = 0 }
+	local limit = Finance.creditLimit(profile)
+	eq(limit % Config.LOAN_STEP, 0, "limit w krokach")
+	assert(limit >= Config.CREDIT_BASE, "limit co najmniej bazowy")
+	eq(Finance.refusal(profile, product, 50_000), nil, "zwykły kredyt przechodzi")
+	assert(Finance.refusal(profile, product, 55_000), "kwota spoza kroku")
+	assert(Finance.refusal(profile, product, limit + Config.LOAN_STEP), "ponad limit")
+	assert(
+		Finance.refusal(profile, Catalog.LoanProducts.inwestycyjny, 50_000),
+		"poniżej minimum oferty"
+	)
+
+	profile.reputation = 50
+	assert(Finance.creditLimit(profile) > limit, "reputacja podnosi limit")
+	local cheap = Schema.newProfile(0)
+	cheap.reputation = Config.REPUTATION_MAX
+	assert(
+		Finance.rate(cheap, product) < Finance.rate(profile, product),
+		"reputacja obniża oprocentowanie"
+	)
+
+	profile.money = -1
+	assert(Finance.refusal(profile, product, 50_000), "ujemne saldo")
+	profile.money = 1_000_000
+	for i = 1, Config.MAX_LOANS do
+		table.insert(profile.loans, Finance.newLoan(profile, product, 20_000, `b{i}`, 0))
+	end
+	assert(Finance.refusal(profile, product, 20_000), "za dużo kredytów")
+	eq(Finance.debt(profile), 20_000 * Config.MAX_LOANS)
+	eq(Finance.available(profile), Finance.creditLimit(profile) - Finance.debt(profile))
+end)
+
+test("bank: raty spłacają kredyt dokładnie w terminie", function()
+	local profile = Schema.newProfile(0)
+	profile.hq = "kowno"
+	profile.money = 0
+	local product = Catalog.LoanProducts.obrotowy
+	local loan = Finance.newLoan(profile, product, 100_000, "b1", 0)
+	table.insert(profile.loans, loan)
+	profile.money += 100_000
+	profile.money += 1_000_000 -- zapas, żeby nie było spóźnień
+	local before = profile.money
+	local result = Finance.charge(profile, product.periods - 1)
+	eq(#profile.loans, 1, "jeszcze jedna rata")
+	eq(loan.periodsLeft, 1)
+	eq(result.late, 0)
+	result = Finance.charge(profile, 5)
+	eq(#profile.loans, 0, "spłacony po ostatniej racie")
+	eq(result.repaid, 1)
+	eq(profile.stats.loansRepaid, 1)
+	local paid = before - profile.money
+	assert(paid > 100_000, "odsetki są naliczone")
+	assert(
+		paid <= loan.installment * product.periods + product.periods,
+		"suma rat ≈ rata × liczba rat"
+	)
+	eq(Finance.installment(120_000, 0, 12), 10_000, "bez odsetek")
+end)
+
+test("bank: brak pieniędzy na ratę kosztuje reputację", function()
+	local profile = Schema.newProfile(0)
+	profile.hq = "kowno"
+	profile.reputation = 30
+	local product = Catalog.LoanProducts.obrotowy
+	table.insert(profile.loans, Finance.newLoan(profile, product, 50_000, "b1", 0))
+	profile.money = 0
+	local result = Finance.charge(profile, 2)
+	eq(result.late, 2)
+	eq(profile.reputation, 30 - 2 * Config.LOAN_LATE_REPUTATION)
+	eq(profile.stats.latePayments, 2)
+	assert(profile.money < 0, "bank ściąga ratę na minus")
+end)
+
+test("bank: wcześniejsza spłata i wartość firmy", function()
+	local profile = Schema.newProfile(0)
+	profile.hq = "kowno"
+	profile.factories.kowno = { lines = { Production.newLine() }, builtAt = 0 }
+	local valueBefore = Economy.companyValue(profile)
+	local loan = Finance.newLoan(profile, Catalog.LoanProducts.obrotowy, 100_000, "b1", 0)
+	table.insert(profile.loans, loan)
+	profile.money += 100_000
+	eq(Economy.companyValue(profile), valueBefore, "kredyt nie podbija wartości firmy")
+	eq(Finance.repayCost(loan), 100_000 + math.ceil(100_000 * Config.LOAN_EARLY_FEE))
+	local found, index = Finance.find(profile, "b1")
+	eq(found, loan)
+	eq(index, 1)
+	eq((Finance.find(profile, "x")), nil)
+end)
+
 test("format", function()
 	eq(Format.money(1234567), "1 234 567 zł")
 	eq(Format.money(-500), "-500 zł")
 	eq(Format.money(100), "100 zł")
 	eq(Format.duration(125), "2:05")
 	eq(Format.duration(3725), "1:02:05")
+	eq(Format.rate(0.025), "2,5%")
+	eq(Format.rate(0.012), "1,2%")
+	eq(Format.rate(0.02), "2%")
 end)
 
 print(`Testy: {passed} OK, {failed} błędów`)

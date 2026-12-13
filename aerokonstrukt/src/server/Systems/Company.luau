@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Catalog = require(ReplicatedStorage.Shared.Catalog)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Economy = require(ReplicatedStorage.Shared.Logic.Economy)
+local Finance = require(ReplicatedStorage.Shared.Logic.Finance)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Production = require(ReplicatedStorage.Shared.Logic.Production)
 local Products = require(ReplicatedStorage.Shared.Logic.Products)
@@ -78,19 +79,34 @@ function Company.advance(profile: Profile, now: number): boolean
 	return changed
 end
 
--- Pobiera utrzymanie za każdy pełny „miesiąc”, który minął w trakcie gry.
-function Company.chargeUpkeep(profile: Profile, now: number): boolean
+-- Pobiera utrzymanie i raty kredytów za każdy pełny „miesiąc”, który minął w trakcie gry.
+-- Zwraca, czy coś się zmieniło, i ewentualny komunikat dla gracza.
+function Company.chargeUpkeep(profile: Profile, now: number): (boolean, string?, boolean)
 	local periods = (now - profile.lastUpkeepAt) // Config.UPKEEP_INTERVAL
 	if periods <= 0 then
-		return false
+		return false, nil, false
 	end
 	profile.lastUpkeepAt += periods * Config.UPKEEP_INTERVAL
+	local changed = false
 	local cost = Economy.upkeep(profile) * periods
 	if cost > 0 then
 		profile.money -= cost
-		return true
+		changed = true
 	end
-	return false
+	local notice: string? = nil
+	local positive = false
+	if #profile.loans > 0 then
+		local result = Finance.charge(profile, periods)
+		changed = true
+		if result.late > 0 then
+			notice =
+				`Zabrakło pieniędzy na ratę kredytu — reputacja spada o {result.late * Config.LOAN_LATE_REPUTATION}.`
+		elseif result.repaid > 0 then
+			notice = "Kredyt spłacony w całości!"
+			positive = true
+		end
+	end
+	return changed, notice, positive
 end
 
 function Company.removeInventory(profile: Profile, modelId: string, quantity: number): boolean
@@ -299,7 +315,10 @@ function Company.start()
 		local now = os.time()
 		for player, profile in PlayerData.loadedPlayers() do
 			local produced = Company.advance(profile, now)
-			local charged = Company.chargeUpkeep(profile, now)
+			local charged, notice, positive = Company.chargeUpkeep(profile, now)
+			if notice then
+				StateSync.notify(player, notice, positive)
+			end
 			if produced or charged then
 				StateSync.markDirty(player)
 			end

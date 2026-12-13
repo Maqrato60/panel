@@ -10,6 +10,7 @@ local ORDER = {
 	"PlayerData",
 	"StateSync",
 	"Company",
+	"Bank",
 	"ContractBoard",
 	"Lab",
 	"Competition",
