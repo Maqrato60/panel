@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Połączenia</h1>
+<p class="muted lead">Każda platforma wymaga własnej, darmowej „aplikacji deweloperskiej”. Zakładasz ją raz,
+wklejasz tu klucze i klikasz „Połącz konto”. Klucze i tokeny zostają tylko na Twoim komputerze
+(<code>planer/data/planer.db</code>).</p>
+
+<div class="conns">
+{% for key, mod in platforms.items() %}
+  {% set a = accounts[key] %}
+  <section class="card conn" id="{{ key }}">
+    <div class="conn-head">
+      <span class="pf pf-{{ key }}">{{ mod.NAME }}</span>
+      {% if a and a.access_token %}
+        <span class="ok-badge">● połączono: {{ a.account_name }}</span>
+      {% else %}
+        <span class="off-badge">○ niepodłączony</span>
+      {% endif %}
+    </div>
+
+    {% if key == 'youtube' %}
+    <details {{ '' if a and a.client_id else 'open' }}>
+      <summary>Jak zdobyć klucze (ok. 5 min)</summary>
+      <ol>
+        <li>Wejdź na <b>console.cloud.google.com</b> i utwórz projekt (np. „planer”).</li>
+        <li><b>APIs &amp; Services → Library</b>: włącz <b>YouTube Data API v3</b>.</li>
+        <li><b>OAuth consent screen</b>: typ <i>External</i>, wpisz nazwę i swój e-mail,
+            w <i>Test users</i> dodaj swój adres Gmail.</li>
+        <li><b>Credentials → Create credentials → OAuth client ID</b>, typ <i>Web application</i>.
+            W „Authorized redirect URIs” wklej:<br><code class="copy">{{ defaults.youtube }}</code></li>
+        <li>Skopiuj <i>Client ID</i> i <i>Client secret</i> poniżej.</li>
+      </ol>
+      <p class="warn">Uwaga: dopóki Google nie zatwierdzi projektu (darmowy „audit” YouTube API),
+      filmy wysłane przez API mogą zostać zablokowane jako prywatne. Wniosek składa się w
+      formularzu „YouTube API Services - Audit and Quota Extension”.</p>
+    </details>
+    {% else %}
+    <details {{ '' if a and a.client_id else 'open' }}>
+      <summary>Jak zdobyć klucze</summary>
+      <ol>
+        <li>Wejdź na <b>developers.tiktok.com</b>, zaloguj się i utwórz aplikację (<i>Manage apps → Connect an app</i>).</li>
+        <li>Dodaj produkty <b>Login Kit</b> i <b>Content Posting API</b> (włącz <i>Direct Post</i>).</li>
+        <li>W Login Kit ustaw <b>Redirect URI</b> na dowolny adres https, np.
+            <code>https://twojanazwa.github.io/planer</code>. Strona nie musi istnieć,
+            potrzebny jest tylko adres, który potem skopiujesz.</li>
+        <li>Wpisz ten sam adres poniżej oraz <i>Client key</i> i <i>Client secret</i>.</li>
+      </ol>
+      <p class="warn">Uwaga: aplikacja bez audytu TikToka może publikować tylko <b>prywatnie</b>
+      (widzisz tylko Ty). Po audycie posty idą publicznie. Planer sam wybierze najlepszą dostępną opcję.</p>
+    </details>
+    {% endif %}
+
+    <form method="post" action="{{ url_for('connection_save', platform=key) }}" class="keys">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>{{ 'Client key' if key == 'tiktok' else 'Client ID' }}
+        <input name="client_id" value="{{ a.client_id if a and a.client_id }}" required autocomplete="off"></label>
+      <label>Client secret
+        <input name="client_secret" type="password" autocomplete="off"
+               placeholder="{{ '•••••• (zapisany, wpisz by zmienić)' if a and a.client_secret else '' }}"
+               {{ '' if a and a.client_secret else 'required' }}></label>
+      <label>Redirect URI
+        <input name="redirect_uri" value="{{ (a.redirect_uri if a and a.redirect_uri) or defaults[key] }}"
+               placeholder="https://…" {{ 'required' if key == 'tiktok' }}></label>
+      <button>Zapisz klucze</button>
+    </form>
+
+    <div class="row">
+      <form method="post" action="{{ url_for('connection_connect', platform=key) }}" target="{{ '_blank' if key == 'tiktok' else '_self' }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="primary" {{ '' if a and a.client_id and a.client_secret else 'disabled' }}>
+          {{ 'Połącz ponownie' if a and a.access_token else 'Połącz konto' }}</button>
+      </form>
+      {% if a and a.access_token %}
+      <form method="post" action="{{ url_for('connection_disconnect', platform=key) }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><button class="ghost">Odłącz</button>
+      </form>
+      {% endif %}
+    </div>
+
+    {% if key == 'tiktok' %}
+    <form method="post" action="{{ url_for('connection_paste', platform=key) }}" class="paste">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Po zalogowaniu w TikToku wklej tu <b>cały adres</b> z paska przeglądarki (z <code>?code=…</code>):
+        <input name="url" placeholder="https://…?code=…&state=…" required></label>
+      <button>Dokończ łączenie</button>
+    </form>
+    {% endif %}
+  </section>
+{% endfor %}
+
+  <section class="card conn">
+    <div class="conn-head"><b>Ustawienia</b></div>
+    <form method="post" action="{{ url_for('settings') }}" class="keys">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Strefa czasowa <input name="timezone" value="{{ tzname }}"></label>
+      <label>Stare hasło <input name="old_password" type="password" autocomplete="current-password"></label>
+      <label>Nowe hasło <input name="new_password" type="password" minlength="8" autocomplete="new-password"></label>
+      <button>Zapisz</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

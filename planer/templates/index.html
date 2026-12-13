@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+{% set STATUS = {'waiting': 'czeka', 'running': 'wysyła się…', 'done': 'gotowe', 'error': 'błąd'} %}
+{% macro target_row(t, p) %}
+  <div class="target {{ t.status }}">
+    <span class="pf pf-{{ t.platform }}">{{ platforms[t.platform].NAME }}</span>
+    <span class="st">{{ STATUS[t.status] }}</span>
+    {% if t.status == 'waiting' and t.run_at != p.publish_at and t.run_at < p.publish_at %}
+      <span class="hint">wyśle od razu, YouTube upubliczni o czasie</span>
+    {% endif %}
+    {% if t.url and t.status == 'done' %}<a href="{{ t.url }}" target="_blank" rel="noopener">otwórz ↗</a>{% endif %}
+    {% if t.result %}<span class="res">{{ t.result }}</span>{% endif %}
+    {% if t.status == 'error' %}
+      <form method="post" action="{{ url_for('target_retry', tid=t.id) }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">Ponów</button>
+      </form>
+    {% endif %}
+  </div>
+{% endmacro %}
+{% macro post_card(p, upcoming) %}
+  <article class="post">
+    <video src="{{ url_for('media', pid=p.id) }}#t=1" preload="metadata" muted playsinline
+           onmouseenter="this.play()" onmouseleave="this.pause()"></video>
+    <div class="info">
+      <div class="when">{{ p.publish_at|local('%H:%M') }}{% if not upcoming %} · {{ p.publish_at|local('%d.%m.%Y') }}{% endif %}</div>
+      <h3>{{ p.title or p.file_name }}</h3>
+      {% if p.description %}<p class="desc">{{ p.description }}</p>{% endif %}
+      {% for t in p.targets %}{{ target_row(t, p) }}{% endfor %}
+      <div class="actions">
+        {% if upcoming %}
+        <form method="post" action="{{ url_for('post_now', pid=p.id) }}">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">Opublikuj teraz</button>
+        </form>
+        {% endif %}
+        <form method="post" action="{{ url_for('post_delete', pid=p.id) }}"
+              onsubmit="return confirm('Usunąć z planera? (Film już wysłany na YouTube zostaje na YouTube.)')">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><button class="small ghost">Usuń</button>
+        </form>
+      </div>
+    </div>
+  </article>
+{% endmacro %}
+
+{% block body %}
+<div class="grid">
+  <section class="card compose">
+    <h2>Nowy post</h2>
+    <form method="post" action="{{ url_for('create_post') }}" enctype="multipart/form-data" id="compose">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label class="drop" id="drop">
+        <input type="file" name="video" accept="video/mp4,video/quicktime,video/webm,.m4v" required id="file">
+        <video id="preview" muted playsinline loop></video>
+        <span class="drop-txt" id="droptxt"><b>Przeciągnij film</b><br>albo kliknij, żeby wybrać<br><small>mp4 / mov / webm</small></span>
+      </label>
+      <label>Tytuł <small class="muted" id="tcount">0/100</small>
+        <input name="title" maxlength="100" id="title" placeholder="np. Android miał być… do APARATÓW?! 📷">
+      </label>
+      <label>Opis i hasztagi
+        <textarea name="description" rows="4" placeholder="#ciekawostki #android #shorts"></textarea>
+      </label>
+
+      <div class="label">Gdzie</div>
+      <div class="pfs">
+        {% for key, mod in platforms.items() %}
+          <label class="pfchk pf-{{ key }} {{ '' if connected[key] or dryrun else 'off' }}">
+            <input type="checkbox" name="pf_{{ key }}" {{ 'checked' if connected[key] or dryrun }} {{ '' if connected[key] or dryrun else 'disabled' }}>
+            <span>{{ mod.NAME }}</span>
+            <small>{{ accounts[key].account_name if connected[key] else ('test' if dryrun else 'niepodłączony') }}</small>
+          </label>
+        {% endfor %}
+      </div>
+      {% if not connected.values()|select|list and not dryrun %}
+        <p class="muted small">Najpierw <a href="{{ url_for('connections') }}">podłącz konta</a>.</p>
+      {% endif %}
+
+      <div class="label">Kiedy <small class="muted">({{ tzname }})</small></div>
+      <input type="datetime-local" name="when" id="when" value="{{ default_dt }}">
+      <div class="quick">
+        <button type="button" data-add="60">+1 h</button>
+        <button type="button" data-add="180">+3 h</button>
+        <button type="button" data-at="18">dziś 18:00</button>
+        <button type="button" data-at="18" data-day="1">jutro 18:00</button>
+        <button type="button" data-at="12" data-day="1">jutro 12:00</button>
+      </div>
+      <input type="hidden" name="mode" id="mode" value="schedule">
+      <div class="row">
+        <button class="primary grow" id="submit">Zaplanuj</button>
+        <button class="ghost" id="nowbtn" type="button">Opublikuj teraz</button>
+      </div>
+      <div class="progress" id="progress"><div></div></div>
+    </form>
+  </section>
+
+  <section class="feed">
+    <h2>Zaplanowane <span class="count">{{ upcoming|length }}</span></h2>
+    {% if not upcoming %}<p class="empty">Pusto. Wrzuć film po lewej i wybierz godzinę.</p>{% endif %}
+    {% set ns = namespace(day='') %}
+    {% for p in upcoming %}
+      {% set d = p.publish_at|day %}
+      {% if d != ns.day %}<div class="day">{{ d }}</div>{% set ns.day = d %}{% endif %}
+      {{ post_card(p, true) }}
+    {% endfor %}
+
+    {% if history %}
+      <h2 class="hist">Historia</h2>
+      {% for p in history %}{{ post_card(p, false) }}{% endfor %}
+    {% endif %}
+  </section>
+</div>
+
+<script>
+const file = document.getElementById('file'), prev = document.getElementById('preview'),
+      txt = document.getElementById('droptxt'), drop = document.getElementById('drop'),
+      when = document.getElementById('when'), title = document.getElementById('title');
+function showFile() {
+  const f = file.files[0]; if (!f) return;
+  prev.src = URL.createObjectURL(f); prev.play(); drop.classList.add('has');
+  txt.innerHTML = '<b>' + f.name.replace(/[<>&]/g, '') + '</b><br><small>' + (f.size/1048576).toFixed(1) + ' MB · kliknij, by zmienić</small>';
+  if (!title.value) { title.value = f.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' '); title.dispatchEvent(new Event('input')); }
+}
+file.addEventListener('change', showFile);
+['dragover','dragenter'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(e => drop.addEventListener(e, () => drop.classList.remove('over')));
+drop.addEventListener('drop', ev => { ev.preventDefault(); file.files = ev.dataTransfer.files; showFile(); });
+title.addEventListener('input', () => document.getElementById('tcount').textContent = title.value.length + '/100');
+
+const pad = n => String(n).padStart(2, '0');
+const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+document.querySelectorAll('.quick button').forEach(b => b.addEventListener('click', () => {
+  let d = new Date();
+  if (b.dataset.add) d = new Date(d.getTime() + b.dataset.add * 60000);
+  if (b.dataset.at) { d.setDate(d.getDate() + (+b.dataset.day || 0)); d.setHours(+b.dataset.at, 0, 0, 0); }
+  when.value = fmt(d);
+}));
+
+// wysyłanie z paskiem postępu
+const form = document.getElementById('compose'), bar = document.querySelector('#progress div');
+function send(mode) {
+  document.getElementById('mode').value = mode;
+  if (!form.reportValidity()) return;
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', form.action);
+  xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+  xhr.upload.onprogress = e => { if (e.lengthComputable) bar.style.width = (100 * e.loaded / e.total) + '%'; };
+  xhr.onload = () => { if (xhr.status >= 400) { alert('Błąd ' + xhr.status + ' - odśwież stronę.'); } window.location = '/'; };
+  xhr.onerror = () => alert('Nie udało się wysłać pliku do planera.');
+  document.getElementById('progress').classList.add('on');
+  form.querySelectorAll('button').forEach(b => b.disabled = true);
+  xhr.send(new FormData(form));
+}
+form.addEventListener('submit', e => { e.preventDefault(); send('schedule'); });
+document.getElementById('nowbtn').addEventListener('click', () => send('now'));
+
+// odświeżaj listę, gdy coś czeka albo się wysyła
+{% if upcoming %}setTimeout(() => { if (!document.querySelector('#progress.on') && !file.files.length) location.reload(); }, 30000);{% endif %}
+</script>
+{% endblock %}

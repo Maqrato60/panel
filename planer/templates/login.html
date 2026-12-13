@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block mainclass %}center{% endblock %}
+{% block body %}
+<form class="card login" method="post">
+  <div class="brand big"><span class="dot"></span>Planer</div>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if setup %}
+    <p class="muted">Pierwsze uruchomienie. Ustaw hasło, tylko Ty będziesz mieć dostęp.</p>
+    <label>Hasło (min. 8 znaków)<input type="password" name="password" autofocus required minlength="8"></label>
+    <label>Powtórz hasło<input type="password" name="password2" required minlength="8"></label>
+    <button class="primary">Ustaw hasło</button>
+  {% else %}
+    <label>Hasło<input type="password" name="password" autofocus required></label>
+    <button class="primary">Zaloguj</button>
+  {% endif %}
+</form>
+{% endblock %}

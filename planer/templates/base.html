@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Planer{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗓️</text></svg>">
+</head>
+<body>
+  {% if session.ok %}
+  <header class="top">
+    <a class="brand" href="{{ url_for('index') }}"><span class="dot"></span>Planer</a>
+    <nav>
+      <a href="{{ url_for('index') }}" class="{{ 'on' if request.endpoint == 'index' }}">Kalendarz</a>
+      <a href="{{ url_for('connections') }}" class="{{ 'on' if request.endpoint == 'connections' }}">Połączenia</a>
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="link">Wyloguj</button>
+      </form>
+    </nav>
+  </header>
+  {% endif %}
+  {% if dryrun %}<div class="banner">Tryb testowy (PLANER_DRYRUN=1): nic nie jest naprawdę wysyłane.</div>{% endif %}
+  <main class="{% block mainclass %}{% endblock %}">
+    {% with msgs = get_flashed_messages(with_categories=true) %}
+      {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}
+    {% endwith %}
+    {% block body %}{% endblock %}
+  </main>
+</body>
+</html>

@@ -1,0 +1,38 @@
+# Planer – darmowy planer filmów na YouTube i TikToka
+
+Własna wersja narzędzi typu repurpose.io. Działa na Twoim komputerze i nie ma abonamentu.
+Dostęp jest tylko na hasło i tylko z tego komputera.
+
+## Uruchomienie
+
+**Windows:** zainstaluj Pythona 3.10+ z python.org (zaznacz „Add to PATH”) i kliknij dwa razy `start.bat`.
+**Mac/Linux:** `./start.sh`
+
+Otworzy się http://localhost:5000. Przy pierwszym wejściu ustawiasz hasło, a potem w zakładce
+**Połączenia** podłączasz YouTube i TikToka (instrukcja jest na stronie).
+
+## Jak to działa
+
+1. Wrzucasz film, wpisujesz tytuł, opis i hasztagi, wybierasz platformy i godzinę.
+2. **YouTube:** film jest wysyłany od razu jako prywatny z datą publikacji, a YouTube sam
+   go upubliczni o tej godzinie. Komputer może być wtedy wyłączony.
+3. **TikTok:** API TikToka nie ma planowania, więc planer wysyła film dokładnie o tej godzinie.
+   **Komputer z włączonym planerem musi wtedy działać.** Jeśli był wyłączony, film pójdzie
+   zaraz po ponownym uruchomieniu.
+4. Gdy wysyłka się nie uda, planer próbuje 3 razy co 5 minut. Potem pokazuje błąd i przycisk „Ponów”.
+
+## Ograniczenia platform (to nie wina planera)
+
+- **YouTube:** projekt Google bez zatwierdzenia („audit”) może mieć filmy z API zablokowane
+  jako prywatne. Wniosek jest darmowy: formularz „YouTube API Services – Audit and Quota Extension”.
+  Limit API to około 6 filmów dziennie.
+- **TikTok:** aplikacja bez audytu publikuje tylko prywatnie (SELF_ONLY). Po audycie
+  w developers.tiktok.com publikuje publicznie.
+
+## Bezpieczeństwo
+
+- Planer nasłuchuje tylko na `127.0.0.1`, więc z innych urządzeń nie da się wejść.
+  Jeśli chcesz wchodzić np. z telefonu w tej samej sieci: `PLANER_HOST=0.0.0.0`
+  (na własne ryzyko; hasło dalej obowiązuje).
+- Klucze, tokeny i filmy leżą w `planer/data/`. Nie wrzucaj tego folderu nigdzie.
+- `PLANER_DRYRUN=1` włącza tryb testowy, w którym nic nie jest naprawdę wysyłane.
