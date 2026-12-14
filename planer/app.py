@@ -267,6 +267,47 @@ def create_post():
     return back()
 
 
+@app.route("/seria")
+def seria():
+    accounts = {k: db.get_account(k) for k in PLATFORMS}
+    connected = {k: bool(a and a["access_token"]) for k, a in accounts.items()}
+    start = (utcnow().astimezone(tz()) + timedelta(hours=1)).replace(minute=0, second=0, microsecond=0)
+    return render_template("seria.html", accounts=accounts, connected=connected,
+                           default_dt=start.strftime("%Y-%m-%dT%H:%M"),
+                           tzname=db.get_setting("timezone", "Europe/Warsaw"))
+
+
+@app.route("/seria/plik", methods=["POST"])
+def seria_plik():
+    """Jeden film z serii (strona wysyła je po kolei). Odpowiada JSON-em, bez komunikatów flash."""
+    f = request.files.get("video")
+    chosen = [p for p in PLATFORMS if request.form.get(f"pf_{p}")]
+    if not f or not f.filename:
+        return jsonify(error="Brak pliku."), 400
+    ext = os.path.splitext(f.filename)[1].lower()
+    if ext not in ALLOWED_EXT:
+        return jsonify(error="Obsługiwane pliki: mp4, mov, webm, m4v."), 400
+    if not chosen:
+        return jsonify(error="Zaznacz przynajmniej jedną platformę."), 400
+    if not DRYRUN:
+        missing = [PLATFORMS[p].NAME for p in chosen
+                   if not (db.get_account(p) and db.get_account(p)["access_token"])]
+        if missing:
+            return jsonify(error="Najpierw podłącz: " + ", ".join(missing)), 400
+    try:
+        publish_at = datetime.strptime(request.form.get("when", "").strip(), "%Y-%m-%dT%H:%M") \
+            .replace(tzinfo=tz()).astimezone(timezone.utc)
+    except ValueError:
+        return jsonify(error="Zła data."), 400
+    if publish_at < utcnow() - timedelta(minutes=1):
+        return jsonify(error="Ta godzina już minęła."), 400
+    stored = os.path.join(db.UPLOAD_DIR, uuid.uuid4().hex + ext)
+    f.save(stored)
+    pid = schedule(stored, secure_filename(f.filename) or "film" + ext, request.form.get("title", "").strip()[:100],
+                   request.form.get("description", "").strip(), publish_at, chosen)
+    return jsonify(id=pid, publish_at=iso(publish_at))
+
+
 def schedule(file_path, file_name, title, description, publish_at, platforms):
     """Dodaje film do planera (używane przez formularz, API i łącznik z GitHubem)."""
     now = utcnow()

@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Seria filmów</h1>
+<p class="muted lead">Wrzuć kilka filmów naraz i ustaw odstęp – planer sam rozłoży je w czasie.
+Kolejność = kolejność na liście (alfabetycznie po nazwie pliku, możesz ją zmienić strzałkami).</p>
+
+<div class="grid">
+  <section class="card compose">
+    <form id="seria">
+      <label class="drop" id="drop">
+        <input type="file" id="files" multiple accept="video/mp4,video/quicktime,video/webm,.m4v">
+        <span class="drop-txt" id="droptxt"><b>Przeciągnij filmy</b><br>albo kliknij, żeby wybrać kilka<br><small>mp4 / mov / webm</small></span>
+      </label>
+
+      <div class="label">Gdzie</div>
+      <div class="pfs">
+        {% for key, mod in platforms.items() %}
+          <label class="pfchk pf-{{ key }} {{ '' if connected[key] or dryrun else 'off' }}">
+            <input type="checkbox" name="pf_{{ key }}" {{ 'checked' if connected[key] or dryrun }} {{ '' if connected[key] or dryrun else 'disabled' }}>
+            <span>{{ mod.NAME }}</span>
+            <small>{{ accounts[key].account_name if connected[key] else ('test' if dryrun else 'niepodłączony') }}</small>
+          </label>
+        {% endfor %}
+      </div>
+      {% if not connected.values()|select|list and not dryrun %}
+        <p class="muted small">Najpierw <a href="{{ url_for('connections') }}">podłącz konta</a>.</p>
+      {% endif %}
+
+      <label>Opis i hasztagi <small class="muted">(wspólny dla wszystkich)</small>
+        <textarea name="description" id="desc" rows="3" placeholder="#ciekawostki #shorts"></textarea>
+      </label>
+
+      <div class="label">Pierwszy film <small class="muted">({{ tzname }})</small></div>
+      <input type="datetime-local" id="start" value="{{ default_dt }}">
+
+      <div class="label">Potem co</div>
+      <div class="row">
+        <input type="number" id="every" min="1" value="24" class="grow">
+        <select id="unit">
+          <option value="1">minut</option>
+          <option value="60">godzin</option>
+          <option value="1440">dni</option>
+        </select>
+      </div>
+
+      <label class="check"><input type="checkbox" id="win"> Tylko w godzinach</label>
+      <div class="row" id="winrow">
+        <input type="time" id="from" value="10:00" class="grow"> <span class="muted">do</span>
+        <input type="time" id="to" value="22:00" class="grow">
+      </div>
+      <p class="muted small" id="winhint">Poza tymi godzinami planer przesunie film na najbliższy początek okna (np. następny dzień).</p>
+
+      <div class="row">
+        <button class="primary grow" id="submit" type="submit">Zaplanuj serię</button>
+      </div>
+      <div class="progress" id="progress"><div></div></div>
+      <p class="small" id="status"></p>
+    </form>
+  </section>
+
+  <section class="feed">
+    <h2>Plan <span class="count" id="count">0</span></h2>
+    <p class="empty" id="empty">Wybierz filmy po lewej – tu zobaczysz, kiedy który pójdzie.</p>
+    <div id="list"></div>
+  </section>
+</div>
+
+<style>
+  .srow { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center;
+          background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+  .srow .t { font-weight: 600; white-space: nowrap; }
+  .srow input { margin: 0; }
+  .srow .fn { grid-column: 2; font-size: 12px; opacity: .6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .srow .mv { display: flex; gap: 4px; }
+  .srow .mv button { padding: 2px 8px; font-size: 12px; }
+  .srow.ok { border-color: #2e7d32; } .srow.err { border-color: #c62828; } .srow.up { border-color: var(--accent); }
+  .srow .st { grid-column: 1 / -1; font-size: 12px; }
+  #unit { background: var(--panel2); color: inherit; border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; font: inherit; }
+  #winrow { display: none; } #winrow.on { display: flex; } #winhint { display: none; } #winhint.on { display: block; }
+</style>
+
+<script>
+const filesIn = document.getElementById('files'), drop = document.getElementById('drop'),
+      list = document.getElementById('list'), txt = document.getElementById('droptxt');
+let items = [];   // {file, title}
+const pad = n => String(n).padStart(2, '0');
+const fmt = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const nice = d => `${['nd','pon','wt','śr','czw','pt','sob'][d.getDay()]} ${pad(d.getDate())}.${pad(d.getMonth()+1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const esc = s => s.replace(/[<>&"]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
+const mins = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+
+function slots(n) {
+  const out = [], step = Math.max(1, +document.getElementById('every').value || 1) * +document.getElementById('unit').value;
+  const s = document.getElementById('start').value; if (!s) return out;
+  let t = new Date(s);
+  const win = document.getElementById('win').checked;
+  const a = mins(document.getElementById('from').value || '00:00'), b = mins(document.getElementById('to').value || '23:59');
+  for (let i = 0; i < n; i++) {
+    if (win && a <= b) {
+      for (let g = 0; g < 400; g++) {
+        const m = t.getHours() * 60 + t.getMinutes();
+        if (m < a) { t.setHours(Math.floor(a / 60), a % 60, 0, 0); break; }
+        if (m > b) { t.setDate(t.getDate() + 1); t.setHours(Math.floor(a / 60), a % 60, 0, 0); break; }
+        break;
+      }
+    }
+    out.push(new Date(t));
+    t = new Date(t.getTime() + step * 60000);
+  }
+  return out;
+}
+
+function render() {
+  const sl = slots(items.length);
+  document.getElementById('count').textContent = items.length;
+  document.getElementById('empty').style.display = items.length ? 'none' : '';
+  list.innerHTML = items.map((it, i) => `
+    <div class="srow ${it.state || ''}" data-i="${i}">
+      <span class="t">${sl[i] ? nice(sl[i]) : '—'}</span>
+      <input class="title" maxlength="100" value="${esc(it.title)}" ${it.state ? 'disabled' : ''}>
+      <span class="mv"><button type="button" data-up>↑</button><button type="button" data-down>↓</button><button type="button" data-del>✕</button></span>
+      <span class="fn">${esc(it.file.name)} · ${(it.file.size / 1048576).toFixed(1)} MB</span>
+      ${it.msg ? `<span class="st">${esc(it.msg)}</span>` : ''}
+    </div>`).join('');
+}
+
+function addFiles(fs) {
+  const arr = [...fs].filter(f => /\.(mp4|mov|webm|m4v)$/i.test(f.name)).sort((x, y) => x.name.localeCompare(y.name, 'pl', {numeric: true}));
+  for (const f of arr) items.push({file: f, title: f.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ')});
+  txt.innerHTML = `<b>${items.length} filmów</b><br><small>kliknij lub przeciągnij, by dodać kolejne</small>`;
+  render();
+}
+filesIn.addEventListener('change', () => { addFiles(filesIn.files); filesIn.value = ''; });
+['dragover','dragenter'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(e => drop.addEventListener(e, () => drop.classList.remove('over')));
+drop.addEventListener('drop', ev => { ev.preventDefault(); addFiles(ev.dataTransfer.files); });
+
+list.addEventListener('input', e => { const r = e.target.closest('.srow'); if (r && e.target.classList.contains('title')) items[+r.dataset.i].title = e.target.value; });
+list.addEventListener('click', e => {
+  const r = e.target.closest('.srow'); if (!r || busy) return; const i = +r.dataset.i;
+  if (e.target.hasAttribute('data-up') && i > 0) [items[i-1], items[i]] = [items[i], items[i-1]];
+  else if (e.target.hasAttribute('data-down') && i < items.length - 1) [items[i+1], items[i]] = [items[i], items[i+1]];
+  else if (e.target.hasAttribute('data-del')) items.splice(i, 1);
+  else return;
+  render();
+});
+['start','every','unit','win','from','to'].forEach(id => document.getElementById(id).addEventListener('input', () => {
+  const on = document.getElementById('win').checked;
+  document.getElementById('winrow').classList.toggle('on', on); document.getElementById('winhint').classList.toggle('on', on);
+  render();
+}));
+
+let busy = false;
+const form = document.getElementById('seria'), bar = document.querySelector('#progress div'), status = document.getElementById('status');
+function upload(it, when, i) {
+  return new Promise(res => {
+    const fd = new FormData();
+    fd.append('csrf', '{{ csrf }}'); fd.append('video', it.file); fd.append('title', it.title);
+    fd.append('description', document.getElementById('desc').value); fd.append('when', fmt(when));
+    form.querySelectorAll('.pfs input:checked').forEach(c => fd.append(c.name, 'on'));
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '{{ url_for("seria_plik") }}');
+    xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+    xhr.upload.onprogress = e => { if (e.lengthComputable) bar.style.width = (100 * (i + e.loaded / e.total) / items.length) + '%'; };
+    xhr.onload = () => { let j = {}; try { j = JSON.parse(xhr.responseText); } catch (e) {}
+      if (xhr.status < 300) { it.state = 'ok'; it.msg = 'zaplanowano'; } else { it.state = 'err'; it.msg = j.error || ('błąd ' + xhr.status); }
+      res(); };
+    xhr.onerror = () => { it.state = 'err'; it.msg = 'nie udało się wysłać pliku'; res(); };
+    xhr.send(fd);
+  });
+}
+form.addEventListener('submit', async e => {
+  e.preventDefault();
+  if (busy) return;
+  const todo = items.filter(it => it.state !== 'ok');
+  if (!todo.length) { alert('Dodaj filmy.'); return; }
+  if (!form.querySelector('.pfs input:checked')) { alert('Zaznacz przynajmniej jedną platformę.'); return; }
+  const sl = slots(items.length);
+  if (sl[0] && sl[0] < new Date(Date.now() - 60000)) { alert('Pierwszy film ma godzinę z przeszłości.'); return; }
+  busy = true; document.getElementById('submit').disabled = true; document.getElementById('progress').classList.add('on');
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i]; if (it.state === 'ok') continue;
+    it.state = 'up'; it.msg = 'wysyłam do planera…'; render();
+    status.textContent = `Wysyłam ${i + 1} z ${items.length}…`;
+    await upload(it, sl[i], i); render();
+  }
+  bar.style.width = '100%';
+  const bad = items.filter(it => it.state === 'err').length;
+  busy = false; document.getElementById('submit').disabled = false;
+  if (!bad) { status.textContent = `Gotowe: ${items.length} filmów zaplanowanych.`; setTimeout(() => location = '{{ url_for("index") }}', 1500); }
+  else status.textContent = `Zaplanowano ${items.length - bad}, błędy: ${bad}. Popraw i kliknij jeszcze raz – wyśle tylko te z błędem.`;
+});
+</script>
+{% endblock %}
