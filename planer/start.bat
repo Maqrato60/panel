@@ -32,8 +32,11 @@ echo Dane planera: %PLANER_DATA%
 if not exist .venv (
   echo Pierwsze uruchomienie - instaluje biblioteki...
   py -3 -m venv .venv || python -m venv .venv
-  .venv\Scripts\python -m pip install -q -r requirements.txt
 )
+.venv\Scripts\python -m pip install -q -r requirements.txt
+echo Sprawdzam aktualizacje...
+.venv\Scripts\python aktualizuj.py
+.venv\Scripts\python -m pip install -q -r requirements.txt
 start "" http://localhost:5000
 .venv\Scripts\python app.py
 pause
