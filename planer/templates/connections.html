@@ -4,6 +4,8 @@
 <p class="muted lead">Każda platforma wymaga własnej, darmowej „aplikacji deweloperskiej”. Zakładasz ją raz,
 wklejasz tu klucze i klikasz „Połącz konto”. Klucze i tokeny zostają tylko na Twoim komputerze
 (<code>{{ db_path }}</code>).</p>
+<p class="muted">Możesz też wpisać klucze w pliku <code>{{ env_path }}</code> (otwórz go Notatnikiem).
+Po zapisaniu pliku odśwież tę stronę – klucze wczytają się same.</p>
 
 <div class="conns">
 {% for key, mod in platforms.items() %}

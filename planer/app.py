@@ -23,6 +23,7 @@ from werkzeug.utils import secure_filename
 
 import db
 import lacznik
+import envfile
 from platforms import PLATFORMS
 
 DRYRUN = os.environ.get("PLANER_DRYRUN") == "1"   # tryb testowy: nic nie wysyła naprawdę
@@ -37,6 +38,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("planer")
 
 db.init()
+envfile.ensure()
 app = Flask(__name__)
 _key_file = os.path.join(db.DATA_DIR, "secret.key")
 if not os.path.exists(_key_file):
@@ -371,10 +373,11 @@ def default_redirect(platform):
 
 @app.route("/connections")
 def connections():
+    envfile.apply(default_redirect)
     accounts = {k: db.get_account(k) for k in PLATFORMS}
     defaults = {k: default_redirect(k) for k in PLATFORMS}
     return render_template("connections.html", accounts=accounts, defaults=defaults,
-                           tzname=db.get_setting("timezone", "Europe/Warsaw"), db_path=db.DB_PATH)
+                           tzname=db.get_setting("timezone", "Europe/Warsaw"), db_path=db.DB_PATH, env_path=envfile.PATH)
 
 
 @app.route("/connections/<platform>/save", methods=["POST"])
@@ -393,6 +396,7 @@ def connection_save(platform):
 
 @app.route("/connections/<platform>/connect", methods=["POST"])
 def connection_connect(platform):
+    envfile.apply(default_redirect)
     acc = db.get_account(platform)
     if platform not in PLATFORMS or not acc or not acc["client_id"] or not acc["client_secret"]:
         flash("Najpierw wpisz i zapisz klucze aplikacji.", "error")
