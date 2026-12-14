@@ -111,3 +111,149 @@ Lambo czy Ferrari? 👇
 Gra Fates Forever się nie sprzedała, ale czat głosowy był świetny. Dziś ponad 200 mln ludzi miesięcznie.
 Z kim grasz na Discordzie? 👇
 #discord #drawmylife #ciekawostki #gaming #historia #shorts
+
+---
+
+# Seria 3: 20 filmów (wt 29.12.2026 – nd 17.01.2027, codziennie 18:00)
+
+Lektor: darmowy głos Google (inny niż w seriach 1–2).
+
+## 16. Roblox (wt 29.12, 18:00) – `roblox-draw-my-life.mp4`
+**Tytuł:** Roblox nazywał się… DYNABLOCKS?! 🧱
+**Opis:**
+Zaczęło się od programu do fizyki dla szkół. Nazwa to roboty + klocki. Dziś ponad 100 mln graczy dziennie.
+Jaka jest Twoja ulubiona gra na Roblox? 👇
+#roblox #drawmylife #ciekawostki #gaming #historia #shorts
+
+## 17. Apple (śr 30.12, 18:00) – `apple-draw-my-life.mp4`
+**Tytuł:** Sprzedał 10% Apple za 800 $… 😱
+**Opis:**
+Ronald Wayne był trzecim założycielem Apple. Po 12 dniach sprzedał udziały. Dziś byłyby warte setki miliardów.
+Ty byś sprzedał? 👇
+#apple #drawmylife #ciekawostki #biznes #historia #shorts
+
+## 18. Red Bull (czw 31.12, 18:00) – `redbull-draw-my-life.mp4`
+**Tytuł:** Red Bull był… TAJSKI?! 🐂
+**Opis:**
+Austriak spróbował w Tajlandii napoju Krating Daeng, czyli „czerwony byk”. Dodał bąbelki i podbił świat.
+Pijesz energetyki? 👇
+#redbull #drawmylife #ciekawostki #historia #sylwester #shorts
+
+## 19. McDonald's (pt 01.01.2027, 18:00) – `mcdonalds-draw-my-life.mp4`
+**Tytuł:** Szef McDonald's sprzedawał… MIKSERKI?! 🍔
+**Opis:**
+Ray Kroc przyjechał sprzedać braciom McDonald mikserki do koktajli. Został i przejął firmę.
+Ulubione danie z Maka? 👇
+#mcdonalds #drawmylife #ciekawostki #biznes #historia #shorts
+
+## 20. Pokémon (sob 02.01, 18:00) – `pokemon-draw-my-life.mp4`
+**Tytuł:** Pokémon powstał przez… ROBAKI?! 🐛
+**Opis:**
+Satoshi Tajiri jako dziecko zbierał owady. Zobaczył kabel do łączenia konsol i wymyślił wymianę stworków.
+Twój pierwszy Pokémon? 👇
+#pokemon #drawmylife #ciekawostki #gaming #historia #shorts
+
+## 21. Nike (nd 03.01, 18:00) – `nike-draw-my-life.mp4`
+**Tytuł:** Logo Nike kosztowało… 35 $?! ✔️
+**Opis:**
+Nike zaczynało od sprzedaży butów z bagażnika auta. Logo narysowała studentka za 35 dolarów.
+Nike czy Adidas? 👇
+#nike #drawmylife #ciekawostki #biznes #historia #shorts
+
+## 22. Facebook (pon 04.01, 18:00) – `facebook-draw-my-life.mp4`
+**Tytuł:** Facebook zaczynał jako… RANKING ZDJĘĆ?! 😳
+**Opis:**
+Na Harvardzie Zuckerberg zrobił Facemash. Uczelnia kazała ją wyłączyć. Rok później powstał TheFacebook.
+Masz jeszcze konto na FB? 👇
+#facebook #drawmylife #ciekawostki #socialmedia #historia #shorts
+
+## 23. Play-Doh (wt 05.01, 18:00) – `playdoh-draw-my-life.mp4`
+**Tytuł:** Play-Doh czyściło… TAPETY?! 🧽
+**Opis:**
+Masa do czyszczenia tapet z sadzy przestała się sprzedawać. Uratowała ją nauczycielka i dzieci.
+Lepiłeś z Play-Doh? 👇
+#playdoh #drawmylife #ciekawostki #historia #zabawki #shorts
+
+## 24. Twitch (śr 06.01, 18:00) – `twitch-draw-my-life.mp4`
+**Tytuł:** Twitch zaczynał od gościa z KAMERĄ NA GŁOWIE?! 🎥
+**Opis:**
+Justin Kan nadawał swoje życie na żywo 24/7. Najwięcej ludzi oglądało granie. Amazon kupił Twitcha za prawie miliard $.
+Kogo oglądasz? 👇
+#twitch #drawmylife #ciekawostki #gaming #streaming #shorts
+
+## 25. Adidas (czw 07.01, 18:00) – `adidas-draw-my-life.mp4`
+**Tytuł:** Adidas i Puma to… KŁÓTNIA BRACI?! 👟
+**Opis:**
+Bracia Dassler szyli buty w pralni mamy. Pokłócili się w 1948 i założyli dwie firmy. Miasteczko podzieliło się na pół.
+Adidas czy Puma? 👇
+#adidas #puma #drawmylife #ciekawostki #historia #shorts
+
+## 26. WhatsApp (pt 08.01, 18:00) – `whatsapp-draw-my-life.mp4`
+**Tytuł:** Facebook go odrzucił… potem zapłacił 19 MLD $ 💸
+**Opis:**
+Brian Acton nie dostał pracy w Facebooku. Razem z Janem Koumem stworzył WhatsAppa i sprzedał go… Facebookowi.
+Najlepsza zemsta? 👇
+#whatsapp #drawmylife #ciekawostki #biznes #historia #shorts
+
+## 27. Toyota (sob 09.01, 18:00) – `toyota-draw-my-life.mp4`
+**Tytuł:** Toyota robiła… KROSNA?! 🧵
+**Opis:**
+Sakichi Toyoda wymyślił automatyczne krosno. Za pieniądze z patentu jego syn zaczął robić auta.
+Jakim autem jeździsz? 👇
+#toyota #drawmylife #ciekawostki #auta #historia #shorts
+
+## 28. Spotify (nd 10.01, 18:00) – `spotify-draw-my-life.mp4`
+**Tytuł:** Spotify powstał, żeby pokonać… PIRATÓW?! 🏴‍☠️
+**Opis:**
+W Szwecji wszyscy ściągali muzykę z pirackich stron. Spotify miał być szybszy niż piractwo. I legalny.
+Spotify czy YouTube Music? 👇
+#spotify #drawmylife #ciekawostki #muzyka #historia #shorts
+
+## 29. IKEA (pon 11.01, 18:00) – `ikea-draw-my-life.mp4`
+**Tytuł:** IKEA sprzedawała… ZAPAŁKI?! 🔥
+**Opis:**
+17-letni Ingvar Kamprad sprzedawał zapałki i nasiona. Nazwa IKEA to jego inicjały i nazwy farmy i wioski.
+Skręcałeś meble z IKEA? 👇
+#ikea #drawmylife #ciekawostki #biznes #historia #shorts
+
+## 30. Pepsi (wt 12.01, 18:00) – `pepsi-draw-my-life.mp4`
+**Tytuł:** Pepsi nazywała się… NAPÓJ BRADA?! 🥤
+**Opis:**
+Aptekarz Caleb Bradham zrobił napój na trawienie. Pepsi dwa razy zbankrutowała, a dziś walczy z Colą.
+Pepsi czy Cola? 👇
+#pepsi #drawmylife #ciekawostki #historia #cola #shorts
+
+## 31. Sony (śr 13.01, 18:00) – `sony-draw-my-life.mp4`
+**Tytuł:** Pierwszy produkt Sony… PRZYPALAŁ RYŻ?! 🍚
+**Opis:**
+Po wojnie w Tokio Sony zrobiło garnek do ryżu. Klapa. Potem przyszły magnetofon, radio, Walkman i PlayStation.
+Masz coś od Sony? 👇
+#sony #drawmylife #ciekawostki #historia #playstation #shorts
+
+## 32. Twitter (czw 14.01, 18:00) – `twitter-draw-my-life.mp4`
+**Tytuł:** Twitter był… planem B?! 🐦
+**Opis:**
+Firma Odeo robiła podcasty, ale Apple wszedł do iTunes. Jack Dorsey wymyślił krótkie statusy. Dziś to X.
+Mówisz Twitter czy X? 👇
+#twitter #x #drawmylife #ciekawostki #historia #shorts
+
+## 33. Starbucks (pt 15.01, 18:00) – `starbucks-draw-my-life.mp4`
+**Tytuł:** Starbucks NIE sprzedawał kawy do picia?! ☕
+**Opis:**
+Na początku tylko ziarna i ekspresy. Howard Schultz zobaczył kawiarnie we Włoszech i zmienił wszystko.
+Jaka kawa? 👇
+#starbucks #drawmylife #ciekawostki #kawa #historia #shorts
+
+## 34. Folia bąbelkowa (sob 16.01, 18:00) – `folia-draw-my-life.mp4`
+**Tytuł:** Folia bąbelkowa miała być… TAPETĄ?! 🫧
+**Opis:**
+Jako tapeta: klapa. Jako ocieplenie szklarni: klapa. Uratował ją IBM, pakując w nią komputery.
+Też strzelasz bąbelki? 👇
+#foliabąbelkowa #drawmylife #ciekawostki #wynalazki #historia #shorts
+
+## 35. Microsoft (nd 17.01, 18:00) – `microsoft-draw-my-life.mp4`
+**Tytuł:** Największy hit Microsoftu kosztował… 50 000 $?! 💾
+**Opis:**
+Microsoft kupił gotowy system, przerobił go na DOS i sprzedawał licencje. Tak powstał gigant.
+Windows czy Mac? 👇
+#microsoft #drawmylife #ciekawostki #biznes #historia #shorts
