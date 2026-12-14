@@ -106,7 +106,7 @@ class Drawing:
 
     def line(self, pts, t0, dur=0.5, w=6, col=INK, wobble=True, seed=None):
         p = wob(pts, 1.6, seed if seed is not None else len(self.items)) if wobble else pts
-        self.items.append(('line', p, t0, dur, w, col))
+        self.items.append(('line', p, t0, dur, max(1, int(round(w))), col))
         return t0 + dur
 
     def fill(self, poly, t0, col, dur=0.3):
@@ -222,6 +222,118 @@ def money_bag(dr, cx, cy, t0):
     t = dr.line([(cx - 30, cy - 50), (cx, cy - 30), (cx + 30, cy - 50)], t, 0.15, 6)
     dr.text((cx, cy + 22), '$', F('DejaVuSans-Bold.ttf', 70), t, INK, 0.2)
     return t + 0.2
+
+
+def heart(cx, cy, s):
+    pts = []
+    for i in range(41):
+        a = i / 40 * 2 * math.pi
+        x = 16 * math.sin(a) ** 3
+        y = -(13 * math.cos(a) - 5 * math.cos(2 * a) - 2 * math.cos(3 * a) - math.cos(4 * a))
+        pts.append((cx + x * s, cy + y * s))
+    return pts
+
+
+def star(cx, cy, r):
+    pts = []
+    for i in range(11):
+        a = math.radians(-90 + i * 36)
+        rr = r if i % 2 == 0 else r * 0.45
+        pts.append((cx + rr * math.cos(a), cy + rr * math.sin(a)))
+    return pts
+
+
+def car(dr, x, y, w, t0, col=(200, 30, 30), sport=True):
+    """Auto z boku; (x, y) = lewy dolny róg nadwozia."""
+    h = w * (0.22 if sport else 0.3)
+    body = [(x, y), (x, y - h * 0.55), (x + w * 0.25, y - h * 0.6), (x + w * 0.42, y - h), (x + w * 0.68, y - h),
+            (x + w * 0.85, y - h * 0.55), (x + w, y - h * 0.45), (x + w, y), (x, y)]
+    dr.fill(body, t0 + 0.4, col, 0.2)
+    dr.line(body, t0, 0.45, 6)
+    for cx in (x + w * 0.2, x + w * 0.8):
+        dr.fill(circle(cx, y, w * 0.09, n=16), t0 + 0.5, (40, 40, 40), 0.15)
+        dr.line(circle(cx, y, w * 0.09), t0 + 0.45, 0.2, 5)
+    dr.line([(x + w * 0.45, y - h * 0.92), (x + w * 0.66, y - h * 0.92), (x + w * 0.78, y - h * 0.58), (x + w * 0.33, y - h * 0.58), (x + w * 0.45, y - h * 0.92)],
+            t0 + 0.55, 0.2, 4)
+
+
+def globe(dr, cx, cy, r, t0, col=(60, 130, 200)):
+    dr.fill(circle(cx, cy, r, n=36), t0 + 0.35, (190, 225, 245), 0.2)
+    dr.line(circle(cx, cy, r), t0, 0.4, 6)
+    dr.line(circle(cx, cy, r * 0.45, 0, 360, 24, ry=r) , t0 + 0.4, 0.25, 3, col)
+    dr.line([(cx - r, cy), (cx + r, cy)], t0 + 0.55, 0.12, 3, col)
+    dr.line(circle(cx, cy, r * 0.8, 200, 340, 12, ry=r * 0.35), t0 + 0.6, 0.12, 3, col)
+
+
+def gamepad(dr, cx, cy, s, t0, col=(60, 60, 70)):
+    pts = [(cx - 110 * s, cy - 40 * s), (cx + 110 * s, cy - 40 * s), (cx + 140 * s, cy + 50 * s), (cx + 100 * s, cy + 70 * s),
+           (cx + 60 * s, cy + 30 * s), (cx - 60 * s, cy + 30 * s), (cx - 100 * s, cy + 70 * s), (cx - 140 * s, cy + 50 * s), (cx - 110 * s, cy - 40 * s)]
+    dr.fill(pts, t0 + 0.4, col, 0.2)
+    dr.line(pts, t0, 0.45, 6)
+    dr.line([(cx - 85 * s, cy), (cx - 45 * s, cy)], t0 + 0.55, 0.08, 6, (255, 255, 255))
+    dr.line([(cx - 65 * s, cy - 20 * s), (cx - 65 * s, cy + 20 * s)], t0 + 0.6, 0.08, 6, (255, 255, 255))
+    for i, (dx, dy) in enumerate(((55, -12), (80, 8))):
+        dr.fill(circle(cx + dx * s, cy + dy * s, 10 * s, n=10), t0 + 0.65 + i * 0.05, RED, 0.1)
+
+
+def brick(dr, x, y, w, t0, col=(215, 25, 25), studs=4):
+    h = w * 0.45
+    b = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
+    dr.fill(b, t0 + 0.3, col, 0.2)
+    dr.line(b + [b[0]], t0, 0.35, 5)
+    sw = w / studs
+    for i in range(studs):
+        st = [(x + sw * i + sw * 0.2, y), (x + sw * i + sw * 0.2, y - h * 0.25), (x + sw * i + sw * 0.8, y - h * 0.25), (x + sw * i + sw * 0.8, y)]
+        dr.fill(st, t0 + 0.4 + i * 0.04, col, 0.1)
+        dr.line(st, t0 + 0.35 + i * 0.04, 0.08, 4)
+
+
+def garage(dr, x, y, w, h, t0):
+    dr.line([(x, y + h), (x, y + h * 0.3), (x + w / 2, y), (x + w, y + h * 0.3), (x + w, y + h)], t0, 0.45, 6)
+    dr.line(rect(x + w * 0.15, y + h * 0.45, x + w * 0.85, y + h), t0 + 0.45, 0.25, 5)
+    for i in range(1, 4):
+        yy = y + h * 0.45 + (h * 0.55) * i / 4
+        dr.line([(x + w * 0.15, yy), (x + w * 0.85, yy)], t0 + 0.65 + i * 0.05, 0.06, 3)
+
+
+def books(dr, x, y, t0, n=4):
+    cols = [(200, 60, 60), (60, 120, 200), (230, 180, 50), (70, 160, 90), (150, 90, 180)]
+    for i in range(n):
+        b = [(x + (i % 2) * 10, y - i * 40), (x + 180 + (i % 2) * 10, y - i * 40), (x + 180 + (i % 2) * 10, y - i * 40 - 36), (x + (i % 2) * 10, y - i * 40 - 36)]
+        dr.fill(b, t0 + 0.15 + i * 0.12, cols[i % 5], 0.12)
+        dr.line(b + [b[0]], t0 + i * 0.12, 0.15, 5)
+
+
+def hook_text(dr, lines, col=INK):
+    """Duży napis od pierwszej klatki (haczyk). lines: [(tekst, rozmiar, kolor|None)]"""
+    y = 215
+    for i, (s, size, c) in enumerate(lines):
+        dr.text((W / 2, y), s, F('DejaVuSans-Bold.ttf', size), 0.0 + i * 0.25, c or col, 0.3)
+        y += size + 14
+    return y
+
+
+def title_scene(name, sub, col, size=100, under=RED):
+    dr = Drawing()
+    t = wt('Jestem') - 0.2
+    while F('DejaVuSans-Bold.ttf', size).getlength(name) > W - 80:
+        size -= 4
+    dr.text((W / 2, 560), name, F('DejaVuSans-Bold.ttf', size), t, col, 0.7)
+    dr.line([(140, 640), (580, 646)], t + 0.75, 0.3, 9, under)
+    dr.text((W / 2, 730), sub, F_TXT, wt('Narysuję'), INK, 0.5, hl=YEL)
+    return dr
+
+
+def year(dr, s, t):
+    dr.text((140, 210), s, F_YEAR, t - 0.1, INK, 0.4, hl=YEL)
+
+
+def build(name, hook, title, scenes):
+    """scenes: [(fn, słowo, n)] - scena startuje tuż przed n-tym wystąpieniem słowa."""
+    lst = [(0.0, hook(), False), (wt('Jestem') - 0.35, title(), False)]
+    for fn, w_, n in scenes:
+        lst.append((wt(w_, n) - 0.35, fn(), True))
+    run(name, lst)
 
 
 # ------------------------------------------------------------ napisy
