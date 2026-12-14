@@ -14,6 +14,19 @@ import requests
 REPO = "maqrato60/panel"
 BRANCH = "claude/confident-bardeen-w7qaxx"
 BASE = f"https://raw.githubusercontent.com/{REPO}/{quote(BRANCH, safe='')}/planer/"
+
+
+def base_for_latest_commit():
+    """Adres plików z najnowszego commita (omija kilkuminutowy cache GitHuba dla gałęzi)."""
+    try:
+        r = requests.get(f"https://api.github.com/repos/{REPO}/commits/{quote(BRANCH, safe='')}",
+                         headers={"Accept": "application/vnd.github.sha"}, timeout=10)
+        sha_ = r.text.strip()
+        if r.ok and len(sha_) == 40:
+            return f"https://raw.githubusercontent.com/{REPO}/{sha_}/planer/"
+    except Exception:
+        pass
+    return BASE
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKIP = {"start.bat", ".env"}
 
@@ -27,8 +40,9 @@ def sha(path):
 
 
 def main():
+    base = base_for_latest_commit()
     try:
-        r = requests.get(BASE + "pliki.txt", timeout=10)
+        r = requests.get(base + "pliki.txt", timeout=10)
         r.raise_for_status()
     except Exception as e:
         print(f"Aktualizacja pominięta (brak połączenia z GitHubem): {e.__class__.__name__}")
@@ -45,7 +59,7 @@ def main():
         if sha(dest) == digest:
             continue
         try:
-            f = requests.get(BASE + quote(rel), timeout=30)
+            f = requests.get(base + quote(rel), timeout=30)
             f.raise_for_status()
         except Exception:
             print(f"  nie udało się pobrać {rel}")
