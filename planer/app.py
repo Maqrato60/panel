@@ -374,7 +374,7 @@ def connections():
     accounts = {k: db.get_account(k) for k in PLATFORMS}
     defaults = {k: default_redirect(k) for k in PLATFORMS}
     return render_template("connections.html", accounts=accounts, defaults=defaults,
-                           tzname=db.get_setting("timezone", "Europe/Warsaw"))
+                           tzname=db.get_setting("timezone", "Europe/Warsaw"), db_path=db.DB_PATH)
 
 
 @app.route("/connections/<platform>/save", methods=["POST"])
