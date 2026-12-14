@@ -1,0 +1,84 @@
+#!/bin/bash
+# Instalacja planera na serwerze Ubuntu/Debian z automatycznym HTTPS (Caddy).
+# Użycie (na serwerze, w rozpakowanym folderze planer):  sudo bash deploy/install.sh planer.twojadomena.pl
+# Można uruchomić ponownie, żeby zaktualizować planer - dane w /opt/planer/data zostają.
+set -euo pipefail
+
+DOMAIN="${1:-}"
+if [ -z "$DOMAIN" ]; then echo "Podaj domenę, np.: sudo bash deploy/install.sh planer.twojadomena.pl"; exit 1; fi
+if [ "$(id -u)" != 0 ]; then echo "Uruchom przez sudo."; exit 1; fi
+SRC="$(cd "$(dirname "$0")/.." && pwd)"
+[ -f "$SRC/app.py" ] || { echo "Nie widzę app.py w $SRC"; exit 1; }
+
+echo "== Pakiety"
+apt-get update -q
+apt-get install -y -q python3 python3-venv rsync curl gpg debian-keyring debian-archive-keyring apt-transport-https
+if ! command -v caddy >/dev/null; then
+  curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+  curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list
+  apt-get update -q && apt-get install -y -q caddy
+fi
+
+echo "== Pliki planera"
+id planer >/dev/null 2>&1 || useradd --system --home-dir /opt/planer --shell /usr/sbin/nologin planer
+mkdir -p /opt/planer/app /opt/planer/data
+rsync -a --delete --exclude .venv --exclude data --exclude __pycache__ "$SRC/" /opt/planer/app/
+# jeśli obok leży folder data z komputera (hasło, klucze, połączenia) - przenieś go przy pierwszej instalacji
+if [ -d "$SRC/data" ] && [ ! -f /opt/planer/data/planer.db ]; then
+  echo "   przenoszę dane z $SRC/data"; rsync -a "$SRC/data/" /opt/planer/data/
+fi
+python3 -m venv /opt/planer/venv
+/opt/planer/venv/bin/pip install -q --upgrade pip
+/opt/planer/venv/bin/pip install -q -r /opt/planer/app/requirements.txt
+chown -R planer:planer /opt/planer
+chmod 700 /opt/planer/data
+
+echo "== Usługa systemd"
+cat > /etc/systemd/system/planer.service <<UNIT
+[Unit]
+Description=Planer filmów
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=planer
+WorkingDirectory=/opt/planer/app
+Environment=PLANER_DATA=/opt/planer/data
+Environment=PLANER_HOST=127.0.0.1
+Environment=PLANER_PORT=5000
+Environment=PLANER_PUBLIC_URL=https://$DOMAIN
+ExecStart=/opt/planer/venv/bin/python app.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable planer >/dev/null
+systemctl restart planer
+
+echo "== HTTPS (Caddy)"
+cat > /etc/caddy/Caddyfile <<CADDY
+$DOMAIN {
+	request_body {
+		max_size 4GB
+	}
+	reverse_proxy 127.0.0.1:5000 {
+		transport http {
+			read_timeout 10m
+			write_timeout 10m
+		}
+	}
+}
+CADDY
+systemctl reload caddy || systemctl restart caddy
+
+sleep 2
+if systemctl is-active --quiet planer; then
+  echo
+  echo "Gotowe: https://$DOMAIN"
+  echo "Logi:   journalctl -u planer -f"
+else
+  echo "Planer nie wystartował - zobacz: journalctl -u planer -n 50"; exit 1
+fi

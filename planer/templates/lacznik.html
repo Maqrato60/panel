@@ -42,9 +42,35 @@ Podłączone platformy: <b>{{ connected|join(', ') or 'żadna (najpierw zakładk
     {% endif %}
   </section>
 
+  <section class="card conn" id="cloud">
+    <div class="conn-head">
+      <b>2. Claude w chmurze (planer na serwerze)</b>
+      {% if public_url and api_token %}<span class="ok-badge">● gotowe</span>{% else %}<span class="off-badge">○ niegotowe</span>{% endif %}
+    </div>
+    {% if not public_url %}
+      <p class="muted">Działa, gdy planer stoi na serwerze z adresem https (zmienna <code>PLANER_PUBLIC_URL</code>,
+      instrukcja w <code>planer/deploy/README.md</code>). Teraz planer działa lokalnie, więc Claude z chmury go nie widzi.</p>
+    {% else %}
+      <p class="muted">Claude z chmury łączy się z planerem przez API, na klucz.</p>
+      <ol>
+        <li>Napisz Claude'owi w czacie adres serwera: <code class="copy">{{ api_host }}</code></li>
+        <li>Claude pokaże bezpieczny formularz na klucz API. Wklej tam klucz z „Pokaż klucz” poniżej.
+            <b>Nie wklejaj klucza do czatu.</b></li>
+        <li>Rodzaj klucza: <b>Bearer</b>, nagłówek <b>Authorization</b>.</li>
+      </ol>
+      {% if api_token %}
+      <details><summary>Pokaż klucz</summary><pre class="code">{{ api_token }}</pre></details>
+      {% else %}
+      <form method="post" action="{{ url_for('lacznik_token') }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><button class="primary">Wygeneruj klucz API</button>
+      </form>
+      {% endif %}
+    {% endif %}
+  </section>
+
   <section class="card conn" id="api">
     <div class="conn-head">
-      <b>2. Wtyczka dla Claude na tym komputerze</b>
+      <b>3. Wtyczka dla Claude na Twoim komputerze</b>
       {% if api_token %}<span class="ok-badge">● API włączone</span>{% else %}<span class="off-badge">○ API wyłączone</span>{% endif %}
     </div>
     <p class="muted">Dla Claude Desktop albo Claude Code uruchomionego <b>na tym komputerze</b>.

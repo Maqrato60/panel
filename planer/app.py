@@ -28,6 +28,8 @@ from platforms import PLATFORMS
 DRYRUN = os.environ.get("PLANER_DRYRUN") == "1"   # tryb testowy: nic nie wysyła naprawdę
 HOST = os.environ.get("PLANER_HOST", "127.0.0.1")  # domyślnie tylko z tego komputera
 PORT = int(os.environ.get("PLANER_PORT", "5000"))
+# Tryb serwera: publiczny adres https, pod którym planer stoi za serwerem proxy (np. Caddy).
+PUBLIC_URL = os.environ.get("PLANER_PUBLIC_URL", "").rstrip("/")
 ALLOWED_EXT = {".mp4", ".mov", ".webm", ".m4v"}
 MAX_ATTEMPTS = 3
 
@@ -48,6 +50,10 @@ app.config.update(
     SESSION_COOKIE_SAMESITE="Lax",
     PERMANENT_SESSION_LIFETIME=timedelta(days=30),
 )
+if PUBLIC_URL:
+    from werkzeug.middleware.proxy_fix import ProxyFix
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+    app.config["SESSION_COOKIE_SECURE"] = PUBLIC_URL.startswith("https://")
 
 
 # ---------- czas ----------
@@ -289,6 +295,14 @@ def target_run_at(platform, publish_at):
     return publish_at
 
 
+def video_path(post):
+    """Plik filmu; po przeniesieniu folderu data na inny komputer szuka go w data/uploads."""
+    p = post["file_path"]
+    if p and os.path.exists(p):
+        return p
+    return os.path.join(db.UPLOAD_DIR, os.path.basename((p or "").replace("\\", "/")))
+
+
 def get_post_or_404(pid):
     p = db.q("SELECT * FROM posts WHERE id=?", (pid,), one=True)
     if not p:
@@ -316,7 +330,7 @@ def post_delete(pid):
     db.run("DELETE FROM targets WHERE post_id=?", (pid,))
     db.run("DELETE FROM posts WHERE id=?", (pid,))
     try:
-        os.remove(p["file_path"])
+        os.remove(video_path(p))
     except OSError:
         pass
     flash("Usunięto z planera.", "ok")
@@ -339,15 +353,19 @@ def target_retry(tid):
 @app.route("/media/<int:pid>")
 def media(pid):
     p = get_post_or_404(pid)
-    if not os.path.exists(p["file_path"]):
+    if not os.path.exists(video_path(p)):
         abort(404)
-    return send_file(p["file_path"], conditional=True)
+    return send_file(video_path(p), conditional=True)
 
 
 # ---------- połączenia ----------
+def base_url():
+    return PUBLIC_URL or request.host_url.rstrip("/")
+
+
 def default_redirect(platform):
     if platform == "youtube":
-        return request.host_url.rstrip("/") + url_for("oauth_callback", platform="youtube")
+        return base_url() + url_for("oauth_callback", platform="youtube")
     return ""
 
 
@@ -466,12 +484,13 @@ def lacznik_page():
         mcp_cfg = _json.dumps({"mcpServers": {"planer": {
             "command": sys.executable or "python",
             "args": [MCP_SCRIPT],
-            "env": {"PLANER_URL": f"http://127.0.0.1:{PORT}", "PLANER_TOKEN": tok}}}},
+            "env": {"PLANER_URL": PUBLIC_URL or f"http://127.0.0.1:{PORT}", "PLANER_TOKEN": tok}}}},
             indent=2, ensure_ascii=False)
     return render_template("lacznik.html", enabled=lacznik.enabled(),
                            repo=lacznik.cfg("gh_repo"), branch=lacznik.cfg("gh_branch"),
                            queue=lacznik.cfg("gh_queue"), has_gh_token=bool(db.get_setting("gh_token")),
-                           last=lacznik.last(), api_token=tok, mcp_cfg=mcp_cfg,
+                           last=lacznik.last(), api_token=tok, mcp_cfg=mcp_cfg, public_url=PUBLIC_URL,
+                           api_host=urlparse(PUBLIC_URL).hostname if PUBLIC_URL else None,
                            connected=connected_platforms())
 
 
@@ -595,6 +614,8 @@ def process(t):
     scheduled = mod.UPLOADS_EARLY and publish_at > utcnow() + timedelta(minutes=10)
     log.info("Wysyłam post %s na %s (planowany=%s)", post["id"], t["platform"], scheduled)
     try:
+        post = dict(post)
+        post["file_path"] = video_path(post)
         if not os.path.exists(post["file_path"]):
             raise RuntimeError("Brak pliku z filmem na dysku.")
         if DRYRUN:
@@ -640,5 +661,11 @@ def start_worker():
 
 if __name__ == "__main__":
     start_worker()
-    print(f"\n  Planer działa:  http://localhost:{PORT}\n  (zamknij to okno, żeby wyłączyć)\n")
-    app.run(host=HOST, port=PORT, debug=False, threaded=True)
+    print(f"\n  Planer działa:  {PUBLIC_URL or f'http://localhost:{PORT}'}\n  (zamknij to okno, żeby wyłączyć)\n")
+    try:
+        from waitress import serve   # serwer produkcyjny (na serwerze)
+    except ImportError:
+        app.run(host=HOST, port=PORT, debug=False, threaded=True)
+    else:
+        serve(app, host=HOST, port=PORT, threads=8, max_request_body_size=4 * 1024 ** 3,
+              channel_timeout=600, ident="planer")
