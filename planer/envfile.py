@@ -1,14 +1,16 @@
 """Klucze aplikacji z pliku .env (zamiast wpisywania ich na stronie).
 
-Plik leży obok folderu z danymi: na Windowsie Dokumenty\\Planer\\.env,
-na serwerze /opt/planer/.env. Planer sam go tworzy (pusty) przy starcie.
+Plik leży w folderze programu, obok start.bat i app.py.
+Planer sam go tworzy (pusty) przy starcie.
 Zmiany w pliku są wczytywane same, bez restartu.
 """
 import os
 
 import db
 
-PATH = os.environ.get("PLANER_ENV") or os.path.join(os.path.dirname(os.path.abspath(db.DATA_DIR)), ".env")
+_HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+_OLD = os.path.join(os.path.dirname(os.path.abspath(db.DATA_DIR)), ".env")  # poprzednie miejsce
+PATH = os.environ.get("PLANER_ENV") or (_OLD if os.path.exists(_OLD) and not os.path.exists(_HERE) else _HERE)
 
 # zmienna w .env -> (platforma, pole w bazie)
 KEYS = {

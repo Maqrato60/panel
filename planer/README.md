@@ -34,7 +34,7 @@ Otworzy się http://localhost:5000. Przy pierwszym wejściu ustawiasz hasło, a 
 - Planer nasłuchuje tylko na `127.0.0.1`, więc z innych urządzeń nie da się wejść.
   Jeśli chcesz wchodzić np. z telefonu w tej samej sieci: `PLANER_HOST=0.0.0.0`
   (na własne ryzyko; hasło dalej obowiązuje).
-- Klucze, tokeny i filmy leżą na Windowsie w `Dokumenty\Planer\data` (na Linuksie/serwerze w `planer/data/` lub `PLANER_DATA`). Nie wrzucaj tego folderu nigdzie. Planer zawsze uruchamiaj z rozpakowanego folderu, nie prosto z ZIP-a.
+- Klucze aplikacji wpisujesz w pliku `.env` obok `start.bat` (planer sam go tworzy). Tokeny i filmy leżą na Windowsie w `Dokumenty\Planer\data` (na Linuksie/serwerze w `planer/data/` lub `PLANER_DATA`). Nie wrzucaj tego folderu nigdzie. Planer zawsze uruchamiaj z rozpakowanego folderu, nie prosto z ZIP-a.
 - `PLANER_DRYRUN=1` włącza tryb testowy, w którym nic nie jest naprawdę wysyłane.
 
 ## Łącznik z Claude (zakładka „Łącznik”)

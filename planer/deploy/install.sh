@@ -22,7 +22,7 @@ fi
 echo "== Pliki planera"
 id planer >/dev/null 2>&1 || useradd --system --home-dir /opt/planer --shell /usr/sbin/nologin planer
 mkdir -p /opt/planer/app /opt/planer/data
-rsync -a --delete --exclude .venv --exclude data --exclude __pycache__ "$SRC/" /opt/planer/app/
+rsync -a --delete --exclude .venv --exclude data --exclude __pycache__ --exclude .env "$SRC/" /opt/planer/app/
 # jeśli obok leży folder data z komputera (hasło, klucze, połączenia) - przenieś go przy pierwszej instalacji
 if [ -d "$SRC/data" ] && [ ! -f /opt/planer/data/planer.db ]; then
   echo "   przenoszę dane z $SRC/data"; rsync -a "$SRC/data/" /opt/planer/data/
