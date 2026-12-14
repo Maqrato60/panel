@@ -14,13 +14,20 @@ if not errorlevel 1 (
   exit /b
 )
 
-rem Dane trzymamy w stalym miejscu: %LOCALAPPDATA%\Planer\data
-rem (nie zgina przy restarcie ani po pobraniu nowej wersji ZIP-a).
-set "PLANER_DATA=%LOCALAPPDATA%\Planer\data"
+rem Dane (hasla, klucze, polaczenia, filmy) trzymamy w Dokumentach:
+rem Dokumenty\Planer\data - nie zgina przy restarcie ani po nowym ZIP-ie.
+for /f "usebackq delims=" %%D in (`powershell -NoProfile -Command "[Environment]::GetFolderPath('MyDocuments')"`) do set "DOCS=%%D"
+if not defined DOCS set "DOCS=%USERPROFILE%\Documents"
+set "PLANER_DATA=%DOCS%\Planer\data"
+if not exist "%PLANER_DATA%\planer.db" if exist "%LOCALAPPDATA%\Planer\data\planer.db" (
+  echo Przenosze dane do %PLANER_DATA% ...
+  xcopy /e /i /y /q "%LOCALAPPDATA%\Planer\data" "%PLANER_DATA%" >nul
+)
 if not exist "%PLANER_DATA%\planer.db" if exist "data\planer.db" (
-  echo Przenosze dotychczasowe dane do %PLANER_DATA% ...
+  echo Przenosze dane do %PLANER_DATA% ...
   xcopy /e /i /y /q "data" "%PLANER_DATA%" >nul
 )
+echo Dane planera: %PLANER_DATA%
 
 if not exist .venv (
   echo Pierwsze uruchomienie - instaluje biblioteki...
