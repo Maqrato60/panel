@@ -271,6 +271,8 @@ def i_flag(dr, x, y, s, t, c):
         for i, col in enumerate(c):
             hh = h / len(c)
             dr.fill(box(x, y - h / 2 + hh * (i + 0.5), w, hh), t + 0.2 + i * 0.1, col, 0.15)
+    elif isinstance(c[0], int):
+        dr.fill(box(x, y, w, h), t + 0.2, c, 0.2)
     else:
         bg, cr = c
         dr.fill(box(x, y, w, h), t + 0.2, bg, 0.2)
