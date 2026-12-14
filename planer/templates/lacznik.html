@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Łącznik z Claude</h1>
+<p class="muted lead">Dwa sposoby, żeby Claude wrzucał filmy do planera bez Ciebie.
+Podłączone platformy: <b>{{ connected|join(', ') or 'żadna (najpierw zakładka Połączenia)' }}</b>.</p>
+
+<div class="conns">
+  <section class="card conn" id="github">
+    <div class="conn-head">
+      <b>1. Kolejka na GitHubie</b>
+      {% if enabled %}<span class="ok-badge">● włączony</span>{% else %}<span class="off-badge">○ wyłączony</span>{% endif %}
+    </div>
+    <p class="muted">Claude z chmury wrzuca filmy i plik <code>{{ queue }}</code> do Twojego repo.
+    Planer co 10 minut sprawdza ten plik i sam planuje nowe filmy. Każdy wpis importuje się tylko raz,
+    a wpisy z minionym terminem są pomijane.</p>
+    <p class="warn">Kto może wrzucać do tego repo, ten może planować posty na Twoje konta. Ustaw tu tylko swoje repo.</p>
+    <form method="post" action="{{ url_for('lacznik_save') }}" class="keys">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label class="check"><input type="checkbox" name="enabled" value="1" {{ 'checked' if enabled }}> Sprawdzaj kolejkę automatycznie</label>
+      <label>Repozytorium (właściciel/nazwa) <input name="repo" value="{{ repo }}"></label>
+      <label>Gałąź <input name="branch" value="{{ branch }}"></label>
+      <label>Plik kolejki <input name="queue" value="{{ queue }}"></label>
+      <label>Token GitHub (tylko dla prywatnego repo)
+        <input name="gh_token" type="password" autocomplete="off"
+               placeholder="{{ '•••••• (zapisany, wpisz by zmienić)' if has_gh_token else 'puste = repo publiczne' }}"></label>
+      {% if has_gh_token %}<label class="check"><input type="checkbox" name="gh_token_clear" value="1"> Usuń zapisany token</label>{% endif %}
+      <button>Zapisz</button>
+    </form>
+    <div class="row">
+      <form method="post" action="{{ url_for('lacznik_sync') }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><button class="primary">Sprawdź teraz</button>
+      </form>
+    </div>
+    {% if last %}
+    <div class="last">
+      <p class="muted">Ostatnie sprawdzenie: {{ last.at|local }}</p>
+      {% for a in last.added %}<div class="flash ok">+ {{ a }}</div>{% endfor %}
+      {% for a in last.skipped %}<div class="flash">– {{ a }}</div>{% endfor %}
+      {% for a in last.errors %}<div class="flash error">! {{ a }}</div>{% endfor %}
+      {% if not (last.added or last.skipped or last.errors) %}<p class="muted">Nic nowego.</p>{% endif %}
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="card conn" id="api">
+    <div class="conn-head">
+      <b>2. Wtyczka dla Claude na tym komputerze</b>
+      {% if api_token %}<span class="ok-badge">● API włączone</span>{% else %}<span class="off-badge">○ API wyłączone</span>{% endif %}
+    </div>
+    <p class="muted">Dla Claude Desktop albo Claude Code uruchomionego <b>na tym komputerze</b>.
+    Claude dostaje narzędzia: stan planera, lista postów, zaplanuj film, sprawdź kolejkę.</p>
+    {% if api_token %}
+      <ol>
+        <li>Otwórz Claude Desktop → <b>Settings → Developer → Edit Config</b>
+            (plik <code>claude_desktop_config.json</code>).</li>
+        <li>Wklej to (albo dopisz sekcję <code>planer</code> do istniejących <code>mcpServers</code>):
+          <pre class="code">{{ mcp_cfg }}</pre></li>
+        <li>Zrestartuj Claude Desktop. Planer musi być włączony.</li>
+        <li>W Claude Code: <code>claude mcp add planer -e PLANER_TOKEN=… -- python "ścieżka/do/claude_mcp.py"</code>.</li>
+      </ol>
+      <p class="warn">Klucz daje pełny dostęp do planowania. Nie wklejaj go nigdzie poza ten plik konfiguracyjny.</p>
+    {% endif %}
+    <div class="row">
+      <form method="post" action="{{ url_for('lacznik_token') }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="primary">{{ 'Wygeneruj nowy klucz' if api_token else 'Włącz API i wygeneruj klucz' }}</button>
+      </form>
+      {% if api_token %}
+      <form method="post" action="{{ url_for('lacznik_token') }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="off" value="1">
+        <button class="ghost">Wyłącz API</button>
+      </form>
+      {% endif %}
+    </div>
+  </section>
+</div>
+{% endblock %}

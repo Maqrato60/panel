@@ -2,8 +2,10 @@
 
 Uruchom:  python app.py   i otwórz  http://localhost:5000
 """
+import hmac
 import logging
 import os
+import sys
 import secrets
 import threading
 import time
@@ -14,12 +16,13 @@ from functools import wraps
 from zoneinfo import ZoneInfo
 from urllib.parse import urlparse, parse_qs
 
-from flask import (Flask, abort, flash, redirect, render_template, request,
+from flask import (Flask, abort, flash, jsonify, redirect, render_template, request,
                    send_file, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
 import db
+import lacznik
 from platforms import PLATFORMS
 
 DRYRUN = os.environ.get("PLANER_DRYRUN") == "1"   # tryb testowy: nic nie wysyła naprawdę
@@ -90,8 +93,18 @@ def day_filter(s):
 OPEN_ENDPOINTS = {"login", "setup", "static"}
 
 
+def api_ok():
+    tok = db.get_setting("api_token")
+    sent = request.headers.get("Authorization", "")
+    return bool(tok) and hmac.compare_digest(sent.encode(), f"Bearer {tok}".encode())
+
+
 @app.before_request
 def guard():
+    if request.path.startswith("/api/"):
+        if not api_ok():
+            return jsonify(error="Zły albo brak klucza API (zakładka Łącznik)."), 401
+        return None
     if request.endpoint in OPEN_ENDPOINTS:
         if request.method == "POST":
             check_csrf()
@@ -238,17 +251,35 @@ def create_post():
 
     stored = os.path.join(db.UPLOAD_DIR, uuid.uuid4().hex + ext)
     f.save(stored)
-    pid = db.run("INSERT INTO posts(title,description,file_path,file_name,publish_at,created_at) VALUES(?,?,?,?,?,?)",
-                 (request.form.get("title", "").strip(), request.form.get("description", "").strip(),
-                  stored, secure_filename(f.filename) or "film" + ext, iso(publish_at), iso(now)))
-    for p in chosen:
-        db.run("INSERT INTO targets(post_id,platform,status,run_at,updated_at) VALUES(?,?,?,?,?)",
-               (pid, p, "waiting", iso(target_run_at(p, publish_at)), iso(now)))
+    schedule(stored, secure_filename(f.filename) or "film" + ext, request.form.get("title", "").strip(),
+             request.form.get("description", "").strip(), publish_at, chosen)
     when_txt = "teraz" if publish_at <= now + timedelta(minutes=1) else \
         publish_at.astimezone(tz()).strftime("%d.%m o %H:%M")
     flash(f"Zaplanowano: {when_txt} → " + ", ".join(PLATFORMS[p].NAME for p in chosen), "ok")
-    WAKE.set()
     return back()
+
+
+def schedule(file_path, file_name, title, description, publish_at, platforms):
+    """Dodaje film do planera (używane przez formularz, API i łącznik z GitHubem)."""
+    now = utcnow()
+    publish_at = max(publish_at, now)
+    pid = db.run("INSERT INTO posts(title,description,file_path,file_name,publish_at,created_at) VALUES(?,?,?,?,?,?)",
+                 (title, description, file_path, file_name, iso(publish_at), iso(now)))
+    for p in platforms:
+        db.run("INSERT INTO targets(post_id,platform,status,run_at,updated_at) VALUES(?,?,?,?,?)",
+               (pid, p, "waiting", iso(target_run_at(p, publish_at)), iso(now)))
+    WAKE.set()
+    return pid
+
+
+def connected_platforms():
+    if DRYRUN:
+        return list(PLATFORMS)
+    return [p for p in PLATFORMS if (db.get_account(p) and db.get_account(p)["access_token"])]
+
+
+def run_sync():
+    return lacznik.sync(schedule, connected_platforms, tz(), utcnow)
 
 
 def target_run_at(platform, publish_at):
@@ -422,6 +453,122 @@ def settings():
     return redirect(url_for("connections"))
 
 
+# ---------- łącznik (GitHub) i API dla Claude ----------
+MCP_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "claude_mcp.py")
+
+
+@app.route("/lacznik")
+def lacznik_page():
+    tok = db.get_setting("api_token")
+    mcp_cfg = None
+    if tok:
+        import json as _json
+        mcp_cfg = _json.dumps({"mcpServers": {"planer": {
+            "command": sys.executable or "python",
+            "args": [MCP_SCRIPT],
+            "env": {"PLANER_URL": f"http://127.0.0.1:{PORT}", "PLANER_TOKEN": tok}}}},
+            indent=2, ensure_ascii=False)
+    return render_template("lacznik.html", enabled=lacznik.enabled(),
+                           repo=lacznik.cfg("gh_repo"), branch=lacznik.cfg("gh_branch"),
+                           queue=lacznik.cfg("gh_queue"), has_gh_token=bool(db.get_setting("gh_token")),
+                           last=lacznik.last(), api_token=tok, mcp_cfg=mcp_cfg,
+                           connected=connected_platforms())
+
+
+@app.route("/lacznik/save", methods=["POST"])
+def lacznik_save():
+    repo = request.form.get("repo", "").strip()
+    if repo and (repo.count("/") != 1 or " " in repo):
+        flash("Repozytorium wpisz jako właściciel/nazwa, np. maqrato60/panel.", "error")
+        return redirect(url_for("lacznik_page"))
+    db.set_setting("gh_enabled", "1" if request.form.get("enabled") else "0")
+    for key, field in (("gh_repo", "repo"), ("gh_branch", "branch"), ("gh_queue", "queue")):
+        val = request.form.get(field, "").strip()
+        db.set_setting(key, val or lacznik.DEFAULTS[key])
+    if request.form.get("gh_token", "").strip():
+        db.set_setting("gh_token", request.form["gh_token"].strip())
+    if request.form.get("gh_token_clear"):
+        db.set_setting("gh_token", "")
+    flash("Zapisano ustawienia łącznika." + (" Sprawdzam kolejkę co 10 minut." if lacznik.enabled() else ""), "ok")
+    WAKE.set()
+    return redirect(url_for("lacznik_page"))
+
+
+@app.route("/lacznik/sync", methods=["POST"])
+def lacznik_sync():
+    res = run_sync()
+    msg = f"Kolejka sprawdzona: dodano {len(res['added'])}, pominięto {len(res['skipped'])}"
+    flash(msg + (f", błędy: {len(res['errors'])}" if res["errors"] else "") + ".",
+          "error" if res["errors"] else "ok")
+    return redirect(url_for("lacznik_page"))
+
+
+@app.route("/lacznik/token", methods=["POST"])
+def lacznik_token():
+    if request.form.get("off"):
+        db.set_setting("api_token", "")
+        flash("API wyłączone.", "ok")
+    else:
+        db.set_setting("api_token", secrets.token_urlsafe(32))
+        flash("Nowy klucz API gotowy. Stary przestał działać.", "ok")
+    return redirect(url_for("lacznik_page"))
+
+
+def post_json(p, targets):
+    return {"id": p["id"], "title": p["title"], "publish_at": p["publish_at"],
+            "publish_at_local": parse(p["publish_at"]).astimezone(tz()).strftime("%Y-%m-%d %H:%M"),
+            "targets": [{"platform": t["platform"], "status": t["status"], "url": t["url"], "result": t["result"]}
+                        for t in targets]}
+
+
+@app.route("/api/status")
+def api_status():
+    return jsonify(connected=connected_platforms(), timezone=db.get_setting("timezone", "Europe/Warsaw"),
+                   dryrun=DRYRUN, github_sync=lacznik.enabled(), last_sync=lacznik.last())
+
+
+@app.route("/api/posts", methods=["GET"])
+def api_posts():
+    upcoming, history = load_posts()
+    return jsonify(upcoming=[post_json(p, p["targets"]) for p in upcoming],
+                   history=[post_json(p, p["targets"]) for p in history])
+
+
+@app.route("/api/posts", methods=["POST"])
+def api_create():
+    f = request.files.get("video")
+    if not f or not f.filename:
+        return jsonify(error="Brak pliku (pole „video”)."), 400
+    ext = os.path.splitext(f.filename)[1].lower()
+    if ext not in ALLOWED_EXT:
+        return jsonify(error="Obsługiwane pliki: mp4, mov, webm, m4v."), 400
+    conn = connected_platforms()
+    want = [p.strip() for p in request.form.get("platforms", "").split(",") if p.strip()] or conn
+    bad = [p for p in want if p not in conn]
+    if bad:
+        return jsonify(error="Niepodłączone albo nieznane platformy: " + ", ".join(bad), connected=conn), 400
+    if not want:
+        return jsonify(error="Żadna platforma nie jest podłączona."), 400
+    when = request.form.get("publish_at", "").strip()
+    try:
+        publish_at = utcnow() if not when or when == "now" else lacznik._parse_when(when, tz())
+    except ValueError:
+        return jsonify(error="Zła data. Użyj formatu RRRR-MM-DDTGG:MM, np. 2026-12-19T18:00."), 400
+    if publish_at < utcnow() - timedelta(minutes=1):
+        return jsonify(error="Ta godzina już minęła."), 400
+    stored = os.path.join(db.UPLOAD_DIR, uuid.uuid4().hex + ext)
+    f.save(stored)
+    pid = schedule(stored, secure_filename(f.filename) or "film" + ext, request.form.get("title", "").strip()[:100],
+                   request.form.get("description", "").strip()[:5000], publish_at, want)
+    p = db.q("SELECT * FROM posts WHERE id=?", (pid,), one=True)
+    return jsonify(ok=True, post=post_json(p, db.q("SELECT * FROM targets WHERE post_id=?", (pid,)))), 201
+
+
+@app.route("/api/sync", methods=["POST"])
+def api_sync():
+    return jsonify(run_sync())
+
+
 # ---------- wysyłanie w tle ----------
 WAKE = threading.Event()
 
@@ -479,6 +626,8 @@ def worker():
                        (iso(utcnow()),))
             for t in due:
                 process(t)
+            if lacznik.due(utcnow):
+                run_sync()
         except Exception:  # noqa: BLE001
             log.error("Błąd planera:\n%s", traceback.format_exc())
         WAKE.wait(15)

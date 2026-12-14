@@ -156,3 +156,10 @@ details li { margin-bottom: 6px; }
 .warn { color: var(--warn); font-size: 13px; }
 .keys button { margin-bottom: 14px; }
 .paste { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+
+/* łącznik */
+label.check { display: flex; flex-direction: row; align-items: center; gap: 8px; }
+label.check input { width: auto; }
+pre.code { background: #111; color: #e8e8e8; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 12px; white-space: pre; }
+.last { margin-top: 12px; }
+.last .flash { margin: 6px 0; }

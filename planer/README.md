@@ -36,3 +36,21 @@ Otworzy się http://localhost:5000. Przy pierwszym wejściu ustawiasz hasło, a 
   (na własne ryzyko; hasło dalej obowiązuje).
 - Klucze, tokeny i filmy leżą w `planer/data/`. Nie wrzucaj tego folderu nigdzie.
 - `PLANER_DRYRUN=1` włącza tryb testowy, w którym nic nie jest naprawdę wysyłane.
+
+## Łącznik z Claude (zakładka „Łącznik”)
+
+**1. Kolejka na GitHubie** – Claude w chmurze wrzuca filmy i plik `kolejka/kolejka.json` do Twojego repo,
+a planer co 10 minut go sprawdza i sam planuje nowe wpisy.
+- Zaznacz „Sprawdzaj kolejkę automatycznie” i kliknij „Zapisz” (repo i gałąź są już wpisane).
+- „Sprawdź teraz” pobiera kolejkę od razu.
+- Każdy wpis (`id`) importuje się raz. Wpisy z minionym terminem są pomijane.
+- Format wpisu: `{"id", "file", "title", "description", "publish_at": "2026-12-19T18:00", "platforms": [...]}`.
+  Bez `platforms` film idzie na wszystkie podłączone konta.
+
+**2. Wtyczka MCP dla Claude na Twoim komputerze** (Claude Desktop / Claude Code)
+- Kliknij „Włącz API i wygeneruj klucz” i skopiuj gotową konfigurację do `claude_desktop_config.json`.
+- Claude dostaje narzędzia: `planer_status`, `planer_list`, `planer_schedule`, `planer_sync`.
+- Plik wtyczki: `claude_mcp.py` (bez dodatkowych bibliotek).
+
+API (dla własnych skryptów), nagłówek `Authorization: Bearer <klucz>`:
+`GET /api/status`, `GET /api/posts`, `POST /api/posts` (multipart: `video`, `title`, `description`, `publish_at`, `platforms`), `POST /api/sync`.

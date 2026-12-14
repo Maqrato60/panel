@@ -34,6 +34,12 @@ CREATE TABLE IF NOT EXISTS targets (
     result TEXT, url TEXT,
     updated_at TEXT
 );
+CREATE TABLE IF NOT EXISTS imports (   -- wpisy z kolejki na GitHubie, które już obsłużono
+    id TEXT PRIMARY KEY,
+    post_id INTEGER,
+    note TEXT,
+    imported_at TEXT
+);
 """
 
 
