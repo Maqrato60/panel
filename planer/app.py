@@ -33,6 +33,7 @@ PORT = int(os.environ.get("PLANER_PORT", "5000"))
 PUBLIC_URL = os.environ.get("PLANER_PUBLIC_URL", "").rstrip("/")
 ALLOWED_EXT = {".mp4", ".mov", ".webm", ".m4v"}
 MAX_ATTEMPTS = 3
+EARLY_UPLOAD = timedelta(hours=int(os.environ.get("PLANER_EARLY_HOURS", "24")))
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("planer")
@@ -332,9 +333,11 @@ def run_sync():
 
 
 def target_run_at(platform, publish_at):
-    """YouTube wysyłamy od razu (sam upubliczni o czasie), resztę dokładnie o godzinie."""
+    """YouTube wysyłamy ~doba przed publikacją (sam upubliczni o czasie), resztę dokładnie o godzinie.
+    Nie wcześniej, bo limit API YouTube to ok. 6 wysyłek dziennie - przy długiej kolejce
+    wysłanie wszystkiego naraz skończyłoby się błędem „quotaExceeded”."""
     if PLATFORMS[platform].UPLOADS_EARLY and publish_at > utcnow() + timedelta(minutes=15):
-        return utcnow()
+        return max(utcnow(), publish_at - EARLY_UPLOAD)
     return publish_at
 
 
@@ -674,7 +677,12 @@ def process(t):
     except Exception as e:  # noqa: BLE001
         log.error("Błąd %s: %s\n%s", t["platform"], e, traceback.format_exc())
         attempts = (t["attempts"] or 0) + 1
-        if attempts < MAX_ATTEMPTS:
+        if "quota" in str(e).lower():
+            # dzienny limit API wyczerpany - to nie błąd filmu, spróbuj za 3 h (bez liczenia próby)
+            db.run("UPDATE targets SET status='waiting', run_at=?, result=?, updated_at=? WHERE id=?",
+                   (iso(utcnow() + timedelta(hours=3)), f"Limit API na dziś wyczerpany, ponowię za 3 h: {e}",
+                    iso(utcnow()), t["id"]))
+        elif attempts < MAX_ATTEMPTS:
             db.run("UPDATE targets SET status='waiting', attempts=?, run_at=?, result=?, updated_at=? WHERE id=?",
                    (attempts, iso(utcnow() + timedelta(minutes=5)),
                     f"Próba {attempts}/{MAX_ATTEMPTS} nieudana, ponowię za 5 min: {e}", iso(utcnow()), t["id"]))
