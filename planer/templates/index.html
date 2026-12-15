@@ -5,7 +5,7 @@
     <span class="pf pf-{{ t.platform }}">{{ platforms[t.platform].NAME }}</span>
     <span class="st">{{ STATUS[t.status] }}</span>
     {% if t.status == 'waiting' and t.run_at != p.publish_at and t.run_at < p.publish_at %}
-      <span class="hint">wyśle od razu, YouTube upubliczni o czasie</span>
+      <span class="hint">wyśle dzień przed, YouTube upubliczni o czasie</span>
     {% endif %}
     {% if t.url and t.status == 'done' %}<a href="{{ t.url }}" target="_blank" rel="noopener">otwórz ↗</a>{% endif %}
     {% if t.result %}<span class="res">{{ t.result }}</span>{% endif %}

@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Filmiki</h1>
+<p class="muted lead">Filmy czekają tutaj na serwerze – nic nie idzie na YouTube ani TikToka, dopóki nie klikniesz
+<b>Wrzuć teraz</b> albo <b>Zaplanuj</b>.</p>
+
+<section class="card lib-up">
+  <label class="drop" id="drop">
+    <input type="file" id="files" multiple accept="video/mp4,video/quicktime,video/webm,.m4v">
+    <span class="drop-txt" id="droptxt"><b>Przeciągnij filmy</b><br>albo kliknij, żeby wybrać – trafią na serwer<br><small>mp4 / mov / webm</small></span>
+  </label>
+  <div class="progress" id="progress"><div></div></div>
+  <p class="small" id="status"></p>
+</section>
+
+<h2>Na serwerze <span class="count">{{ items|length }}</span></h2>
+{% if not items %}<p class="empty">Na razie pusto – wrzuć filmy wyżej.</p>{% endif %}
+{% if items and not connected.values()|select|list and not dryrun %}
+  <p class="muted small">Żeby wrzucać, najpierw <a href="{{ url_for('connections') }}">podłącz konta</a>.</p>
+{% endif %}
+
+<div class="lib">
+{% for it in items %}
+  <form class="card lib-item" id="f{{ it.id }}" method="post" action="{{ url_for('filmiki_wrzuc', lid=it.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <video src="{{ url_for('filmiki_podglad', lid=it.id) }}#t=1" preload="metadata" controls playsinline></video>
+    <div class="lib-body">
+      <label>Tytuł <input name="title" maxlength="100" value="{{ it.title or '' }}"></label>
+      <label>Opis i hasztagi <textarea name="description" rows="3">{{ it.description or '' }}</textarea></label>
+      <div class="pfs">
+        {% for key, mod in platforms.items() %}
+          <label class="pfchk pf-{{ key }} {{ '' if connected[key] or dryrun else 'off' }}">
+            <input type="checkbox" name="pf_{{ key }}" {{ 'checked' if connected[key] or dryrun }} {{ '' if connected[key] or dryrun else 'disabled' }}>
+            <span>{{ mod.NAME }}</span>
+            <small>{{ accounts[key].account_name if connected[key] else ('test' if dryrun else 'niepodłączony') }}</small>
+          </label>
+        {% endfor %}
+      </div>
+      <div class="row">
+        <button class="primary" name="mode" value="now"
+                onclick="return confirm('Wrzucić „' + this.form.title.value + '” teraz?')">Wrzuć teraz</button>
+        <input type="datetime-local" name="when" value="{{ default_dt }}" title="{{ tzname }}">
+        <button name="mode" value="plan">Zaplanuj</button>
+      </div>
+      <div class="row lib-foot">
+        <span class="muted small">{{ it.file_name }} · {{ '%.1f'|format((it.size or 0) / 1048576) }} MB</span>
+        <span class="grow"></span>
+        <button class="ghost" formaction="{{ url_for('filmiki_zapisz', lid=it.id) }}">Zapisz zmiany</button>
+        <button class="ghost" formaction="{{ url_for('filmiki_usun', lid=it.id) }}"
+                onclick="return confirm('Usunąć ten film z serwera?')">Usuń</button>
+      </div>
+    </div>
+  </form>
+{% endfor %}
+</div>
+
+<style>
+  .lib-up { margin-bottom: 22px; }
+  .lib { display: grid; gap: 14px; }
+  .lib-item { display: grid; grid-template-columns: 150px 1fr; gap: 18px; align-items: start; padding: 16px; }
+  .lib-item video { width: 150px; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 10px; background: #000; }
+  .lib-item label { display: block; margin-bottom: 10px; }
+  .lib-item .pfs { margin: 4px 0 12px; }
+  .lib-item input[type=datetime-local] { width: auto; margin: 0; }
+  .lib-foot { margin-top: 10px; }
+  .grow { flex: 1; }
+  @media (max-width: 640px) { .lib-item { grid-template-columns: 1fr; } .lib-item video { width: 100%; max-height: 360px; } }
+</style>
+
+<script>
+const filesIn = document.getElementById('files'), drop = document.getElementById('drop'),
+      bar = document.querySelector('#progress div'), status = document.getElementById('status');
+let busy = false;
+function send(file, i, n) {
+  return new Promise(res => {
+    const fd = new FormData();
+    fd.append('csrf', '{{ csrf }}'); fd.append('video', file);
+    fd.append('title', file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' '));
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '{{ url_for("filmiki_plik") }}');
+    xhr.upload.onprogress = e => { if (e.lengthComputable) bar.style.width = (100 * (i + e.loaded / e.total) / n) + '%'; };
+    xhr.onload = () => res(xhr.status < 300);
+    xhr.onerror = () => res(false);
+    xhr.send(fd);
+  });
+}
+async function addFiles(fs) {
+  if (busy) return;
+  const arr = [...fs].filter(f => /\.(mp4|mov|webm|m4v)$/i.test(f.name))
+                     .sort((x, y) => x.name.localeCompare(y.name, 'pl', {numeric: true}));
+  if (!arr.length) return;
+  busy = true; document.getElementById('progress').classList.add('on');
+  let bad = 0;
+  for (let i = 0; i < arr.length; i++) {
+    status.textContent = `Wysyłam na serwer ${i + 1} z ${arr.length}: ${arr[i].name}`;
+    if (!(await send(arr[i], i, arr.length))) bad++;
+  }
+  bar.style.width = '100%';
+  status.textContent = bad ? `Gotowe, ale ${bad} nie udało się wysłać.` : `Gotowe: ${arr.length} na serwerze.`;
+  setTimeout(() => location.reload(), bad ? 2500 : 800);
+}
+filesIn.addEventListener('change', () => { addFiles(filesIn.files); });
+['dragover','dragenter'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(e => drop.addEventListener(e, () => drop.classList.remove('over')));
+drop.addEventListener('drop', ev => { ev.preventDefault(); addFiles(ev.dataTransfer.files); });
+</script>
+{% endblock %}

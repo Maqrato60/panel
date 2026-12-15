@@ -34,6 +34,12 @@ CREATE TABLE IF NOT EXISTS targets (
     result TEXT, url TEXT,
     updated_at TEXT
 );
+CREATE TABLE IF NOT EXISTS library (   -- zakładka Filmiki: filmy czekające na serwerze, bez terminu
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT, description TEXT,
+    file_path TEXT, file_name TEXT, size INTEGER,
+    created_at TEXT
+);
 CREATE TABLE IF NOT EXISTS imports (   -- wpisy z kolejki na GitHubie, które już obsłużono
     id TEXT PRIMARY KEY,
     post_id INTEGER,

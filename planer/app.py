@@ -404,6 +404,148 @@ def media(pid):
     return send_file(video_path(p), conditional=True)
 
 
+# ---------- Filmiki: biblioteka filmów na serwerze, wrzucane jednym kliknięciem ----------
+def library_add(f, title, description):
+    ext = os.path.splitext(f.filename)[1].lower()
+    if ext not in ALLOWED_EXT:
+        raise ValueError("Obsługiwane pliki: mp4, mov, webm, m4v.")
+    stored = os.path.join(db.UPLOAD_DIR, uuid.uuid4().hex + ext)
+    f.save(stored)
+    name = secure_filename(f.filename) or "film" + ext
+    if not title:
+        title = os.path.splitext(f.filename)[0].replace("-", " ").replace("_", " ").strip()
+    return db.run("INSERT INTO library(title,description,file_path,file_name,size,created_at) VALUES(?,?,?,?,?,?)",
+                  (title[:100], description[:5000], stored, name, os.path.getsize(stored), iso(utcnow())))
+
+
+def library_item_or_404(lid):
+    it = db.q("SELECT * FROM library WHERE id=?", (lid,), one=True)
+    if not it:
+        abort(404)
+    return it
+
+
+def library_publish(it, chosen, publish_at):
+    """Przenosi film z biblioteki do kalendarza (plik zostaje ten sam)."""
+    pid = schedule(it["file_path"], it["file_name"], it["title"] or "", it["description"] or "", publish_at, chosen)
+    db.run("DELETE FROM library WHERE id=?", (it["id"],))
+    return pid
+
+
+def chosen_platforms(form):
+    chosen = [p for p in PLATFORMS if form.get(f"pf_{p}")]
+    if not chosen:
+        raise ValueError("Zaznacz przynajmniej jedną platformę.")
+    if not DRYRUN:
+        missing = [PLATFORMS[p].NAME for p in chosen if p not in connected_platforms()]
+        if missing:
+            raise ValueError("Najpierw podłącz: " + ", ".join(missing) + " (zakładka Połączenia).")
+    return chosen
+
+
+@app.route("/filmiki")
+def filmiki():
+    accounts = {k: db.get_account(k) for k in PLATFORMS}
+    connected = {k: bool(a and a["access_token"]) for k, a in accounts.items()}
+    items = db.q("SELECT * FROM library ORDER BY id")
+    default = (utcnow().astimezone(tz()) + timedelta(hours=1)).replace(minute=0, second=0, microsecond=0)
+    return render_template("filmiki.html", items=items, accounts=accounts, connected=connected,
+                           default_dt=default.strftime("%Y-%m-%dT%H:%M"),
+                           tzname=db.get_setting("timezone", "Europe/Warsaw"))
+
+
+@app.route("/filmiki/plik", methods=["POST"])
+def filmiki_plik():
+    f = request.files.get("video")
+    if not f or not f.filename:
+        return jsonify(error="Brak pliku."), 400
+    try:
+        lid = library_add(f, request.form.get("title", "").strip(), request.form.get("description", "").strip())
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(id=lid)
+
+
+@app.route("/filmiki/<int:lid>/zapisz", methods=["POST"])
+def filmiki_zapisz(lid):
+    library_item_or_404(lid)
+    db.run("UPDATE library SET title=?, description=? WHERE id=?",
+           (request.form.get("title", "").strip()[:100], request.form.get("description", "").strip()[:5000], lid))
+    flash("Zapisano.", "ok")
+    return redirect(url_for("filmiki") + f"#f{lid}")
+
+
+@app.route("/filmiki/<int:lid>/wrzuc", methods=["POST"])
+def filmiki_wrzuc(lid):
+    it = dict(library_item_or_404(lid))
+    if "title" in request.form:
+        it["title"] = request.form.get("title", "").strip()[:100]
+        it["description"] = request.form.get("description", "").strip()[:5000]
+    try:
+        chosen = chosen_platforms(request.form)
+    except ValueError as e:
+        flash(str(e), "error")
+        return redirect(url_for("filmiki") + f"#f{lid}")
+    now = utcnow()
+    when = request.form.get("when", "").strip()
+    if request.form.get("mode") == "plan" and when:
+        try:
+            publish_at = datetime.strptime(when, "%Y-%m-%dT%H:%M").replace(tzinfo=tz()).astimezone(timezone.utc)
+        except ValueError:
+            flash("Zła data.", "error")
+            return redirect(url_for("filmiki") + f"#f{lid}")
+        if publish_at < now - timedelta(minutes=1):
+            flash("Ta godzina już minęła.", "error")
+            return redirect(url_for("filmiki") + f"#f{lid}")
+    else:
+        publish_at = now
+    library_publish(it, chosen, publish_at)
+    names = ", ".join(PLATFORMS[p].NAME for p in chosen)
+    if publish_at <= now + timedelta(minutes=1):
+        flash(f"„{it['title']}” – wrzucam teraz na: {names}. Postęp widać w Kalendarzu.", "ok")
+    else:
+        flash(f"„{it['title']}” zaplanowany na {publish_at.astimezone(tz()).strftime('%d.%m o %H:%M')} → {names}.", "ok")
+    return redirect(url_for("filmiki"))
+
+
+@app.route("/filmiki/<int:lid>/usun", methods=["POST"])
+def filmiki_usun(lid):
+    it = library_item_or_404(lid)
+    db.run("DELETE FROM library WHERE id=?", (lid,))
+    try:
+        os.remove(it["file_path"])
+    except OSError:
+        pass
+    flash("Usunięto film z serwera.", "ok")
+    return redirect(url_for("filmiki"))
+
+
+@app.route("/filmiki/<int:lid>/podglad")
+def filmiki_podglad(lid):
+    it = library_item_or_404(lid)
+    if not os.path.exists(it["file_path"]):
+        abort(404)
+    return send_file(it["file_path"], conditional=True)
+
+
+@app.route("/api/library", methods=["GET"])
+def api_library():
+    return jsonify(items=[{"id": r["id"], "title": r["title"], "file_name": r["file_name"], "size": r["size"]}
+                          for r in db.q("SELECT * FROM library ORDER BY id")])
+
+
+@app.route("/api/library", methods=["POST"])
+def api_library_add():
+    f = request.files.get("video")
+    if not f or not f.filename:
+        return jsonify(error="Brak pliku (pole „video”)."), 400
+    try:
+        lid = library_add(f, request.form.get("title", "").strip(), request.form.get("description", "").strip())
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(ok=True, id=lid), 201
+
+
 # ---------- połączenia ----------
 def base_url():
     return PUBLIC_URL or request.host_url.rstrip("/")
