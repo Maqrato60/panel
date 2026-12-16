@@ -5,7 +5,7 @@ Token wpisuje administrator w panelu (zakładka Łącznik). Bot:
   - zamienia wiadomości w 💡・pomysły w karty z głosowaniem i wątkiem,
   - ogłasza nowe filmy administratora w kanale 🎬・nowe-filmy (z miniaturką z YouTube),
   - ma komendy /embed (szablony + podgląd), /panel, /zakup, /nastepny, /pomoc."""
-import asyncio, hashlib, json, logging, re, time
+import asyncio, hashlib, json, logging, random, re, time
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -52,6 +52,9 @@ async def open_ticket(it: discord.Interaction, kind: str):
     ow = {g.default_role: discord.PermissionOverwrite(view_channel=False),
           u: discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True, attach_files=True),
           g.me: discord.PermissionOverwrite(view_channel=True, send_messages=True, manage_channels=True)}
+    mod = discord.utils.get(g.roles, name=dl.ROLE_NAME["mod"])
+    if mod:   # moderatorzy też obsługują zgłoszenia
+        ow[mod] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True)
     name = prefix + "-" + "".join(c for c in u.name.lower() if c.isalnum() or c in "-_")[:20]
     ch = await g.create_text_channel(name, category=cat, overwrites=ow, topic=f"{label} – {u} ({u.id})")
     pay = discord.utils.get(g.text_channels, name="💸・metody-płatności")
@@ -61,6 +64,70 @@ async def open_ticket(it: discord.Interaction, kind: str):
     await asyncio.to_thread(bot.rest.call, "POST", f"/channels/{ch.id}/messages",
                             json=dl.apply_emoji(body, bot.emo.get(g.id)))
     await it.followup.send(f"Otworzyłem prywatne zgłoszenie: {ch.mention}", ephemeral=True)
+
+
+def status_view(text, color=dl.COBALT):
+    v = discord.ui.LayoutView()
+    v.add_item(discord.ui.Container(discord.ui.TextDisplay(text), accent_colour=discord.Colour(color)))
+    return v
+
+
+async def toggle_role(it: discord.Interaction, key: str):
+    """Przycisk w 🎭・role: daje albo zdejmuje rolę powiadomień."""
+    if key not in {k for k, *_ in dl.SELF_ROLES}:
+        return
+    role = discord.utils.get(it.guild.roles, name=dl.ROLE_NAME[key])
+    if not role:
+        await it.response.send_message("Tej roli jeszcze nie ma – administracja musi zrestartować bota.", ephemeral=True)
+        return
+    if role in it.user.roles:
+        await it.user.remove_roles(role, reason="🎭・role")
+        await it.response.send_message(view=status_view(f"➖ Zdjęto rolę **{role.name}**.", 0x5A5F6E), ephemeral=True)
+    else:
+        await it.user.add_roles(role, reason="🎭・role")
+        await it.response.send_message(view=status_view(f"✅ Masz rolę **{role.name}**.", 0x1D7D47), ephemeral=True)
+
+
+VERIFY_POOL = ["🍎", "🎬", "🚀", "🎧", "🌵", "⚽", "🍕", "🐱", "🎸", "🌙"]
+
+
+def verify_view(role, wrong=False):
+    """Prosty test na boty: kliknij wskazaną emotkę spośród czterech."""
+    pick = random.sample(VERIFY_POOL, 4)
+    target = random.choice(pick)
+    v = discord.ui.LayoutView(timeout=300)
+    row = discord.ui.ActionRow()
+    for e in pick:
+        b = discord.ui.Button(emoji=e, style=discord.ButtonStyle.secondary)
+
+        async def cb(i: discord.Interaction, e=e):
+            if e != target:
+                await i.response.edit_message(view=verify_view(role, wrong=True))
+                return
+            await i.user.add_roles(role, reason="weryfikacja")
+            await i.response.edit_message(view=status_view(
+                "### 🔓 Gotowe!\nMasz rolę **Użytkownik** – kanały są już widoczne po lewej.\n"
+                "-# Zacznij od 👋・witaj, a powiadomienia ustawisz w 🎭・role.", 0x1D7D47))
+        b.callback = cb
+        row.add_item(b)
+    v.add_item(discord.ui.Container(
+        discord.ui.TextDisplay(("-# ❌ To nie ta emotka – spróbuj jeszcze raz.\n" if wrong else "") +
+                               f"### Kliknij {target}"),
+        discord.ui.TextDisplay("-# Wybierz tę samą emotkę z przycisków poniżej."),
+        row, accent_colour=discord.Colour(dl.RED if wrong else 0x1D7D47)))
+    return v
+
+
+async def verify(it: discord.Interaction):
+    role = discord.utils.get(it.guild.roles, name=dl.ROLE_NAME["user"])
+    if not role:
+        await it.response.send_message("Weryfikacja jeszcze nie działa – administracja musi zrestartować bota.", ephemeral=True)
+        return
+    if role in it.user.roles:
+        await it.response.send_message(view=status_view("✅ Już jesteś zweryfikowany – wszystkie kanały są widoczne.",
+                                                         0x1D7D47), ephemeral=True)
+        return
+    await it.response.send_message(view=verify_view(role), ephemeral=True)
 
 
 async def close_ticket(it: discord.Interaction):
@@ -85,6 +152,7 @@ class Bot(discord.Client):
         self.token = token
         self.rest = dl.Rest(token)
         self.news = {}   # guild_id -> id kanału nowe-filmy
+        self.ping = {}   # guild_id -> id roli 🔔 Nowe filmy
         self.emo = {}    # guild_id -> {nazwa emotki: id}
 
     async def setup_hook(self):
@@ -105,6 +173,10 @@ class Bot(discord.Client):
                 await open_ticket(it, "zakup")
             elif cid == "planer_ticket_close":
                 await close_ticket(it)
+            elif cid == "planer_verify":
+                await verify(it)
+            elif cid and cid.startswith("planer_role:"):
+                await toggle_role(it, cid.split(":", 1)[1])
         except Exception as e:
             log.exception("interakcja %s: %s", cid, e)
             if not it.response.is_done():
@@ -135,6 +207,7 @@ class Bot(discord.Client):
         try:
             ids, emo = await asyncio.to_thread(dl.setup, self.rest, guild.id, lambda m: log.info("%s: %s", guild.name, m))
             self.news[guild.id] = ids.get("🎬・nowe-filmy")
+            self.ping[guild.id] = ids.get("@filmy")
             self.emo[guild.id] = emo
         except Exception as e:
             log.exception("układ kanałów na %s: %s", guild.name, e)
@@ -205,7 +278,7 @@ class Bot(discord.Client):
                     for gid, cid in self.news.items():
                         if cid:
                             await asyncio.to_thread(dl.announce, self.rest, cid, posts[pid]["title"], posts[pid]["urls"],
-                                                    self.emo.get(gid))
+                                                    self.emo.get(gid), self.ping.get(gid))
                     done.add(pid)
                 db.set_setting("discord_announced", json.dumps(sorted(done)))
             except Exception as e:
@@ -373,6 +446,27 @@ def register(tree):
             return
         await it.response.send_modal(EmbedModal(EmbedDraft(ch, szablon.value if szablon else "ogloszenie", oznacz)))
 
+    @tree.command(name="klient", description="Nadaj albo zdejmij rolę Klient (po opłaceniu zgłoszenia)")
+    @app_commands.describe(osoba="Komu", zdejmij="Zdejmij rolę zamiast nadawać")
+    @app_commands.default_permissions(manage_roles=True)
+    @app_commands.guild_only()
+    async def klient(it: discord.Interaction, osoba: discord.Member, zdejmij: bool = False):
+        role = discord.utils.get(it.guild.roles, name=dl.CLIENT_ROLE)
+        if not role:
+            await it.response.send_message("Nie ma roli Klient – zrestartuj bota.", ephemeral=True)
+            return
+        if zdejmij:
+            await osoba.remove_roles(role, reason=f"/klient – {it.user}")
+            await it.response.send_message(view=status_view(f"➖ {osoba.mention} nie ma już roli **Klient**.", 0x5A5F6E),
+                                           allowed_mentions=discord.AllowedMentions.none())
+            return
+        await osoba.add_roles(role, reason=f"/klient – {it.user}")
+        klienci = discord.utils.get(it.guild.text_channels, name="⭐・strefa-klienta")
+        await it.response.send_message(view=status_view(
+            f"### ⭐ Witamy wśród klientów!\n{osoba.mention} ma teraz rolę **Klient**"
+            + (f" i dostęp do {klienci.mention}." if klienci else "."), 0x1D7D47),
+            allowed_mentions=discord.AllowedMentions(users=[osoba]))
+
     @tree.command(name="panel", description="Link do panelu Planera")
     async def panel(it: discord.Interaction):
         v = discord.ui.View()
@@ -414,7 +508,8 @@ def register(tree):
             discord.ui.TextDisplay("### 🤖 Bot Planera"),
             discord.ui.Separator(),
             discord.ui.TextDisplay("**/zakup** – zgłoszenie: zakup, pytanie, pomoc\n**/nastepny** – kiedy następny film\n"
-                                   "**/panel** – link do panelu\n**/embed** – własna wiadomość (administracja)"),
+                                   "**/panel** – link do panelu\n**/embed** – własna wiadomość (administracja)\n"
+                                   "**/klient** – nadaj rolę Klient (administracja)\n🎭 Powiadomienia wybierzesz w kanale role"),
             discord.ui.TextDisplay("-# Pytania zadawaj na kanale ❓・pomoc."),
             accent_colour=discord.Colour(dl.COBALT)))
         await it.response.send_message(view=v, ephemeral=True)

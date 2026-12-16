@@ -15,13 +15,20 @@ CONNECT, SPEAK = 1 << 20, 1 << 21
 TEXT, VOICE, CATEGORY = 0, 2, 4
 COBALT, RED = 0x2A43D4, 0xD9302A
 
-# (kategoria, [(nazwa, typ, tryb, temat)])  tryb: ro = tylko do czytania, rw = rozmowa, klient = tylko rola Klient, priv = ukryta
+# (kategoria, [(nazwa, typ, tryb, temat)])
+# tryb: pub = widzi każdy (także przed weryfikacją), ro = tylko do czytania, rw = rozmowa,
+#       klient = tylko rola Klient, priv = ukryta. ro i rw widzi dopiero rola Użytkownik (po weryfikacji).
+START_CATEGORY = "🔐 Start"
 LAYOUT = [
+    (START_CATEGORY, [
+        ("✅・weryfikacja", TEXT, "pub", "Kliknij przycisk, żeby zobaczyć resztę serwera."),
+        ("📜・regulamin", TEXT, "pub", "Zasady serwera."),
+    ]),
     ("📢 Informacje", [
         ("👋・witaj", TEXT, "ro", "Zacznij tutaj: czym jest Planer i jak kupić dostęp."),
-        ("📜・regulamin", TEXT, "ro", "Zasady serwera."),
         ("📣・ogłoszenia", TEXT, "ro", "Nowości w Planerze."),
         ("🎬・nowe-filmy", TEXT, "ro", "Bot wrzuca tu każdy nowy film z kanału."),
+        ("🎭・role", TEXT, "ro", "Wybierz, o czym chcesz dostawać powiadomienia."),
     ]),
     ("🛒 Zakup", [
         ("💳・oferta", TEXT, "ro", "Co dostajesz w Planerze."),
@@ -42,6 +49,26 @@ LAYOUT = [
 ]
 CLIENT_ROLE = "Klient"
 TICKETS_CATEGORY = "🎫 Zgłoszenia"
+
+# role: (klucz, nazwa, kolor, osobno na liście członków, uprawnienia)  – kolejność = kolejność na serwerze (od góry)
+ADMIN = 1 << 3
+MOD = (1 << 1) | (1 << 7) | (1 << 13) | (1 << 22) | (1 << 24) | (1 << 34) | (1 << 40)  # wyrzucanie, dziennik, wiadomości, wyciszanie, przenoszenie, wątki, przerwa
+ROLES = [
+    ("admin", "👑 Administracja", 0xD9302A, True, ADMIN),
+    ("mod", "🛡️ Moderator", 0xE8A33D, True, MOD),
+    ("klient", CLIENT_ROLE, COBALT, True, 0),
+    ("user", "✅ Użytkownik", 0x1D7D47, False, 0),
+    ("filmy", "🔔 Nowe filmy", 0x8A90A0, False, 0),
+    ("ogloszenia", "📣 Ogłoszenia", 0x8A90A0, False, 0),
+    ("promocje", "🎁 Promocje", 0x8A90A0, False, 0),
+]
+# role do samodzielnego wyboru w 🎭・role: (klucz, emoji, opis)
+SELF_ROLES = [
+    ("filmy", "🔔", "oznaczenie przy każdym nowym filmie"),
+    ("ogloszenia", "📣", "nowości i przerwy techniczne w Planerze"),
+    ("promocje", "🎁", "zniżki i promocje na dostęp"),
+]
+ROLE_NAME = {k: n for k, n, *_ in ROLES}
 
 
 BANNER = PANEL_URL + "/static/discord/{}.png?v=4"
@@ -208,6 +235,10 @@ def ticket_select():
                 "options": [{"label": l, "value": v, "description": d, "emoji": {"name": e}} for v, l, e, d, _p in TICKETS]})
 
 
+def role_buttons():
+    return ROW(*[BUTTON(ROLE_NAME[k].split(" ", 1)[1], f"planer_role:{k}", 2, e) for k, e, _d in SELF_ROLES])
+
+
 def payments_lines():
     return [f"{e} × **{n}** » `{fee}`" for e, n, fee in PAYMENTS]
 
@@ -225,9 +256,18 @@ def static_messages():
              "Działa na serwerze, więc komputer możesz wyłączyć.",
              "### Od czego zacząć\n" + quote("📦 Zobacz <#oferta>", "💸 Sprawdź <#metody-płatności>",
                                              "🎟️ Otwórz zgłoszenie w <#kup-dostęp>"),
-             "### Na serwerze\n" + quote("🎬 Nowe filmy » <#nowe-filmy>", "💬 Rozmowy » <#ogólny>", "❓ Pomoc » <#pomoc>")],
+             "### Na serwerze\n" + quote("🔔 Powiadomienia » <#role>", "🎬 Nowe filmy » <#nowe-filmy>",
+                                         "💬 Rozmowy » <#ogólny>", "❓ Pomoc » <#pomoc>")],
             "witaj", footer="Zasady serwera znajdziesz w <#regulamin>.",
             rows=[ROW(LINK("Otwórz panel", PANEL_URL, "🌐"), LINK("Zaproś znajomego", DISCORD_INVITE, "📨"))])), False),
+        "✅・weryfikacja": ("weryfikacja", cv2(card(
+            "weryfikacja", "pl_ok", "Weryfikacja", "Jeden klik i widzisz cały serwer",
+            ["Witaj! Żeby zobaczyć kanały, **potwierdź, że nie jesteś botem**.",
+             "### Jak to działa\n" + quote("📜 Przeczytaj <#regulamin>.",
+                                            "✅ Kliknij **Zweryfikuj się** i wybierz wskazaną emotkę.",
+                                            "🔓 Dostajesz rolę **Użytkownik** i dostęp do wszystkich kanałów.")],
+            "weryfikacja", G, footer="Weryfikując się, akceptujesz regulamin serwera.",
+            rows=[ROW(BUTTON("Zweryfikuj się", "planer_verify", 3, "✅"))])), False),
         "📜・regulamin": ("regulamin", cv2(card(
             "regulamin", "pl_zasady", "Regulamin", "Wchodząc na serwer, akceptujesz zasady",
             ["### Zachowanie\n" + quote("**1.** Szanuj innych. Bez obrażania, spamu i reklam bez zgody.",
@@ -235,16 +275,26 @@ def static_messages():
              "### Bezpieczeństwo\n" + quote("**3.** Nie wrzucaj cudzych danych, haseł ani kluczy API – także swoich.",
                                             "**4.** Zakup i sprawy konta załatwiasz w zgłoszeniu z <#kup-dostęp>."),
              "### Konsekwencje\n" + quote("**5.** Administracja może usunąć wiadomość lub osobę, która łamie zasady.")],
-            "regulamin", RED, footer="Pytania o zasady? Otwórz zgłoszenie „Pytanie” w <#kup-dostęp>.")), False),
+            "regulamin", RED, footer="Akceptujesz je, weryfikując się w <#weryfikacja>.")), False),
         "📣・ogłoszenia": ("ogloszenia", cv2(card(
             "ogloszenia", "pl_megafon", "Ogłoszenia", "Nowości w Planerze",
             ["Tu pojawiają się **nowe funkcje**, zmiany i przerwy techniczne.",
-             quote("🔔 Włącz powiadomienia dla tego kanału, żeby nic Cię nie ominęło.", "💬 Rozmawiać możesz na <#ogólny>.")],
+             quote("🔔 Chcesz oznaczenie przy nowościach? Weź rolę **Ogłoszenia** w <#role>.", "💬 Rozmawiać możesz na <#ogólny>.")],
             "ogloszenia")), False),
+        "🎭・role": ("role", cv2(card(
+            "role", "pl_megafon", "Role", "Wybierz, o czym chcesz wiedzieć",
+            ["Kliknij przycisk, żeby **dostać rolę** – kliknij jeszcze raz, żeby ją **zdjąć**.",
+             "### Powiadomienia\n" + quote(*[f"{e} × **{ROLE_NAME[k].split(' ', 1)[1]}** » {d}" for k, e, d in SELF_ROLES]),
+             "### Pozostałe role\n" + quote("👑 × **Administracja** » właściciel i obsługa zgłoszeń",
+                                            "🛡️ × **Moderator** » pilnuje porządku na czacie",
+                                            "✅ × **Użytkownik** » każdy po weryfikacji – dostęp do kanałów",
+                                            "⭐ × **Klient** » osoby z kontem w Planerze – dostęp do <#strefa-klienta>")],
+            "role", footer="Rolę Klient nadaje administracja po opłaceniu zgłoszenia.", rows=[role_buttons()])), False),
         "🎬・nowe-filmy": ("nowe-filmy", cv2(card(
             "nowe-filmy", "pl_film", "Nowe filmy", "Bot wrzuca je tu sam",
             ["Każdy nowy film z kanału pojawia się tu, **gdy tylko wyjdzie na YouTube** – z miniaturką i linkami.",
-             quote("▶️ Oglądaj, zostaw łapkę i komentarz – to bardzo pomaga kanałowi.", "📅 Kiedy następny? Wpisz **/nastepny**.")],
+             quote("▶️ Oglądaj, zostaw łapkę i komentarz – to bardzo pomaga kanałowi.", "🔔 Oznaczenie przy filmie » rola w <#role>",
+                   "📅 Kiedy następny? Wpisz **/nastepny**.")],
             "nowe-filmy", RED)), False),
         "💳・oferta": ("oferta", cv2(card(
             "oferta", "pl_oferta", "Oferta", "Własne konto w panelu Planera",
@@ -326,11 +376,8 @@ def ensure_layout(rest, guild_id, log=print):
     """Zakłada brakujące role, kategorie i kanały. Zwraca {nazwa kanału: id}."""
     guild = rest.call("GET", f"/guilds/{guild_id}")
     everyone = guild["id"]
-    roles = rest.call("GET", f"/guilds/{guild_id}/roles")
-    client_role = next((r for r in roles if r["name"] == CLIENT_ROLE), None)
-    if not client_role:
-        client_role = rest.call("POST", f"/guilds/{guild_id}/roles", json={"name": CLIENT_ROLE, "color": COBALT, "hoist": True})
-        log(f"+ rola {CLIENT_ROLE}")
+    role_ids = ensure_roles(rest, guild_id, guild.get("owner_id"), log)
+    client_id, user_id = role_ids["klient"], role_ids["user"]
     me = rest.me()
     chans = rest.call("GET", f"/guilds/{guild_id}/channels")
 
@@ -340,43 +387,108 @@ def ensure_layout(rest, guild_id, log=print):
                 return c
         return None
 
-    def overwrites(mode):
-        bot = {"id": me["id"], "type": 1, "allow": str(VIEW | SEND | HISTORY), "deny": "0"}
+    def ow(id_, allow=0, deny=0, typ=0):
+        return {"id": str(id_), "type": typ, "allow": str(allow), "deny": str(deny)}
+
+    def overwrites(mode, voice=False):
+        out = [ow(me["id"], VIEW | SEND | HISTORY | CONNECT, 0, 1)]
+        if mode == "pub":
+            return out + [ow(everyone, VIEW | HISTORY | REACT, SEND | THREADS)]
+        out.append(ow(everyone, 0, VIEW))
         if mode == "ro":
-            return [{"id": everyone, "type": 0, "allow": str(VIEW | HISTORY | REACT), "deny": str(SEND | THREADS)}, bot]
-        if mode in ("klient", "priv"):
-            ow = [{"id": everyone, "type": 0, "allow": "0", "deny": str(VIEW)}, bot]
-            if mode == "klient":
-                ow.append({"id": client_role["id"], "type": 0, "allow": str(VIEW | SEND | HISTORY), "deny": "0"})
-            return ow
-        return None
+            out.append(ow(user_id, VIEW | HISTORY | REACT, SEND | THREADS))
+        elif mode == "rw":
+            out.append(ow(user_id, VIEW | HISTORY | REACT | SEND | ((CONNECT | SPEAK) if voice else 0)))
+        elif mode == "cat":
+            out.append(ow(user_id, VIEW))
+        elif mode == "klient":
+            out.append(ow(client_id, VIEW | SEND | HISTORY | REACT))
+        return out
+
+    managed = {str(everyone), str(user_id), str(client_id), str(me["id"])}
+
+    def sync(ch, want, parent=None):
+        """Ustawia nasze uprawnienia (i kategorię) na istniejącym kanale; cudzych nadpisań nie rusza."""
+        cur = ch.get("permission_overwrites") or []
+        have = {(o["id"], int(o["allow"]), int(o["deny"])) for o in cur if o["id"] in managed}
+        need = {(o["id"], int(o["allow"]), int(o["deny"])) for o in want}
+        body = {}
+        if have != need:
+            body["permission_overwrites"] = want + [o for o in cur if o["id"] not in managed]
+        if parent and ch.get("parent_id") != parent:
+            body["parent_id"] = parent
+        if body:
+            rest.call("PATCH", f"/channels/{ch['id']}", json=body)
+            ch.update(body)
+            log(f"~ uprawnienia {ch['name']}" + (" (przeniesiony)" if "parent_id" in body else ""))
 
     ids = {}
     for pos, (cat_name, items) in enumerate(LAYOUT):
         cat = find(cat_name, CATEGORY)
-        cat_mode = "priv" if cat_name == TICKETS_CATEGORY else ("klient" if all(m == "klient" for *_, m, _t in items) and items else None)
+        cat_mode = ("priv" if cat_name == TICKETS_CATEGORY else "pub" if cat_name == START_CATEGORY else
+                    "klient" if items and all(m == "klient" for *_, m, _t in items) else "cat")
         if not cat:
-            body = {"name": cat_name, "type": CATEGORY, "position": pos}
-            if cat_mode:
-                body["permission_overwrites"] = overwrites(cat_mode)
-            cat = rest.call("POST", f"/guilds/{guild_id}/channels", json=body)
+            cat = rest.call("POST", f"/guilds/{guild_id}/channels", json={
+                "name": cat_name, "type": CATEGORY, "position": pos, "permission_overwrites": overwrites(cat_mode)})
             chans.append(cat)
             log(f"+ kategoria {cat_name}")
+            if pos == 0:   # Start ma być na samej górze listy kanałów
+                try:
+                    rest.call("PATCH", f"/guilds/{guild_id}/channels", json=[{"id": cat["id"], "position": 0}])
+                except RuntimeError as e:
+                    log(f"! kolejność kategorii: {e}")
+        else:
+            sync(cat, overwrites(cat_mode))
         ids[cat_name] = cat["id"]
         for name, typ, mode, topic in items:
+            want = overwrites(mode, typ == VOICE)
             ch = find(name, typ, cat["id"]) or find(name, typ)
             if not ch:
-                body = {"name": name, "type": typ, "parent_id": cat["id"]}
+                body = {"name": name, "type": typ, "parent_id": cat["id"], "permission_overwrites": want}
                 if topic and typ == TEXT:
                     body["topic"] = topic
-                ow = overwrites(mode)
-                if ow:
-                    body["permission_overwrites"] = ow
                 ch = rest.call("POST", f"/guilds/{guild_id}/channels", json=body)
                 chans.append(ch)
                 log(f"+ kanał {name}")
+            else:
+                sync(ch, want, cat["id"])
             ids[name] = ch["id"]
+    ids.update({"@" + k: v for k, v in role_ids.items()})
     return ids
+
+
+def ensure_roles(rest, guild_id, owner_id=None, log=print):
+    """Zakłada brakujące role, ustawia ich kolejność i daje właścicielowi Administrację. Zwraca {klucz: id}."""
+    roles = rest.call("GET", f"/guilds/{guild_id}/roles")
+    out, new = {}, False
+    for key, name, color, hoist, perms in ROLES:
+        r = next((x for x in roles if x["name"] == name), None)
+        if not r:
+            body = {"name": name, "color": color, "hoist": hoist, "permissions": str(perms), "mentionable": False}
+            try:
+                r = rest.call("POST", f"/guilds/{guild_id}/roles", json=body)
+            except RuntimeError as e:   # bot bez Administratora nie nada takich uprawnień – rola bez nich
+                log(f"! uprawnienia roli {name}: {e}")
+                r = rest.call("POST", f"/guilds/{guild_id}/roles", json=dict(body, permissions="0"))
+            roles.append(r); new = True
+            log(f"+ rola {name}")
+        out[key] = r["id"]
+    if new:   # nowe role lądują na dole – układamy nasze w kolejności z ROLES, na miejscach, które już zajmują
+        pos = {x["id"]: x.get("position", 1) for x in roles}
+        slots = sorted((pos[out[k]] for k, *_ in ROLES), reverse=True)
+        if len(set(slots)) < len(slots):   # świeże role mają tę samą pozycję – rozsuwamy w górę od najniższej
+            slots = list(range(min(slots) + len(slots) - 1, min(slots) - 1, -1))
+        try:
+            rest.call("PATCH", f"/guilds/{guild_id}/roles",
+                      json=[{"id": out[k], "position": p} for (k, *_), p in zip(ROLES, slots)])
+        except RuntimeError as e:
+            log(f"! kolejność ról: {e}")
+        if owner_id:
+            try:
+                rest.call("PUT", f"/guilds/{guild_id}/members/{owner_id}/roles/{out['admin']}")
+            except RuntimeError as e:
+                log(f"! rola dla właściciela: {e}")
+    return out
 
 
 def _resolve_mentions(obj, ids):
@@ -450,7 +562,7 @@ def yt_id(url):
     return m.group(1) if m else None
 
 
-def announce(rest, channel_id, title, urls, emo=None):
+def announce(rest, channel_id, title, urls, emo=None, ping_role=None):
     """Ogłoszenie nowego filmu: karta z miniaturką z YouTube i przyciskami."""
     vid = yt_id(urls.get("youtube"))
     links = [LINK(f"Oglądaj na {n}", u, e) for n, u, e in
@@ -463,6 +575,9 @@ def announce(rest, channel_id, title, urls, emo=None):
     if links:
         comps.append(ROW(*links))
     body = cv2(CONTAINER(RED, *comps))
+    if ping_role:
+        body["components"].insert(0, T(f"<@&{ping_role}>"))
+        body["allowed_mentions"] = {"parse": [], "roles": [str(ping_role)]}
     return rest.call("POST", f"/channels/{channel_id}/messages", json=apply_emoji(body, emo))
 
 
