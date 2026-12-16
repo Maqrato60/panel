@@ -476,6 +476,28 @@ def ensure_layout(rest, guild_id, log=print):
     return ids
 
 
+def order_roles(rest, guild_id, out, log=print):
+    """Układa nasze role w kolejności z ROLES (od góry), na miejscach, które już zajmują – tylko pod rolą bota."""
+    roles = {r["id"]: r for r in rest.call("GET", f"/guilds/{guild_id}/roles")}
+    me = rest.call("GET", f"/guilds/{guild_id}/members/{rest.me()['id']}")
+    top = max((roles[r]["position"] for r in me.get("roles", []) if r in roles), default=0)
+    keys = [k for k, *_ in ROLES if out.get(k) in roles]
+    cur = [roles[out[k]]["position"] for k in keys]
+    if cur == sorted(cur, reverse=True) and len(set(cur)) == len(cur):
+        return   # już dobrze
+    slots = sorted(set(cur), reverse=True)
+    while len(slots) < len(keys):
+        slots.append(slots[-1] - 1)
+    if slots[0] >= top or slots[-1] < 1:
+        log("! kolejność ról: przeciągnij rolę bota Planer wyżej (Ustawienia serwera → Role)")
+        return
+    try:
+        rest.call("PATCH", f"/guilds/{guild_id}/roles", json=[{"id": out[k], "position": p} for k, p in zip(keys, slots)])
+        log("~ kolejność ról")
+    except RuntimeError as e:
+        log(f"! kolejność ról: {e}")
+
+
 def ensure_roles(rest, guild_id, owner_id=None, log=print):
     """Zakłada brakujące role, ustawia ich kolejność i daje właścicielowi Administrację. Zwraca {klucz: id}."""
     roles = rest.call("GET", f"/guilds/{guild_id}/roles")
@@ -492,21 +514,12 @@ def ensure_roles(rest, guild_id, owner_id=None, log=print):
             roles.append(r); new = True
             log(f"+ rola {name}")
         out[key] = r["id"]
-    if new:   # nowe role lądują na dole – układamy nasze w kolejności z ROLES, na miejscach, które już zajmują
-        pos = {x["id"]: x.get("position", 1) for x in roles}
-        slots = sorted((pos[out[k]] for k, *_ in ROLES), reverse=True)
-        if len(set(slots)) < len(slots):   # świeże role mają tę samą pozycję – rozsuwamy w górę od najniższej
-            slots = list(range(min(slots) + len(slots) - 1, min(slots) - 1, -1))
+    if new and owner_id:
         try:
-            rest.call("PATCH", f"/guilds/{guild_id}/roles",
-                      json=[{"id": out[k], "position": p} for (k, *_), p in zip(ROLES, slots)])
+            rest.call("PUT", f"/guilds/{guild_id}/members/{owner_id}/roles/{out['admin']}")
         except RuntimeError as e:
-            log(f"! kolejność ról: {e}")
-        if owner_id:
-            try:
-                rest.call("PUT", f"/guilds/{guild_id}/members/{owner_id}/roles/{out['admin']}")
-            except RuntimeError as e:
-                log(f"! rola dla właściciela: {e}")
+            log(f"! rola dla właściciela: {e}")
+    order_roles(rest, guild_id, out, log)
     return out
 
 

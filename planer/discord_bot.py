@@ -88,6 +88,9 @@ async def toggle_role(it: discord.Interaction, key: str):
         await it.response.send_message(view=status_view(f"✅ Masz rolę **{role.name}**.", 0x1D7D47), ephemeral=True)
 
 
+NO_RANK = ("Bot nie może nadać tej roli – jego rola **Planer** jest za nisko. "
+           "Administracja: Ustawienia serwera → Role → przeciągnij **Planer** na samą górę.")
+
 VERIFY_POOL = ["🍎", "🎬", "🚀", "🎧", "🌵", "⚽", "🍕", "🐱", "🎸", "🌙"]
 
 
@@ -104,7 +107,11 @@ def verify_view(role, wrong=False):
             if e != target:
                 await i.response.edit_message(view=verify_view(role, wrong=True))
                 return
-            await i.user.add_roles(role, reason="weryfikacja")
+            try:
+                await i.user.add_roles(role, reason="weryfikacja")
+            except discord.Forbidden:
+                await i.response.edit_message(view=status_view(NO_RANK, dl.RED))
+                return
             await i.response.edit_message(view=status_view(
                 "### 🔓 Gotowe!\nMasz rolę **Użytkownik** – kanały są już widoczne po lewej.\n"
                 "-# Zacznij od 👋・witaj, a powiadomienia ustawisz w 🎭・role.", 0x1D7D47))
@@ -177,6 +184,9 @@ class Bot(discord.Client):
                 await verify(it)
             elif cid and cid.startswith("planer_role:"):
                 await toggle_role(it, cid.split(":", 1)[1])
+        except discord.Forbidden:
+            if not it.response.is_done():
+                await it.response.send_message(view=status_view(NO_RANK, dl.RED), ephemeral=True)
         except Exception as e:
             log.exception("interakcja %s: %s", cid, e)
             if not it.response.is_done():
@@ -452,6 +462,9 @@ def register(tree):
     @app_commands.guild_only()
     async def klient(it: discord.Interaction, osoba: discord.Member, zdejmij: bool = False):
         role = discord.utils.get(it.guild.roles, name=dl.CLIENT_ROLE)
+        if role and role >= it.guild.me.top_role:
+            await it.response.send_message(view=status_view(NO_RANK, dl.RED), ephemeral=True)
+            return
         if not role:
             await it.response.send_message("Nie ma roli Klient – zrestartuj bota.", ephemeral=True)
             return
