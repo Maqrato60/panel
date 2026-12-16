@@ -117,9 +117,23 @@ class Bot(discord.Client):
         self.add_view(TicketMenu())
         self.add_view(TicketClose())
         register(self.tree)
-        await self.tree.sync()
+        self.loop.create_task(self.sync_commands())
         self.loop.create_task(self.announcer())
         self.loop.create_task(self.watch_token())
+
+    async def sync_commands(self):
+        """Wgrywa komendy w tle i tylko gdy się zmieniły - restart nie czeka na limit Discorda."""
+        import hashlib
+        sig = hashlib.sha1(json.dumps([c.to_dict(self.tree) for c in self.tree.get_commands()],
+                                      sort_keys=True, default=str).encode()).hexdigest()
+        if db.get_setting("discord_cmds") == sig:
+            return
+        try:
+            await self.tree.sync()
+            db.set_setting("discord_cmds", sig)
+            log.info("komendy wgrane")
+        except Exception as e:
+            log.warning("komendy: %s", e)
 
     async def watch_token(self):
         """Token zmieniony albo usunięty w panelu - zamknij, main() wystartuje z nowym."""
@@ -140,7 +154,8 @@ class Bot(discord.Client):
     async def on_ready(self):
         log.info("zalogowany jako %s, serwery: %s", self.user, [g.name for g in self.guilds])
         for g in self.guilds:
-            await self.prepare(g)
+            if g.id not in self.emo:   # on_ready wraca po każdym zerwaniu połączenia - układ robimy raz
+                await self.prepare(g)
         status(f"działa jako {self.user} na: " + ", ".join(g.name for g in self.guilds) +
                ("" if self.content else " – pomysły nie działają: włącz Message Content Intent w Developer Portal"))
 
