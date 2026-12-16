@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Użytkownicy</h1>
+<p class="muted lead">Każde konto ma własne filmy, kalendarz, podłączone kanały YouTube/TikTok i własną transmisję Live.
+Twórca widzi tylko swoje rzeczy. Administrator dodatkowo zarządza kontami i kluczami aplikacji.</p>
+
+<div class="conns">
+  <section class="card conn">
+    <div class="conn-head"><b>Dodaj twórcę</b></div>
+    <form method="post" action="{{ url_for('uzytkownicy_dodaj') }}" class="keys">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Login <input name="username" required minlength="3" maxlength="30" pattern="[A-Za-z0-9._\-]{3,30}" autocomplete="off"></label>
+      <label>Hasło <small class="muted">(min. 8 znaków – przekaż je twórcy, zmieni je sobie w Połączeniach)</small>
+        <input name="password" type="password" minlength="8" autocomplete="new-password"></label>
+      <label>Gmail do „Zaloguj przez Google” <small class="muted">(opcjonalnie)</small>
+        <input name="email" type="email" placeholder="ktos@gmail.com" autocomplete="off"></label>
+      <label class="check"><input type="checkbox" name="is_admin" value="1"> Administrator</label>
+      <button class="primary">Dodaj konto</button>
+    </form>
+    <p class="muted small">Wystarczy hasło albo Gmail. Konto tylko z Gmailem loguje się wyłącznie przez Google.</p>
+  </section>
+
+  {% for r in rows %}{% set u = r.u %}
+  <section class="card conn">
+    <div class="conn-head">
+      <b>{{ u.username }}</b>
+      {% if u.is_admin %}<span class="ok-badge">administrator</span>{% endif %}
+      {% if me.id == u.id %}<span class="muted small">(to Ty)</span>{% endif %}
+    </div>
+    <p class="muted small">Filmów w kalendarzu: {{ r.posts }} · Kanały: {{ r.channels|join(', ') or 'brak' }}
+      · Logowanie: {{ 'hasło' if u.password_hash }}{{ ' + ' if u.password_hash and u.email }}{{ 'Google (' ~ u.email ~ ')' if u.email }}</p>
+    <form method="post" action="{{ url_for('uzytkownicy_zmien', uid=u.id) }}" class="keys">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Gmail <input name="email" type="email" value="{{ u.email or '' }}" placeholder="brak"></label>
+      <label>Nowe hasło <input name="password" type="password" minlength="8" placeholder="zostaw puste, żeby nie zmieniać" autocomplete="new-password"></label>
+      {% if me.id != u.id %}<label class="check"><input type="checkbox" name="is_admin" value="1" {{ 'checked' if u.is_admin }}> Administrator</label>{% endif %}
+      <div class="row">
+        <button>Zapisz</button>
+        {% if me.id != u.id %}
+        <button class="ghost" formaction="{{ url_for('uzytkownicy_usun', uid=u.id) }}"
+                onclick="return confirm('Usunąć konto {{ u.username }} razem z jego filmami?')">Usuń konto</button>
+        {% endif %}
+      </div>
+    </form>
+  </section>
+  {% endfor %}
+
+  <section class="card conn">
+    <div class="conn-head"><b>Logowanie przez Google</b>
+      {% if google %}<span class="ok-badge">● gotowe</span>{% else %}<span class="off-badge">○ brak kluczy YouTube</span>{% endif %}</div>
+    <p class="muted small">Używa tej samej aplikacji Google co YouTube (zakładka Połączenia). W Google Cloud →
+      <b>Dane logowania</b> → Twój klient OAuth → <b>Autoryzowane identyfikatory URI przekierowania</b> dopisz:</p>
+    <pre class="code">{{ google_cb }}</pre>
+    <p class="muted small">Dopóki aplikacja Google jest w trybie testowym, każdy Gmail twórcy trzeba też dopisać w
+      <b>Ekran zgody OAuth → Użytkownicy testowi</b> – inaczej Google go nie wpuści (ani do logowania, ani do podłączenia kanału).</p>
+  </section>
+</div>
+{% endblock %}

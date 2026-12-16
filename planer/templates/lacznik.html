@@ -5,6 +5,7 @@
 Podłączone platformy: <b>{{ connected|join(', ') or 'żadna (najpierw zakładka Połączenia)' }}</b>.</p>
 
 <div class="conns">
+  {% if is_admin %}
   <section class="card conn" id="github">
     <div class="conn-head">
       <b>1. Kolejka na GitHubie</b>
@@ -41,6 +42,8 @@ Podłączone platformy: <b>{{ connected|join(', ') or 'żadna (najpierw zakładk
     </div>
     {% endif %}
   </section>
+
+  {% endif %}
 
   <section class="card conn" id="cloud">
     <div class="conn-head">

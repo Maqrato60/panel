@@ -8,7 +8,7 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗓️</text></svg>">
 </head>
 <body>
-  {% if session.ok %}
+  {% if me %}
   <header class="top">
     <a class="brand" href="{{ url_for('index') }}"><span class="dot"></span>Planer</a>
     <nav>
@@ -18,9 +18,10 @@
       <a href="{{ url_for('live_page') }}" class="{{ 'on' if request.endpoint == 'live_page' }}">Live</a>
       <a href="{{ url_for('connections') }}" class="{{ 'on' if request.endpoint == 'connections' }}">Połączenia</a>
       <a href="{{ url_for('lacznik_page') }}" class="{{ 'on' if request.endpoint == 'lacznik_page' }}">Łącznik</a>
+      {% if is_admin %}<a href="{{ url_for('uzytkownicy') }}" class="{{ 'on' if request.endpoint == 'uzytkownicy' }}">Użytkownicy</a>{% endif %}
       <form method="post" action="{{ url_for('logout') }}">
         <input type="hidden" name="csrf" value="{{ csrf }}">
-        <button class="link">Wyloguj</button>
+        <button class="link" title="Zalogowany: {{ me.username if me }}">Wyloguj{% if me %} ({{ me.username }}){% endif %}</button>
       </form>
     </nav>
   </header>

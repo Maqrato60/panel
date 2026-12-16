@@ -16,10 +16,12 @@ from functools import wraps
 from zoneinfo import ZoneInfo
 from urllib.parse import urlparse, parse_qs
 
-from flask import (Flask, abort, flash, jsonify, redirect, render_template, request,
-                   send_file, session, url_for)
+from flask import (Flask, abort, flash, g, has_request_context, jsonify, redirect, render_template,
+                   request, send_file, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
+
+import requests
 
 import db
 import lacznik
@@ -61,9 +63,17 @@ if PUBLIC_URL:
 
 
 # ---------- czas ----------
-def tz():
+def cur_uid():
+    return g.get("uid") if has_request_context() else None
+
+
+def tzname(uid=None):
+    return db.uget(uid or cur_uid() or 1, "timezone") or "Europe/Warsaw"
+
+
+def tz(uid=None):
     try:
-        return ZoneInfo(db.get_setting("timezone", "Europe/Warsaw"))
+        return ZoneInfo(tzname(uid))
     except Exception:
         return ZoneInfo("UTC")
 
@@ -100,32 +110,54 @@ def day_filter(s):
 
 
 # ---------- logowanie i ochrona ----------
-OPEN_ENDPOINTS = {"login", "setup", "static"}
+OPEN_ENDPOINTS = {"login", "setup", "static", "login_google", "login_google_callback"}
+GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
+GOOGLE_TOKEN = "https://oauth2.googleapis.com/token"
+GOOGLE_USERINFO = "https://openidconnect.googleapis.com/v1/userinfo"
 
 
-def api_ok():
-    tok = db.get_setting("api_token")
+def api_uid():
     sent = request.headers.get("Authorization", "")
-    return bool(tok) and hmac.compare_digest(sent.encode(), f"Bearer {tok}".encode())
+    if not sent.startswith("Bearer ") or len(sent) < 20:
+        return None
+    uid = db.uid_by_setting("api_token", sent[7:].strip())
+    if uid and hmac.compare_digest((db.uget(uid, "api_token") or "").encode(), sent[7:].strip().encode()):
+        return uid
+    return None
 
 
 @app.before_request
 def guard():
     if request.path.startswith("/api/"):
-        if not api_ok():
+        uid = api_uid()
+        if not uid or not db.user(uid):
             return jsonify(error="Zły albo brak klucza API (zakładka Łącznik)."), 401
+        g.uid, g.user = uid, db.user(uid)
         return None
+    u = db.user(session.get("uid"))
+    if u:
+        g.uid, g.user = u["id"], u
     if request.endpoint in OPEN_ENDPOINTS:
         if request.method == "POST":
             check_csrf()
         return None
-    if not db.get_setting("password_hash"):
+    if not db.users():
         return redirect(url_for("setup"))
-    if not session.get("ok"):
+    if not u:
+        session.pop("uid", None)
         return redirect(url_for("login"))
     if request.method == "POST":
         check_csrf()
     return None
+
+
+def admin_only(fn):
+    @wraps(fn)
+    def wrapper(*a, **kw):
+        if not (g.get("user") and g.user["is_admin"]):
+            abort(403)
+        return fn(*a, **kw)
+    return wrapper
 
 
 def check_csrf():
@@ -138,47 +170,121 @@ def check_csrf():
 def inject():
     if "csrf" not in session:
         session["csrf"] = secrets.token_hex(16)
-    return {"csrf": session["csrf"], "platforms": PLATFORMS, "dryrun": DRYRUN}
+    me = g.get("user")
+    return {"csrf": session["csrf"], "platforms": PLATFORMS, "dryrun": DRYRUN, "me": me,
+            "is_admin": bool(me and me["is_admin"])}
+
+
+def sign_in(u, remember):
+    csrf = session.get("csrf")
+    session.clear()
+    session.permanent = bool(remember)     # „Zapamiętaj mnie” = 30 dni, inaczej do zamknięcia przeglądarki
+    session["uid"] = u["id"]
+    session["csrf"] = csrf or secrets.token_hex(16)
+
+
+def google_ready():
+    a = db.get_account("youtube")
+    return bool(a and a["client_id"] and a["client_secret"])
+
+
+def google_redirect():
+    return (PUBLIC_URL or request.host_url.rstrip("/")) + url_for("login_google_callback")
 
 
 @app.route("/setup", methods=["GET", "POST"])
 def setup():
-    if db.get_setting("password_hash"):
+    if db.users():
         return redirect(url_for("login"))
     if request.method == "POST":
+        name = request.form.get("username", "").strip()
         p1, p2 = request.form.get("password", ""), request.form.get("password2", "")
-        if len(p1) < 8:
+        if not valid_username(name):
+            flash("Login: 3-30 znaków, litery, cyfry, kropka, myślnik albo podkreślnik.", "error")
+        elif len(p1) < 8:
             flash("Hasło musi mieć co najmniej 8 znaków.", "error")
         elif p1 != p2:
             flash("Hasła się różnią.", "error")
         else:
-            db.set_setting("password_hash", generate_password_hash(p1))
-            session.clear()
-            session.permanent = True
-            session["ok"] = True
-            flash("Hasło ustawione. Teraz podłącz swoje konta.", "ok")
+            uid = db.run("INSERT INTO users(username,password_hash,is_admin,created_at) VALUES(?,?,1,?)",
+                         (name, generate_password_hash(p1), iso(utcnow())))
+            sign_in(db.user(uid), True)
+            flash("Konto administratora gotowe. Teraz podłącz swoje kanały.", "ok")
             return redirect(url_for("connections"))
     return render_template("login.html", setup=True)
 
 
-_fails = {"n": 0}
+def valid_username(name):
+    import re
+    return bool(re.fullmatch(r"[A-Za-z0-9._-]{3,30}", name or ""))
+
+
+_fails = {}
 
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
-    if not db.get_setting("password_hash"):
+    if not db.users():
         return redirect(url_for("setup"))
+    if g.get("user"):
+        return redirect(url_for("index"))
     if request.method == "POST":
-        if check_password_hash(db.get_setting("password_hash"), request.form.get("password", "")):
-            _fails["n"] = 0
-            session.clear()
-            session.permanent = True
-            session["ok"] = True
+        name = request.form.get("username", "").strip()
+        u = db.user_by_name(name)
+        if u and u["password_hash"] and check_password_hash(u["password_hash"], request.form.get("password", "")):
+            _fails.pop(name.lower(), None)
+            sign_in(u, request.form.get("remember"))
             return redirect(url_for("index"))
-        _fails["n"] += 1
-        time.sleep(min(10, _fails["n"]))   # spowalnia zgadywanie hasła
-        flash("Złe hasło.", "error")
-    return render_template("login.html", setup=False)
+        n = _fails[name.lower()] = _fails.get(name.lower(), 0) + 1
+        time.sleep(min(10, n))   # spowalnia zgadywanie hasła
+        flash("Zły login albo hasło.", "error")
+    return render_template("login.html", setup=False, google=google_ready())
+
+
+@app.route("/login/google")
+def login_google():
+    if not google_ready():
+        flash("Logowanie przez Google nie jest skonfigurowane.", "error")
+        return redirect(url_for("login"))
+    a = db.get_account("youtube")
+    state = secrets.token_urlsafe(16)
+    session["g_state"] = state
+    session["g_remember"] = bool(request.args.get("remember"))
+    from urllib.parse import urlencode
+    return redirect(GOOGLE_AUTH + "?" + urlencode({
+        "client_id": a["client_id"], "redirect_uri": google_redirect(), "response_type": "code",
+        "scope": "openid email", "state": state, "prompt": "select_account"}))
+
+
+@app.route("/login/google/callback")
+def login_google_callback():
+    if not request.args.get("state") or request.args.get("state") != session.pop("g_state", None):
+        flash("Logowanie wygasło - spróbuj jeszcze raz.", "error")
+        return redirect(url_for("login"))
+    if request.args.get("error"):
+        flash("Anulowano logowanie przez Google.", "error")
+        return redirect(url_for("login"))
+    a = db.get_account("youtube")
+    try:
+        r = requests.post(GOOGLE_TOKEN, data={
+            "code": request.args.get("code", ""), "client_id": a["client_id"], "client_secret": a["client_secret"],
+            "redirect_uri": google_redirect(), "grant_type": "authorization_code"}, timeout=30)
+        tok = r.json()
+        if "access_token" not in tok:
+            raise RuntimeError(tok.get("error_description") or tok.get("error") or r.status_code)
+        info = requests.get(GOOGLE_USERINFO, headers={"Authorization": f"Bearer {tok['access_token']}"},
+                            timeout=30).json()
+    except Exception as e:  # noqa: BLE001
+        flash(f"Google: {e}", "error")
+        return redirect(url_for("login"))
+    email = (info.get("email") or "").lower()
+    u = db.user_by_email(email) if info.get("email_verified") else None
+    if not u:
+        flash(f"Konto Google {email or ''} nie ma dostępu do planera. Poproś administratora, "
+              "żeby dopisał ten adres do Twojego konta.", "error")
+        return redirect(url_for("login"))
+    sign_in(u, session.get("g_remember"))
+    return redirect(url_for("index"))
 
 
 @app.route("/logout", methods=["POST"])
@@ -187,10 +293,97 @@ def logout():
     return redirect(url_for("login"))
 
 
+# ---------- konta użytkowników (admin) ----------
+@app.route("/uzytkownicy")
+@admin_only
+def uzytkownicy():
+    rows = []
+    for u in db.users():
+        rows.append({"u": u, "posts": db.q("SELECT COUNT(*) n FROM posts WHERE user_id=?", (u["id"],), one=True)["n"],
+                     "channels": [PLATFORMS[r["platform"]].NAME for r in
+                                  db.q("SELECT platform FROM user_accounts WHERE user_id=? AND access_token IS NOT NULL",
+                                       (u["id"],)) if r["platform"] in PLATFORMS]})
+    return render_template("uzytkownicy.html", rows=rows, google=google_ready(),
+                           google_cb=google_redirect())
+
+
+@app.route("/uzytkownicy/dodaj", methods=["POST"])
+@admin_only
+def uzytkownicy_dodaj():
+    name = request.form.get("username", "").strip()
+    pw = request.form.get("password", "")
+    email = request.form.get("email", "").strip().lower()
+    if not valid_username(name):
+        flash("Login: 3-30 znaków, litery, cyfry, kropka, myślnik albo podkreślnik.", "error")
+    elif db.user_by_name(name):
+        flash("Taki login już istnieje.", "error")
+    elif pw and len(pw) < 8:
+        flash("Hasło musi mieć co najmniej 8 znaków.", "error")
+    elif not pw and not email:
+        flash("Podaj hasło albo Gmail (do logowania przez Google).", "error")
+    elif email and db.user_by_email(email):
+        flash("Ten Gmail jest już przypisany do innego konta.", "error")
+    else:
+        db.run("INSERT INTO users(username,password_hash,email,is_admin,created_at) VALUES(?,?,?,?,?)",
+               (name, generate_password_hash(pw) if pw else None, email or None,
+                1 if request.form.get("is_admin") else 0, iso(utcnow())))
+        flash(f"Dodano konto „{name}”.", "ok")
+    return redirect(url_for("uzytkownicy"))
+
+
+@app.route("/uzytkownicy/<int:uid>/zmien", methods=["POST"])
+@admin_only
+def uzytkownicy_zmien(uid):
+    u = db.user(uid) or abort(404)
+    email = request.form.get("email", "").strip().lower()
+    other = db.user_by_email(email) if email else None
+    if other and other["id"] != uid:
+        flash("Ten Gmail jest już przypisany do innego konta.", "error")
+        return redirect(url_for("uzytkownicy"))
+    db.run("UPDATE users SET email=? WHERE id=?", (email or None, uid))
+    pw = request.form.get("password", "")
+    if pw:
+        if len(pw) < 8:
+            flash("Hasło musi mieć co najmniej 8 znaków.", "error")
+            return redirect(url_for("uzytkownicy"))
+        db.run("UPDATE users SET password_hash=? WHERE id=?", (generate_password_hash(pw), uid))
+    if uid != g.uid:
+        db.run("UPDATE users SET is_admin=? WHERE id=?", (1 if request.form.get("is_admin") else 0, uid))
+    flash(f"Zapisano „{u['username']}”.", "ok")
+    return redirect(url_for("uzytkownicy"))
+
+
+@app.route("/uzytkownicy/<int:uid>/usun", methods=["POST"])
+@admin_only
+def uzytkownicy_usun(uid):
+    u = db.user(uid) or abort(404)
+    if uid == g.uid:
+        flash("Nie możesz usunąć własnego konta.", "error")
+        return redirect(url_for("uzytkownicy"))
+    live.turn(uid, False)
+    for p in db.q("SELECT * FROM posts WHERE user_id=?", (uid,)):
+        db.run("DELETE FROM targets WHERE post_id=?", (p["id"],))
+        try:
+            os.remove(video_path(p))
+        except OSError:
+            pass
+    for r in db.q("SELECT * FROM library WHERE user_id=?", (uid,)):
+        try:
+            os.remove(r["file_path"])
+        except OSError:
+            pass
+    for t in ("posts", "library", "user_settings", "user_accounts"):
+        db.run(f"DELETE FROM {t} WHERE user_id=?", (uid,))
+    db.run("DELETE FROM users WHERE id=?", (uid,))
+    flash(f"Usunięto konto „{u['username']}” razem z jego filmami.", "ok")
+    return redirect(url_for("uzytkownicy"))
+
+
 # ---------- strona główna ----------
 def load_posts():
-    posts = [dict(p) for p in db.q("SELECT * FROM posts ORDER BY publish_at")]
-    targets = db.q("SELECT * FROM targets ORDER BY id")
+    posts = [dict(p) for p in db.q("SELECT * FROM posts WHERE user_id=? ORDER BY publish_at", (g.uid,))]
+    targets = db.q("SELECT t.* FROM targets t JOIN posts p ON p.id=t.post_id WHERE p.user_id=? ORDER BY t.id",
+                   (g.uid,))
     by_post = {}
     for t in targets:
         by_post.setdefault(t["post_id"], []).append(dict(t))
@@ -208,13 +401,13 @@ def load_posts():
 @app.route("/")
 def index():
     upcoming, history = load_posts()
-    accounts = {k: db.get_account(k) for k in PLATFORMS}
+    accounts = {k: db.account_for(g.uid, k) for k in PLATFORMS}
     connected = {k: bool(a and a["access_token"]) for k, a in accounts.items()}
     now_local = utcnow().astimezone(tz())
     default_dt = (now_local + timedelta(hours=1)).replace(minute=0, second=0, microsecond=0)
     return render_template("index.html", upcoming=upcoming, history=history, accounts=accounts,
                            connected=connected, default_dt=default_dt.strftime("%Y-%m-%dT%H:%M"),
-                           tzname=db.get_setting("timezone", "Europe/Warsaw"))
+                           tzname=tzname())
 
 
 def back():
@@ -240,7 +433,7 @@ def create_post():
         return back()
     if not DRYRUN:
         missing = [PLATFORMS[p].NAME for p in chosen
-                   if not (db.get_account(p) and db.get_account(p)["access_token"])]
+                   if p not in connected_platforms()]
         if missing:
             flash("Najpierw podłącz: " + ", ".join(missing) + " (zakładka Połączenia).", "error")
             return back()
@@ -271,12 +464,12 @@ def create_post():
 
 @app.route("/seria")
 def seria():
-    accounts = {k: db.get_account(k) for k in PLATFORMS}
+    accounts = {k: db.account_for(g.uid, k) for k in PLATFORMS}
     connected = {k: bool(a and a["access_token"]) for k, a in accounts.items()}
     start = (utcnow().astimezone(tz()) + timedelta(hours=1)).replace(minute=0, second=0, microsecond=0)
     return render_template("seria.html", accounts=accounts, connected=connected,
                            default_dt=start.strftime("%Y-%m-%dT%H:%M"),
-                           tzname=db.get_setting("timezone", "Europe/Warsaw"))
+                           tzname=tzname())
 
 
 @app.route("/seria/plik", methods=["POST"])
@@ -293,7 +486,7 @@ def seria_plik():
         return jsonify(error="Zaznacz przynajmniej jedną platformę."), 400
     if not DRYRUN:
         missing = [PLATFORMS[p].NAME for p in chosen
-                   if not (db.get_account(p) and db.get_account(p)["access_token"])]
+                   if p not in connected_platforms()]
         if missing:
             return jsonify(error="Najpierw podłącz: " + ", ".join(missing)), 400
     try:
@@ -310,12 +503,13 @@ def seria_plik():
     return jsonify(id=pid, publish_at=iso(publish_at))
 
 
-def schedule(file_path, file_name, title, description, publish_at, platforms):
+def schedule(file_path, file_name, title, description, publish_at, platforms, uid=None):
     """Dodaje film do planera (używane przez formularz, API i łącznik z GitHubem)."""
+    uid = uid or g.uid
     now = utcnow()
     publish_at = max(publish_at, now)
-    pid = db.run("INSERT INTO posts(title,description,file_path,file_name,publish_at,created_at) VALUES(?,?,?,?,?,?)",
-                 (title, description, file_path, file_name, iso(publish_at), iso(now)))
+    pid = db.run("INSERT INTO posts(title,description,file_path,file_name,publish_at,created_at,user_id) "
+                 "VALUES(?,?,?,?,?,?,?)", (title, description, file_path, file_name, iso(publish_at), iso(now), uid))
     for p in platforms:
         db.run("INSERT INTO targets(post_id,platform,status,run_at,updated_at) VALUES(?,?,?,?,?)",
                (pid, p, "waiting", iso(target_run_at(p, publish_at)), iso(now)))
@@ -323,14 +517,22 @@ def schedule(file_path, file_name, title, description, publish_at, platforms):
     return pid
 
 
-def connected_platforms():
+def connected_platforms(uid=None):
     if DRYRUN:
         return list(PLATFORMS)
-    return [p for p in PLATFORMS if (db.get_account(p) and db.get_account(p)["access_token"])]
+    uid = uid or g.uid
+    return [p for p in PLATFORMS if (db.get_uacc(uid, p) and db.get_uacc(uid, p)["access_token"])]
+
+
+def admin_uid():
+    r = db.q("SELECT id FROM users WHERE is_admin=1 ORDER BY id LIMIT 1", one=True)
+    return r["id"] if r else 1
 
 
 def run_sync():
-    return lacznik.sync(schedule, connected_platforms, tz(), utcnow)
+    """Kolejka z GitHuba trafia do kalendarza administratora."""
+    uid = admin_uid()
+    return lacznik.sync(lambda *a: schedule(*a, uid=uid), lambda: connected_platforms(uid), tz(uid), utcnow)
 
 
 def target_run_at(platform, publish_at):
@@ -351,7 +553,7 @@ def video_path(post):
 
 
 def get_post_or_404(pid):
-    p = db.q("SELECT * FROM posts WHERE id=?", (pid,), one=True)
+    p = db.q("SELECT * FROM posts WHERE id=? AND user_id=?", (pid, g.uid), one=True)
     if not p:
         abort(404)
     return p
@@ -415,14 +617,14 @@ def library_add(f, title, description, published=False):
     name = secure_filename(f.filename) or "film" + ext
     if not title:
         title = os.path.splitext(f.filename)[0].replace("-", " ").replace("_", " ").strip()
-    return db.run("INSERT INTO library(title,description,file_path,file_name,size,created_at,published) "
-                  "VALUES(?,?,?,?,?,?,?)",
+    return db.run("INSERT INTO library(title,description,file_path,file_name,size,created_at,published,user_id) "
+                  "VALUES(?,?,?,?,?,?,?,?)",
                   (title[:100], description[:5000], stored, name, os.path.getsize(stored), iso(utcnow()),
-                   1 if published else 0))
+                   1 if published else 0, g.uid))
 
 
 def library_item_or_404(lid):
-    it = db.q("SELECT * FROM library WHERE id=?", (lid,), one=True)
+    it = db.q("SELECT * FROM library WHERE id=? AND user_id=?", (lid, g.uid), one=True)
     if not it:
         abort(404)
     return it
@@ -448,13 +650,13 @@ def chosen_platforms(form):
 
 @app.route("/filmiki")
 def filmiki():
-    accounts = {k: db.get_account(k) for k in PLATFORMS}
+    accounts = {k: db.account_for(g.uid, k) for k in PLATFORMS}
     connected = {k: bool(a and a["access_token"]) for k, a in accounts.items()}
-    items = db.q("SELECT * FROM library ORDER BY id")
+    items = db.q("SELECT * FROM library WHERE user_id=? ORDER BY id", (g.uid,))
     default = (utcnow().astimezone(tz()) + timedelta(hours=1)).replace(minute=0, second=0, microsecond=0)
     return render_template("filmiki.html", items=items, accounts=accounts, connected=connected,
                            default_dt=default.strftime("%Y-%m-%dT%H:%M"),
-                           tzname=db.get_setting("timezone", "Europe/Warsaw"))
+                           tzname=tzname())
 
 
 @app.route("/filmiki/plik", methods=["POST"])
@@ -535,7 +737,7 @@ def filmiki_podglad(lid):
 @app.route("/api/library", methods=["GET"])
 def api_library():
     return jsonify(items=[{"id": r["id"], "title": r["title"], "file_name": r["file_name"], "size": r["size"]}
-                          for r in db.q("SELECT * FROM library ORDER BY id")])
+                          for r in db.q("SELECT * FROM library WHERE user_id=? ORDER BY id", (g.uid,))])
 
 
 @app.route("/api/library", methods=["POST"])
@@ -556,25 +758,26 @@ def api_youtube_uploads():
     if DRYRUN:
         return jsonify(items=[])
     try:
-        return jsonify(items=PLATFORMS["youtube"].channel_uploads(ensure_token("youtube")))
+        return jsonify(items=PLATFORMS["youtube"].channel_uploads(ensure_token("youtube", g.uid)))
     except Exception as e:  # noqa: BLE001
         return jsonify(error=str(e)), 502
 
 
 # ---------- Live: wszystkie filmy w kółko na transmisji ----------
-def live_posts():
+def live_posts(uid):
     """Tylko filmy, które już wyszły: termin minął i przynajmniej jedna platforma ma status „done”."""
     now = iso(utcnow())
-    return db.q("SELECT p.* FROM posts p WHERE p.publish_at<=? AND EXISTS "
-                "(SELECT 1 FROM targets t WHERE t.post_id=p.id AND t.status='done') ORDER BY p.publish_at", (now,))
+    return db.q("SELECT p.* FROM posts p WHERE p.user_id=? AND p.publish_at<=? AND EXISTS "
+                "(SELECT 1 FROM targets t WHERE t.post_id=p.id AND t.status='done') ORDER BY p.publish_at",
+                (uid, now))
 
 
-def live_items():
+def live_items(uid):
     """(ścieżka, tytuł): najpierw filmy oznaczone w Filmikach jako „już wyszedł”, potem opublikowane z kalendarza."""
     out, seen = [], set()
     rows = [(r["file_path"], r["title"] or r["file_name"])
-            for r in db.q("SELECT * FROM library WHERE published=1 ORDER BY id")]
-    rows += [(video_path(p), p["title"] or p["file_name"]) for p in live_posts()]
+            for r in db.q("SELECT * FROM library WHERE user_id=? AND published=1 ORDER BY id", (uid,))]
+    rows += [(video_path(p), p["title"] or p["file_name"]) for p in live_posts(uid)]
     for path, title in rows:
         if path and path not in seen and os.path.exists(path):
             seen.add(path)
@@ -582,27 +785,27 @@ def live_items():
     return out
 
 
-def live_files():
-    return [p for p, _ in live_items()]
+def live_files(uid):
+    return [p for p, _ in live_items(uid)]
 
 
-def live_titles():
-    return [t for _, t in live_items()]
+def live_titles(uid):
+    return [t for _, t in live_items(uid)]
 
 
 @app.route("/live")
 def live_page():
-    st = live.status()
+    st = live.status(g.uid)
     up = ""
     if st["started"]:
         m = int((time.time() - st["started"]) // 60)
         up = f"{m // 60} h {m % 60} min" if m >= 60 else f"{m} min"
-    return render_template("live.html", s=live.settings(), st=st, uptime=up, titles=live_titles())
+    return render_template("live.html", s=live.settings(g.uid), st=st, uptime=up, titles=live_titles(g.uid))
 
 
 @app.route("/live/zapisz", methods=["POST"])
 def live_zapisz():
-    live.save(request.form.get("url", ""), request.form.get("key", ""))
+    live.save(g.uid, request.form.get("url", ""), request.form.get("key", ""))
     flash("Zapisano ustawienia transmisji.", "ok")
     return redirect(url_for("live_page"))
 
@@ -610,13 +813,13 @@ def live_zapisz():
 @app.route("/live/<akcja>", methods=["POST"])
 def live_akcja(akcja):
     if akcja == "start":
-        live.turn(True)
+        live.turn(g.uid, True)
         flash("Startuję transmisję - za ok. pół minuty pojawi się w YouTube Studio.", "ok")
     elif akcja == "stop":
-        live.turn(False)
+        live.turn(g.uid, False)
         flash("Transmisja zatrzymana.", "ok")
     elif akcja == "restart":
-        live.restart()
+        live.restart(g.uid)
         flash("Wznawiam transmisję od początku listy.", "ok")
     else:
         abort(404)
@@ -637,13 +840,14 @@ def default_redirect(platform):
 @app.route("/connections")
 def connections():
     envfile.apply(default_redirect)
-    accounts = {k: db.get_account(k) for k in PLATFORMS}
+    accounts = {k: db.account_for(g.uid, k) for k in PLATFORMS}
     defaults = {k: default_redirect(k) for k in PLATFORMS}
     return render_template("connections.html", accounts=accounts, defaults=defaults,
-                           tzname=db.get_setting("timezone", "Europe/Warsaw"), db_path=db.DB_PATH, env_path=envfile.PATH)
+                           tzname=tzname(), db_path=db.DB_PATH, env_path=envfile.PATH)
 
 
 @app.route("/connections/<platform>/save", methods=["POST"])
+@admin_only
 def connection_save(platform):
     if platform not in PLATFORMS:
         abort(404)
@@ -660,9 +864,11 @@ def connection_save(platform):
 @app.route("/connections/<platform>/connect", methods=["POST"])
 def connection_connect(platform):
     envfile.apply(default_redirect)
-    acc = db.get_account(platform)
-    if platform not in PLATFORMS or not acc or not acc["client_id"] or not acc["client_secret"]:
-        flash("Najpierw wpisz i zapisz klucze aplikacji.", "error")
+    if platform not in PLATFORMS:
+        abort(404)
+    acc = db.account_for(g.uid, platform)
+    if not acc["client_id"] or not acc["client_secret"]:
+        flash("Administrator musi najpierw wpisać klucze aplikacji.", "error")
         return redirect(url_for("connections"))
     state = secrets.token_urlsafe(16)
     session["oauth_state"] = {"platform": platform, "state": state}
@@ -675,11 +881,11 @@ def finish_oauth(platform, code, state):
         flash("Logowanie wygasło albo pochodzi z innej karty - kliknij „Połącz konto” jeszcze raz.", "error")
         return redirect(url_for("connections"))
     try:
-        tok = PLATFORMS[platform].exchange(db.get_account(platform), code)
+        tok = PLATFORMS[platform].exchange(db.account_for(g.uid, platform), code)
     except Exception as e:  # noqa: BLE001
         flash(f"Nie udało się połączyć: {e}", "error")
         return redirect(url_for("connections"))
-    db.save_account(platform, **tok)
+    db.save_uacc(g.uid, platform, **tok)
     flash(f"Połączono {PLATFORMS[platform].NAME}: {tok.get('account_name', '')}", "ok")
     return redirect(url_for("connections"))
 
@@ -710,7 +916,7 @@ def connection_paste(platform):
 def connection_disconnect(platform):
     if platform not in PLATFORMS:
         abort(404)
-    db.save_account(platform, access_token=None, refresh_token=None, expires_at=None, account_name=None)
+    db.save_uacc(g.uid, platform, access_token=None, refresh_token=None, expires_at=None, account_name=None)
     flash(f"Odłączono {PLATFORMS[platform].NAME}.", "ok")
     return redirect(url_for("connections"))
 
@@ -721,19 +927,20 @@ def settings():
     if tzname:
         try:
             ZoneInfo(tzname)
-            db.set_setting("timezone", tzname)
+            db.uset(g.uid, "timezone", tzname)
         except Exception:
             flash("Nieznana strefa czasowa (np. Europe/Warsaw).", "error")
             return redirect(url_for("connections"))
     new = request.form.get("new_password", "")
     if new:
-        if not check_password_hash(db.get_setting("password_hash"), request.form.get("old_password", "")):
+        if g.user["password_hash"] and not check_password_hash(g.user["password_hash"],
+                                                                request.form.get("old_password", "")):
             flash("Stare hasło się nie zgadza.", "error")
             return redirect(url_for("connections"))
         if len(new) < 8:
             flash("Nowe hasło musi mieć co najmniej 8 znaków.", "error")
             return redirect(url_for("connections"))
-        db.set_setting("password_hash", generate_password_hash(new))
+        db.run("UPDATE users SET password_hash=? WHERE id=?", (generate_password_hash(new), g.uid))
     flash("Zapisano ustawienia.", "ok")
     return redirect(url_for("connections"))
 
@@ -744,7 +951,7 @@ MCP_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "claude_mc
 
 @app.route("/lacznik")
 def lacznik_page():
-    tok = db.get_setting("api_token")
+    tok = db.uget(g.uid, "api_token")
     mcp_cfg = None
     if tok:
         import json as _json
@@ -762,6 +969,7 @@ def lacznik_page():
 
 
 @app.route("/lacznik/save", methods=["POST"])
+@admin_only
 def lacznik_save():
     repo = request.form.get("repo", "").strip()
     if repo and (repo.count("/") != 1 or " " in repo):
@@ -781,6 +989,7 @@ def lacznik_save():
 
 
 @app.route("/lacznik/sync", methods=["POST"])
+@admin_only
 def lacznik_sync():
     res = run_sync()
     msg = f"Kolejka sprawdzona: dodano {len(res['added'])}, pominięto {len(res['skipped'])}"
@@ -792,10 +1001,10 @@ def lacznik_sync():
 @app.route("/lacznik/token", methods=["POST"])
 def lacznik_token():
     if request.form.get("off"):
-        db.set_setting("api_token", "")
+        db.uset(g.uid, "api_token", "")
         flash("API wyłączone.", "ok")
     else:
-        db.set_setting("api_token", secrets.token_urlsafe(32))
+        db.uset(g.uid, "api_token", secrets.token_urlsafe(32))
         flash("Nowy klucz API gotowy. Stary przestał działać.", "ok")
     return redirect(url_for("lacznik_page"))
 
@@ -809,7 +1018,7 @@ def post_json(p, targets):
 
 @app.route("/api/status")
 def api_status():
-    return jsonify(connected=connected_platforms(), timezone=db.get_setting("timezone", "Europe/Warsaw"),
+    return jsonify(connected=connected_platforms(), timezone=tzname(),
                    dryrun=DRYRUN, github_sync=lacznik.enabled(), last_sync=lacznik.last())
 
 
@@ -846,11 +1055,12 @@ def api_create():
     f.save(stored)
     pid = schedule(stored, secure_filename(f.filename) or "film" + ext, request.form.get("title", "").strip()[:100],
                    request.form.get("description", "").strip()[:5000], publish_at, want)
-    p = db.q("SELECT * FROM posts WHERE id=?", (pid,), one=True)
+    p = db.q("SELECT * FROM posts WHERE id=? AND user_id=?", (pid, g.uid), one=True)
     return jsonify(ok=True, post=post_json(p, db.q("SELECT * FROM targets WHERE post_id=?", (pid,)))), 201
 
 
 @app.route("/api/sync", methods=["POST"])
+@admin_only
 def api_sync():
     return jsonify(run_sync())
 
@@ -859,15 +1069,15 @@ def api_sync():
 WAKE = threading.Event()
 
 
-def ensure_token(platform):
-    acc = db.get_account(platform)
-    if not acc or not acc["access_token"]:
+def ensure_token(platform, uid):
+    acc = db.account_for(uid, platform)
+    if not acc["access_token"]:
         raise RuntimeError(f"{PLATFORMS[platform].NAME} nie jest podłączony.")
     if acc["expires_at"] and acc["expires_at"] < time.time() + 120:
         if not acc["refresh_token"]:
             raise RuntimeError("Token wygasł - połącz konto ponownie.")
-        db.save_account(platform, **PLATFORMS[platform].refresh(acc))
-        acc = db.get_account(platform)
+        db.save_uacc(uid, platform, **PLATFORMS[platform].refresh(acc))
+        acc = db.account_for(uid, platform)
     return acc["access_token"]
 
 
@@ -889,7 +1099,7 @@ def process(t):
             time.sleep(1)
             url, note = "https://example.com/test", "TEST - nic nie wysłano (PLANER_DRYRUN=1)"
         else:
-            url, note = mod.publish(ensure_token(t["platform"]), post, publish_at, scheduled)
+            url, note = mod.publish(ensure_token(t["platform"], post["user_id"] or 1), post, publish_at, scheduled)
         db.run("UPDATE targets SET status='done', url=?, result=?, updated_at=? WHERE id=?",
                (url, note, iso(utcnow()), t["id"]))
         log.info("OK: %s %s", t["platform"], url)
@@ -933,7 +1143,7 @@ def start_worker():
 
 if __name__ == "__main__":
     start_worker()
-    live.start(live_files, dryrun=DRYRUN)
+    live.start(live_files, lambda: [u["id"] for u in db.users()], dryrun=DRYRUN)
     print(f"\n  Planer działa:  {PUBLIC_URL or f'http://localhost:{PORT}'}\n  (zamknij to okno, żeby wyłączyć)\n")
     try:
         from waitress import serve   # serwer produkcyjny (na serwerze)
