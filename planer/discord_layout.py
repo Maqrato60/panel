@@ -73,6 +73,14 @@ ROLE_NAME = {k: n for k, n, *_ in ROLES}
 
 BANNER = PANEL_URL + "/static/discord/{}.png?v=4"
 
+# pakiety: (klucz, nazwa, dni albo None = na zawsze, cena w zł)
+PLANS = [("30", "30 dni", 30, 30), ("zawsze", "Na zawsze", None, 100)]
+
+
+def zl(v):
+    return (f"{v:.2f}" if round(v % 1, 2) else str(round(v))).replace(".", ",") + " zł"
+
+
 # metody płatności: (emoji, nazwa, prowizja)
 PAYMENTS = [
     ("🔒", "MYPSC", "25%"),
@@ -240,7 +248,12 @@ def role_buttons():
 
 
 def payments_lines():
-    return [f"{e} × **{n}** » `{fee}`" for e, n, fee in PAYMENTS]
+    out = []
+    for e, n, fee in PAYMENTS:
+        pct = int(fee.rstrip("%")) / 100
+        prices = " · ".join(f"{name.lower()} `{zl(cena * (1 + pct))}`" for _k, name, _d, cena in PLANS)
+        out += [f"{e} × **{n}** » `{fee}`", f"-# {prices}"]
+    return out
 
 
 SUB = "Planer · YouTube i TikTok według Twojego planu"
@@ -305,7 +318,9 @@ def static_messages():
                                                 "🔴 × **Live** » transmisja, w której filmy lecą w kółko",
                                                 "🤖 × **Łącznik z Claude** » Claude planuje za Ciebie",
                                                 "👥 × **Konta dla ekipy** » logowanie hasłem albo przez Google"),
-             "### Cena\n" + quote("💰 Ustalana w zgłoszeniu » <#kup-dostęp>", "💸 Płatności » <#metody-płatności>"),
+             "### Cennik\n" + quote("📅 × **30 dni** » `30 zł`",
+                                   "♾️ × **Na zawsze** » `100 zł` – płacisz raz",
+                                   "💸 Prowizja zależy od metody płatności » <#metody-płatności>"),
              "### Najpierw sprawdź\n" + quote("🧪 **Demo** » kliknij „Wypróbuj demo” – bez rejestracji, działa 24 godziny")],
             "oferta", footer="Konto zakłada administrator po opłaceniu zgłoszenia.",
             rows=[ROW(LINK("Wypróbuj demo", PANEL_URL + "/demo", "🧪"), LINK("Zobacz panel", PANEL_URL, "🌐"))])), False),
@@ -317,7 +332,7 @@ def static_messages():
              "**Nie oznaczaj nadmiernie administracji. Nie przyspieszy to odpowiedzi.**"],
             "zgloszenia", rows=[ticket_select()])), False),
         "💸・metody-płatności": ("prowizje", cv2(card(
-            "prowizje", "pl_cena", "Metody płatności", "Prowizje doliczane do ceny",
+            "prowizje", "pl_cena", "Metody płatności", "Cena pakietu + prowizja metody",
             ["### Prowizje\n" + quote(*payments_lines()),
              quote("Inne metody płatności » <#kup-dostęp>")],
             "prowizje", RED, footer="Płatność potwierdzasz w swoim zgłoszeniu.")), False),

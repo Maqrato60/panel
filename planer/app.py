@@ -131,13 +131,15 @@ def api_uid():
 def guard():
     if request.path.startswith("/api/"):
         uid = api_uid()
-        if not uid or not db.user(uid) or db.uget(uid, "blocked") == "1":
+        if not uid or not db.user(uid) or db.access_problem(uid):
             return jsonify(error="Zły albo brak klucza API (zakładka Łącznik)."), 401
         g.uid, g.user = uid, db.user(uid)
         return None
     u = db.user(session.get("uid"))
-    if u and db.uget(u["id"], "blocked") == "1":   # dostęp zabrany (np. /dostep zabierz na Discordzie)
-        u = None
+    if u and db.access_problem(u["id"]):   # dostęp zabrany albo wygasł (np. pakiet 30 dni)
+        flash(db.access_problem(u["id"]), "error")
+        session.pop("uid", None)
+        return redirect(url_for("login"))
     if u and demo.is_demo(u["id"]):
         left = demo.expires(u["id"])
         if not left or left <= utcnow():   # demo wygasło
@@ -249,10 +251,11 @@ def login():
     if request.method == "POST":
         name = request.form.get("username", "").strip()
         u = db.user_by_name(name)
-        if u and db.uget(u["id"], "blocked") == "1":
-            u = None
         if u and u["password_hash"] and check_password_hash(u["password_hash"], request.form.get("password", "")):
             _fails.pop(name.lower(), None)
+            if db.access_problem(u["id"]):
+                flash(db.access_problem(u["id"]), "error")
+                return render_template("login.html", setup=False, google=google_ready())
             sign_in(u, request.form.get("remember"))
             return redirect(url_for("index"))
         n = _fails[name.lower()] = _fails.get(name.lower(), 0) + 1
@@ -299,8 +302,9 @@ def login_google_callback():
         return redirect(url_for("login"))
     email = (info.get("email") or "").lower()
     u = db.user_by_email(email) if info.get("email_verified") else None
-    if u and db.uget(u["id"], "blocked") == "1":
-        u = None
+    if u and db.access_problem(u["id"]):
+        flash(db.access_problem(u["id"]), "error")
+        return redirect(url_for("login"))
     if not u:
         flash(f"Konto Google {email or ''} nie ma dostępu do planera. Poproś administratora, "
               "żeby dopisał ten adres do Twojego konta.", "error")
@@ -340,7 +344,12 @@ def uzytkownicy():
     for u in db.users():
         if demo.is_demo(u["id"]):
             continue
-        rows.append({"u": u, "posts": db.q("SELECT COUNT(*) n FROM posts WHERE user_id=?", (u["id"],), one=True)["n"],
+        until = db.uget(u["id"], "access_until")
+        access = ("zablokowany" if db.uget(u["id"], "blocked") == "1" else
+                  (("wygasł " if datetime.fromisoformat(until) <= utcnow() else "do ") +
+                   datetime.fromisoformat(until).astimezone(tz()).strftime("%d.%m.%Y")) if until else
+                  "na zawsze")
+        rows.append({"access": access, "u": u, "posts": db.q("SELECT COUNT(*) n FROM posts WHERE user_id=?", (u["id"],), one=True)["n"],
                      "channels": [PLATFORMS[r["platform"]].NAME for r in
                                   db.q("SELECT platform FROM user_accounts WHERE user_id=? AND access_token IS NOT NULL",
                                        (u["id"],)) if r["platform"] in PLATFORMS]})

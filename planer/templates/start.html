@@ -17,7 +17,7 @@
       <div class="st-cta">
         <a class="st-btn main" href="https://discord.gg/eW5y6jeEr" target="_blank" rel="noopener">Zakup</a>
         <a class="st-btn" href="{{ url_for('demo_start') }}">Wypróbuj demo</a>
-        <a class="st-link" href="{{ url_for('login') }}">Zaloguj się</a>
+        <a class="st-link" href="#cennik">Cennik</a>
       </div>
     </div>
 
@@ -46,6 +46,23 @@
       <div><dt>Łącznik</dt><dd>Klucz API, przez który Claude może sam dodawać posty do Twojego kalendarza.</dd></div>
       <div><dt>Konta</dt><dd>Każdy twórca ma własny login, swoje kanały i swoje filmy. Można też logować się przez Google.</dd></div>
     </dl>
+  </section>
+
+  <section class="st-band" id="cennik">
+    <h2>Cennik</h2>
+    <div class="st-plans">
+      <div class="st-plan">
+        <h3>30 dni</h3>
+        <p class="st-price">30 zł</p>
+        <p>Pełny panel na miesiąc. Przedłużasz, kiedy chcesz – kolejne dni doliczamy do końca okresu.</p>
+      </div>
+      <div class="st-plan best">
+        <h3>Na zawsze</h3>
+        <p class="st-price">100 zł</p>
+        <p>Płacisz raz i korzystasz bez końca, razem ze wszystkimi nowymi funkcjami.</p>
+      </div>
+    </div>
+    <p class="st-note">Do ceny doliczamy prowizję metody płatności: przelew, BLIK na numer telefonu i krypto bez prowizji, BLIK (kod) +10%, PSC +20%, MyPSC +25%.</p>
   </section>
 
   <section class="st-end">
@@ -116,6 +133,15 @@
   .st-tabs div { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; padding: 18px 0; border-bottom: 1px solid var(--rule); }
   .st-tabs dt { font: 700 22px var(--f-disp); }
   .st-tabs dd { margin: 0; color: var(--mute); font-size: 16.5px; max-width: 60ch; align-self: center; }
+  .st-plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; max-width: 860px; }
+  .st-plan { border: 2px solid var(--ink); border-radius: 12px; padding: 26px 28px; background: var(--sheet); }
+  .st-plan.best { border-color: var(--cobalt); box-shadow: 6px 6px 0 var(--cobalt); }
+  .st-plan h3 { font: 700 22px var(--f-disp); margin: 0; }
+  .st-price { font: 800 clamp(44px, 5vw, 60px)/1 var(--f-disp); letter-spacing: -.03em; margin: 10px 0 14px; }
+  .st-plan.best .st-price { color: var(--cobalt); }
+  .st-plan p:last-child { color: var(--mute); margin: 0; max-width: 40ch; }
+  .st-note { color: var(--mute); font-size: 14.5px; margin: 22px 0 0; max-width: 70ch; }
+  @media (max-width: 640px) { .st-plans { grid-template-columns: 1fr; } }
   .st-end { padding: clamp(56px, 7vw, 96px) var(--pad); background: var(--ink); color: var(--paper); }
   .st-end p { color: light-dark(#b9c1cf, #4b5466); margin: -18px 0 28px; font-size: 17px; }
   .st-end .st-btn.main { background: var(--paper); border-color: var(--paper); color: var(--ink); }

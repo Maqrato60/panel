@@ -6,7 +6,7 @@ Token wpisuje administrator w panelu (zakładka Łącznik). Bot:
   - ogłasza nowe filmy administratora w kanale 🎬・nowe-filmy (z miniaturką z YouTube),
   - ma komendy /embed (szablony + podgląd), /panel, /zakup, /nastepny, /pomoc."""
 import asyncio, hashlib, json, logging, random, re, secrets, time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import discord
@@ -26,6 +26,22 @@ def admin_uid():
 
 
 # ---------------------------------------------------------------- konta w panelu (komenda /dostep)
+def set_plan(uid, days):
+    """Pakiet: days=None -> na zawsze; inaczej przedłuża od dziś albo od końca obecnego okresu. Zwraca datę końca albo None."""
+    if days is None:
+        db.uset(uid, "access_until", "")
+        return None
+    now = datetime.now(timezone.utc)
+    cur = db.uget(uid, "access_until")
+    try:
+        start = max(now, datetime.fromisoformat(cur)) if cur else now
+    except ValueError:
+        start = now
+    until = start + timedelta(days=days)
+    db.uset(uid, "access_until", until.isoformat())
+    return until
+
+
 def grant_account(discord_id, name, gmail=None, reset=False):
     """Zakłada albo odblokowuje konto w panelu dla osoby z Discorda.
     Zwraca (login, nowe hasło albo None, czy założone teraz). Błąd -> ValueError z opisem."""
@@ -80,8 +96,9 @@ def status(text):
 # ---------------------------------------------------------------- zgłoszenia
 TICKET = {v: (l, e, d, pre) for v, l, e, d, pre in dl.TICKETS}
 TICKET_TEXT = {
-    "zakup": dl.quote("Napisz, **ile kanałów** chcesz podłączyć (YouTube, TikTok) i **jak chcesz zapłacić**.",
-                      "Po opłaceniu administrator założy Ci konto w panelu."),
+    "zakup": dl.quote("Napisz, **który pakiet** wybierasz i **jak chcesz zapłacić**:",
+                      "📅 **30 dni** » `30 zł`  ·  ♾️ **Na zawsze** » `100 zł`",
+                      "Po opłaceniu dostaniesz login i hasło do panelu w prywatnej wiadomości."),
     "pytanie": dl.quote("Zadaj pytanie – odpowiemy tutaj, zanim cokolwiek kupisz."),
     "pomoc": dl.quote("Opisz, **co nie działa**: która zakładka, co klikasz i jaki komunikat widzisz.",
                       "🖼️ Zrzut ekranu bardzo pomaga."),
@@ -216,6 +233,7 @@ class Bot(discord.Client):
         self.loop.create_task(self.sync_commands())
         self.loop.create_task(self.announcer())
         self.loop.create_task(self.watch_token())
+        self.loop.create_task(self.expiry_watch())
 
     async def on_interaction(self, it: discord.Interaction):
         """Menu i przyciski z wiadomości wysłanych przez REST (Components V2) – obsługa po custom_id."""
@@ -313,6 +331,48 @@ class Bot(discord.Client):
 
     async def on_guild_join(self, guild):
         await self.prepare(guild)
+
+    async def notify(self, discord_id, text, color):
+        try:
+            u = await self.fetch_user(int(discord_id))
+            await u.send(view=status_view(text, color))
+        except discord.HTTPException:
+            pass
+
+    async def expiry_watch(self):
+        """Co 10 minut: przypomnienie 3 dni przed końcem pakietu, a po końcu zdjęcie roli Klient i wiadomość."""
+        await self.wait_until_ready()
+        while not self.is_closed():
+            try:
+                now = datetime.now(timezone.utc)
+                for r in db.q("SELECT user_id, value FROM user_settings WHERE key='access_until' AND value<>''"):
+                    uid, until = r["user_id"], datetime.fromisoformat(r["value"])
+                    did = db.uget(uid, "discord_id")
+                    if not did or db.uget(uid, "blocked") == "1":
+                        continue
+                    ts = int(until.timestamp())
+                    if until <= now and db.uget(uid, "expired_note") != r["value"]:
+                        db.uset(uid, "expired_note", r["value"])
+                        for g in self.guilds:
+                            role = discord.utils.get(g.roles, name=dl.CLIENT_ROLE)
+                            try:
+                                m = await g.fetch_member(int(did))
+                                if role and role in m.roles:
+                                    await m.remove_roles(role, reason="pakiet wygasł")
+                            except discord.HTTPException:
+                                pass
+                        await self.notify(did, "### ⏰ Twój dostęp do Planera wygasł\n"
+                                          "Zaplanowane filmy zostały na koncie. Przedłużysz go zgłoszeniem **Kup dostęp** "
+                                          "na serwerze – 30 dni za `30 zł` albo na zawsze za `100 zł`.", dl.RED)
+                        log.info("dostęp wygasł: konto %s", uid)
+                    elif now < until <= now + timedelta(days=3) and db.uget(uid, "remind_note") != r["value"]:
+                        db.uset(uid, "remind_note", r["value"])
+                        await self.notify(did, f"### 🔔 Dostęp do Planera kończy się <t:{ts}:R>\n"
+                                          f"Ważny do <t:{ts}:f>. Przedłużysz go zgłoszeniem **Kup dostęp** na serwerze – "
+                                          "kolejne 30 dni doliczymy do końca obecnego okresu.", 0xE8A33D)
+            except Exception as e:
+                log.exception("wygasanie: %s", e)
+            await asyncio.sleep(600)
 
     async def announcer(self):
         """Co minutę: filmy administratora, które już się opublikowały na YouTube, a nie były ogłoszone."""
@@ -506,13 +566,15 @@ def register(tree):
         await it.response.send_modal(EmbedModal(EmbedDraft(ch, szablon.value if szablon else "ogloszenie", oznacz)))
 
     @tree.command(name="dostep", description="Daj dostęp: rola Klient + konto w panelu (login i hasło idą w prywatnej wiadomości)")
-    @app_commands.describe(osoba="Komu", gmail="Gmail do logowania przez Google (opcjonalnie)",
+    @app_commands.describe(osoba="Komu", pakiet="30 dni (30 zł) albo na zawsze (100 zł); 30 dni dolicza się do obecnego okresu",
+                           gmail="Gmail do logowania przez Google (opcjonalnie)",
                            nowe_haslo="Wygeneruj nowe hasło dla istniejącego konta",
                            zabierz="Zabierz dostęp: rola Klient i logowanie do panelu")
+    @app_commands.choices(pakiet=[app_commands.Choice(name=f"{n} – {dl.zl(c)}", value=k) for k, n, _d, c in dl.PLANS])
     @app_commands.default_permissions(administrator=True)
     @app_commands.guild_only()
-    async def dostep(it: discord.Interaction, osoba: discord.Member, gmail: str | None = None,
-                     nowe_haslo: bool = False, zabierz: bool = False):
+    async def dostep(it: discord.Interaction, osoba: discord.Member, pakiet: app_commands.Choice[str] | None = None,
+                     gmail: str | None = None, nowe_haslo: bool = False, zabierz: bool = False):
         role = discord.utils.get(it.guild.roles, name=dl.CLIENT_ROLE)
         if osoba.bot:
             await it.response.send_message("Botom nie dajemy kont.", ephemeral=True)
@@ -529,6 +591,9 @@ def register(tree):
                     ephemeral=True)
                 return
             login, pw, created = await asyncio.to_thread(grant_account, osoba.id, osoba.name, gmail, nowe_haslo)
+            plan = next(p for p in dl.PLANS if p[0] == (pakiet.value if pakiet else "30"))
+            uid = db.uid_by_setting("discord_id", str(osoba.id))
+            until = await asyncio.to_thread(set_plan, uid, plan[2])
         except ValueError as e:
             await it.response.send_message(view=status_view(f"❌ {e}", dl.RED), ephemeral=True)
             return
@@ -542,7 +607,8 @@ def register(tree):
             except discord.Forbidden:
                 role_ok = False
         # dane logowania – tylko prywatnie
-        lines = [f"### 🔑 Twój dostęp do Planera", f"**Login:** `{login}`"]
+        valid = f"do <t:{int(until.timestamp())}:D>" if until else "na zawsze"
+        lines = [f"### 🔑 Twój dostęp do Planera", f"**Pakiet:** {plan[1]} · ważny {valid}", f"**Login:** `{login}`"]
         if pw:
             lines.append(f"**Hasło:** ||`{pw}`||")
         if gmail:
@@ -562,7 +628,7 @@ def register(tree):
         except discord.HTTPException:
             sent = False
         what = "Założono konto" if created else ("Wygenerowano nowe hasło do konta" if pw else "Odblokowano konto")
-        info = f"✅ {what} **{login}** dla {osoba.mention}" + (" i nadano rolę **Klient**." if role_ok else
+        info = f"✅ {what} **{login}** dla {osoba.mention} – pakiet **{plan[1]}**, ważny {valid}" + (" i nadano rolę **Klient**." if role_ok else
                                                                  ".\n⚠️ Roli Klient nie nadano – " + NO_RANK)
         if sent:
             info += "\n-# Login i hasło poszły w prywatnej wiadomości."

@@ -212,3 +212,19 @@ def account_for(uid, platform):
         d[k] = u[k] if u else None
     d["platform"] = platform
     return d
+
+
+def access_problem(uid):
+    """Czy konto może się zalogować? None = tak, inaczej komunikat dla użytkownika."""
+    if uget(uid, "blocked") == "1":
+        return "To konto ma zablokowany dostęp."
+    until = uget(uid, "access_until")
+    if until:
+        from datetime import datetime, timezone
+        try:
+            if datetime.fromisoformat(until) <= datetime.now(timezone.utc):
+                return "Twój dostęp wygasł – przedłużysz go na naszym Discordzie (zgłoszenie „Kup dostęp”)."
+        except ValueError:
+            pass
+    return None
+

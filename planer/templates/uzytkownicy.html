@@ -27,7 +27,7 @@ Twórca widzi tylko swoje rzeczy. Administrator dodatkowo zarządza kontami i kl
       {% if u.is_admin %}<span class="ok-badge">administrator</span>{% endif %}
       {% if me.id == u.id %}<span class="muted small">(to Ty)</span>{% endif %}
     </div>
-    <p class="muted small">Filmów w kalendarzu: {{ r.posts }} · Kanały: {{ r.channels|join(', ') or 'brak' }}
+    <p class="muted small">Filmów w kalendarzu: {{ r.posts }} · Kanały: {{ r.channels|join(', ') or 'brak' }} · Dostęp: {{ r.access }}
       · Logowanie: {{ 'hasło' if u.password_hash }}{{ ' + ' if u.password_hash and u.email }}{{ 'Google (' ~ u.email ~ ')' if u.email }}</p>
     <form method="post" action="{{ url_for('uzytkownicy_zmien', uid=u.id) }}" class="keys">
       <input type="hidden" name="csrf" value="{{ csrf }}">
