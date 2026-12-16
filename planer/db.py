@@ -69,6 +69,9 @@ def init():
     with _lock:
         c = connect()
         c.executescript(SCHEMA)
+        cols = [r[1] for r in c.execute("PRAGMA table_info(library)")]
+        if "published" not in cols:   # 1 = film już jest na kanale, ma lecieć na live
+            c.execute("ALTER TABLE library ADD COLUMN published INTEGER DEFAULT 0")
         c.commit()
 
 

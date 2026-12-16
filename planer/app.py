@@ -406,7 +406,7 @@ def media(pid):
 
 
 # ---------- Filmiki: biblioteka filmów na serwerze, wrzucane jednym kliknięciem ----------
-def library_add(f, title, description):
+def library_add(f, title, description, published=False):
     ext = os.path.splitext(f.filename)[1].lower()
     if ext not in ALLOWED_EXT:
         raise ValueError("Obsługiwane pliki: mp4, mov, webm, m4v.")
@@ -415,8 +415,10 @@ def library_add(f, title, description):
     name = secure_filename(f.filename) or "film" + ext
     if not title:
         title = os.path.splitext(f.filename)[0].replace("-", " ").replace("_", " ").strip()
-    return db.run("INSERT INTO library(title,description,file_path,file_name,size,created_at) VALUES(?,?,?,?,?,?)",
-                  (title[:100], description[:5000], stored, name, os.path.getsize(stored), iso(utcnow())))
+    return db.run("INSERT INTO library(title,description,file_path,file_name,size,created_at,published) "
+                  "VALUES(?,?,?,?,?,?,?)",
+                  (title[:100], description[:5000], stored, name, os.path.getsize(stored), iso(utcnow()),
+                   1 if published else 0))
 
 
 def library_item_or_404(lid):
@@ -470,8 +472,9 @@ def filmiki_plik():
 @app.route("/filmiki/<int:lid>/zapisz", methods=["POST"])
 def filmiki_zapisz(lid):
     library_item_or_404(lid)
-    db.run("UPDATE library SET title=?, description=? WHERE id=?",
-           (request.form.get("title", "").strip()[:100], request.form.get("description", "").strip()[:5000], lid))
+    db.run("UPDATE library SET title=?, description=?, published=? WHERE id=?",
+           (request.form.get("title", "").strip()[:100], request.form.get("description", "").strip()[:5000],
+            1 if request.form.get("published") else 0, lid))
     flash("Zapisano.", "ok")
     return redirect(url_for("filmiki") + f"#f{lid}")
 
@@ -541,10 +544,21 @@ def api_library_add():
     if not f or not f.filename:
         return jsonify(error="Brak pliku (pole „video”)."), 400
     try:
-        lid = library_add(f, request.form.get("title", "").strip(), request.form.get("description", "").strip())
+        lid = library_add(f, request.form.get("title", "").strip(), request.form.get("description", "").strip(),
+                          request.form.get("published") in ("1", "on", "true"))
     except ValueError as e:
         return jsonify(error=str(e)), 400
     return jsonify(ok=True, id=lid), 201
+
+
+@app.route("/api/youtube/uploads")
+def api_youtube_uploads():
+    if DRYRUN:
+        return jsonify(items=[])
+    try:
+        return jsonify(items=PLATFORMS["youtube"].channel_uploads(ensure_token("youtube")))
+    except Exception as e:  # noqa: BLE001
+        return jsonify(error=str(e)), 502
 
 
 # ---------- Live: wszystkie filmy w kółko na transmisji ----------
@@ -555,21 +569,25 @@ def live_posts():
                 "(SELECT 1 FROM targets t WHERE t.post_id=p.id AND t.status='done') ORDER BY p.publish_at", (now,))
 
 
-def live_files():
+def live_items():
+    """(ścieżka, tytuł): najpierw filmy oznaczone w Filmikach jako „już wyszedł”, potem opublikowane z kalendarza."""
     out, seen = [], set()
-    for p in live_posts():
-        path = video_path(p)
+    rows = [(r["file_path"], r["title"] or r["file_name"])
+            for r in db.q("SELECT * FROM library WHERE published=1 ORDER BY id")]
+    rows += [(video_path(p), p["title"] or p["file_name"]) for p in live_posts()]
+    for path, title in rows:
         if path and path not in seen and os.path.exists(path):
             seen.add(path)
-            out.append(path)
+            out.append((path, title))
     return out
 
 
+def live_files():
+    return [p for p, _ in live_items()]
+
+
 def live_titles():
-    names = {}
-    for p in live_posts():
-        names.setdefault(video_path(p), p["title"] or p["file_name"])
-    return [names.get(f, os.path.basename(f)) for f in live_files()]
+    return [t for _, t in live_items()]
 
 
 @app.route("/live")

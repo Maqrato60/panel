@@ -99,3 +99,30 @@ def publish(token, post, publish_at_utc, scheduled):
     vid = up.json()["id"]
     note = "zaplanowany w YouTube" if scheduled else "opublikowany"
     return f"https://youtube.com/shorts/{vid}", note
+
+
+def channel_uploads(token, limit=500):
+    """Lista filmów z kanału (tytuł, data, widoczność) - do sprawdzenia, co już wyszło."""
+    h = {"Authorization": f"Bearer {token}"}
+    r = requests.get(CHANNELS_URL, params={"part": "contentDetails", "mine": "true"}, headers=h, timeout=30)
+    r.raise_for_status()
+    items = r.json().get("items") or []
+    if not items:
+        return []
+    playlist = items[0]["contentDetails"]["relatedPlaylists"]["uploads"]
+    out, page = [], None
+    while len(out) < limit:
+        params = {"part": "snippet,status", "playlistId": playlist, "maxResults": 50}
+        if page:
+            params["pageToken"] = page
+        r = requests.get("https://www.googleapis.com/youtube/v3/playlistItems", params=params, headers=h, timeout=30)
+        r.raise_for_status()
+        data = r.json()
+        for it in data.get("items", []):
+            out.append({"title": it["snippet"]["title"], "published": it["snippet"].get("publishedAt"),
+                        "privacy": (it.get("status") or {}).get("privacyStatus"),
+                        "id": it["snippet"]["resourceId"].get("videoId")})
+        page = data.get("nextPageToken")
+        if not page:
+            break
+    return out

@@ -25,6 +25,7 @@
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <video src="{{ url_for('filmiki_podglad', lid=it.id) }}#t=1" preload="metadata" controls playsinline></video>
     <div class="lib-body">
+      {% if it.published %}<span class="live-badge">● na Live</span>{% endif %}
       <label>Tytuł <input name="title" maxlength="100" value="{{ it.title or '' }}"></label>
       <label>Opis i hasztagi <textarea name="description" rows="3">{{ it.description or '' }}</textarea></label>
       <div class="pfs">
@@ -36,6 +37,9 @@
           </label>
         {% endfor %}
       </div>
+      <label class="check"><input type="checkbox" name="published" {{ 'checked' if it.published }}>
+        Już wyszedł na kanale – pokazuj na Live</label>
+      <p class="muted small" style="margin:-6px 0 10px 26px">Zaznacz i kliknij „Zapisz zmiany”.</p>
       <div class="row">
         <button class="primary" name="mode" value="now"
                 onclick="return confirm('Wrzucić „' + this.form.title.value + '” teraz?')">Wrzuć teraz</button>
@@ -64,6 +68,8 @@
   .lib-item input[type=datetime-local] { width: auto; margin: 0; }
   .lib-foot { margin-top: 10px; }
   .grow { flex: 1; }
+  .live-badge { display: inline-block; font-size: 12px; color: #e53935; margin-bottom: 6px; }
+  .lib-item label.check { display: flex; gap: 8px; align-items: center; }
   @media (max-width: 640px) { .lib-item { grid-template-columns: 1fr; } .lib-item video { width: 100%; max-height: 360px; } }
 </style>
 
