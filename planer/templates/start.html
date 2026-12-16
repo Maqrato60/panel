@@ -4,6 +4,9 @@
 <div class="st-wrap">
   <header class="st-top">
     <a class="brand" href="{{ url_for('index') }}"><span class="dot" aria-hidden="true"></span>Planer</a>
+    <nav class="st-nav" aria-label="Sekcje strony">
+      <a href="#jak">Jak to działa</a><a href="#panel">Panel</a><a href="#cennik">Cennik</a><a href="#pytania">Pytania</a>
+    </nav>
     <div class="st-topr">
       <a class="st-link" href="{{ url_for('login') }}">Zaloguj się</a>
       <a class="st-btn main" href="https://discord.gg/eW5y6jeEr" target="_blank" rel="noopener">Zakup</a>
@@ -19,6 +22,7 @@
         <a class="st-btn" href="{{ url_for('demo_start') }}">Wypróbuj demo</a>
         <a class="st-link" href="#cennik">Cennik</a>
       </div>
+      <p class="st-small">Demo działa od razu, bez rejestracji – zobaczysz panel z przykładowymi filmami.</p>
     </div>
 
     <figure class="st-sheet" aria-label="Przykładowa ramówka na dziś">
@@ -36,16 +40,29 @@
     </ol>
   </section>
 
-  <section class="st-band">
-    <h2>Co masz w panelu</h2>
-    <dl class="st-tabs">
-      <div><dt>Kalendarz</dt><dd>Wszystkie zaplanowane posty dzień po dniu, ze statusem dla każdej platformy.</dd></div>
-      <div><dt>Filmiki</dt><dd>Biblioteka filmów trzymanych na serwerze. Wrzucasz je na kanał jednym kliknięciem, kiedy zechcesz.</dd></div>
-      <div><dt>Seria</dt><dd>Kilkadziesiąt filmów naraz, codziennie o tej samej godzinie.</dd></div>
-      <div><dt>Live</dt><dd>Transmisja na żywo, w której opublikowane filmy lecą po kolei, w kółko.</dd></div>
-      <div><dt>Łącznik</dt><dd>Klucz API, przez który Claude może sam dodawać posty do Twojego kalendarza.</dd></div>
-      <div><dt>Konta</dt><dd>Każdy twórca ma własny login, swoje kanały i swoje filmy. Można też logować się przez Google.</dd></div>
-    </dl>
+  <section class="st-band" id="panel">
+    <h2>Tak wygląda panel</h2>
+    <div class="st-tour">
+      <div class="st-tabs" role="tablist" aria-label="Zakładki panelu">
+        <button role="tab" id="t-kal" aria-controls="p-tour" aria-selected="true" data-img="kalendarz">
+          <b>Kalendarz</b><span>Każdy film z godziną i statusem na YouTube i TikToku. „Opublikuj teraz”, gdy nie chcesz czekać.</span></button>
+        <button role="tab" id="t-ser" aria-controls="p-tour" aria-selected="false" data-img="seria" tabindex="-1">
+          <b>Seria</b><span>Wrzucasz kilkadziesiąt plików naraz, ustawiasz „co 1 dzień o 12:00” i od razu widzisz cały plan.</span></button>
+        <button role="tab" id="t-fil" aria-controls="p-tour" aria-selected="false" data-img="filmiki" tabindex="-1">
+          <b>Filmiki</b><span>Zapas filmów na serwerze. Wrzucasz albo planujesz jednym kliknięciem, kiedy zechcesz.</span></button>
+        <button role="tab" id="t-liv" aria-controls="p-tour" aria-selected="false" data-img="live" tabindex="-1">
+          <b>Live</b><span>Transmisja, w której opublikowane filmy lecą po kolei, w kółko – nadaje serwer, nie Twój komputer.</span></button>
+      </div>
+      <figure class="st-frame" id="p-tour" role="tabpanel" aria-labelledby="t-kal">
+        <div class="st-bar" aria-hidden="true"><i></i><i></i><i></i><span>plannerxd.duckdns.org</span></div>
+        <a id="st-full" href="{{ url_for('static', filename='start/kalendarz.webp') }}" target="_blank" rel="noopener" title="Otwórz w pełnym rozmiarze"><img id="st-shot" src="{{ url_for('static', filename='start/kalendarz.webp') }}" width="1200" height="760"
+             alt="Zakładka Kalendarz w panelu Planera" loading="lazy"></a>
+      </figure>
+    </div>
+    <ul class="st-extra">
+      <li><b>Łącznik z Claude</b> – klucz API, przez który Claude sam dodaje posty do Twojego kalendarza.</li>
+      <li><b>Konta dla ekipy</b> – każdy ma własny login, swoje kanały i filmy; logowanie hasłem albo przez Google.</li>
+    </ul>
   </section>
 
   <section class="st-band" id="cennik">
@@ -54,15 +71,45 @@
       <div class="st-plan">
         <h3>30 dni</h3>
         <p class="st-price">30 zł</p>
-        <p>Pełny panel na miesiąc. Przedłużasz, kiedy chcesz – kolejne dni doliczamy do końca okresu.</p>
+        <ul class="st-feat">
+          <li>Cały panel: kalendarz, seria, filmiki, live</li>
+          <li>YouTube i TikTok na jednym koncie</li>
+          <li>Przedłużenie dolicza się do końca okresu</li>
+          <li>Przypomnienie 3 dni przed końcem</li>
+        </ul>
+        <a class="st-btn" href="https://discord.gg/eW5y6jeEr" target="_blank" rel="noopener">Kup 30 dni</a>
       </div>
       <div class="st-plan best">
         <h3>Na zawsze</h3>
         <p class="st-price">100 zł</p>
-        <p>Płacisz raz i korzystasz bez końca, razem ze wszystkimi nowymi funkcjami.</p>
+        <ul class="st-feat">
+          <li>Wszystko z pakietu 30 dni</li>
+          <li>Płacisz raz, bez przedłużania</li>
+          <li>Nowe funkcje w cenie</li>
+          <li>Opłaca się już od czwartego miesiąca</li>
+        </ul>
+        <a class="st-btn main" href="https://discord.gg/eW5y6jeEr" target="_blank" rel="noopener">Kup na zawsze</a>
       </div>
     </div>
-    <p class="st-note">Do ceny doliczamy prowizję metody płatności: przelew, BLIK na numer telefonu i krypto bez prowizji, BLIK (kod) +10%, PSC +20%, MyPSC +25%.</p>
+    <p class="st-note">Kupujesz w zgłoszeniu na Discordzie – login i hasło przychodzą w prywatnej wiadomości. Do ceny doliczamy prowizję metody płatności: przelew, BLIK na numer telefonu i krypto bez prowizji, BLIK (kod) +10%, PSC +20%, MyPSC +25%.</p>
+  </section>
+
+  <section class="st-band" id="pytania">
+    <h2>Pytania</h2>
+    <div class="st-faq">
+      <details><summary>Czy komputer musi być włączony?</summary>
+        <p>Nie. Filmy są na serwerze i to on je wysyła. Możesz wyłączyć komputer i telefon.</p></details>
+      <details><summary>Jak to działa z YouTube?</summary>
+        <p>Planer wysyła film około dnia wcześniej jako zaplanowany, a YouTube sam publikuje go o wybranej godzinie. Dzięki temu film wychodzi punktualnie nawet przy limicie wysyłek YouTube.</p></details>
+      <details><summary>Czy podaję hasło do YouTube albo TikToka?</summary>
+        <p>Nie. Kanał podłączasz przez oficjalne logowanie Google i TikToka. Planer dostaje tylko zgodę na wrzucanie filmów, a odebrać ją możesz w każdej chwili.</p></details>
+      <details><summary>Ile filmów mogę zaplanować?</summary>
+        <p>Bez limitu w planerze. Seria rozkłada je po dniach tak, żeby zmieścić się w dziennym limicie wysyłek YouTube.</p></details>
+      <details><summary>Co się stanie, gdy skończy się 30 dni?</summary>
+        <p>Trzy dni przed końcem dostaniesz przypomnienie na Discordzie. Po końcu panel się zablokuje, ale filmy i ustawienia zostaną – po przedłużeniu wszystko wraca.</p></details>
+      <details><summary>Mogę najpierw sprawdzić?</summary>
+        <p>Tak. Kliknij „Wypróbuj demo” – dostaniesz własne konto z przykładowymi filmami na 24 godziny. W demo nic się nie zapisuje ani nie wysyła.</p></details>
+    </div>
   </section>
 
   <section class="st-end">
@@ -73,6 +120,11 @@
       <a class="st-btn ghostw" href="{{ url_for('demo_start') }}">Wypróbuj demo</a>
     </div>
   </section>
+
+  <div class="st-sticky" id="st-sticky" hidden>
+    <a class="st-btn" href="{{ url_for('demo_start') }}">Demo</a>
+    <a class="st-btn main" href="https://discord.gg/eW5y6jeEr" target="_blank" rel="noopener">Zakup · od 30 zł</a>
+  </div>
 
   <footer class="st-foot"><span class="brand"><span class="dot" aria-hidden="true"></span>Planer</span><span>YouTube i TikTok według Twojego planu · <a href="https://discord.gg/eW5y6jeEr" target="_blank" rel="noopener">Discord</a></span></footer>
 </div>
@@ -120,6 +172,7 @@
   .st-now span { position: absolute; left: 0; top: -11px; background: var(--onair); color: #fff; font: 700 12px var(--f-body);
                  padding: 2px 8px; border-radius: 4px; }
   @keyframes st-draw { from { transform: scaleX(0); } }
+  @media (prefers-reduced-motion: reduce) { .st-now { animation: none; } .st-frame img, .st-tabs button { transition: none; } }
 
   .st-band { padding: clamp(48px, 6vw, 80px) var(--pad); border-top: 1px solid var(--rule); }
   .st-band h2, .st-end h2 { font: 800 clamp(30px, 3.6vw, 44px)/1.05 var(--f-disp); letter-spacing: -.025em; margin: 0 0 32px; }
@@ -129,17 +182,62 @@
   .st-steps li::before { content: counter(k); display: block; font: 800 56px/1 var(--f-disp); color: var(--cobalt); margin-bottom: 12px; }
   .st-steps b { font: 700 21px var(--f-disp); display: block; margin-bottom: 6px; }
   .st-steps p { color: var(--mute); margin: 0; max-width: 36ch; }
-  .st-tabs { margin: 0; border-top: 2px solid var(--ink); }
-  .st-tabs div { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; padding: 18px 0; border-bottom: 1px solid var(--rule); }
-  .st-tabs dt { font: 700 22px var(--f-disp); }
-  .st-tabs dd { margin: 0; color: var(--mute); font-size: 16.5px; max-width: 60ch; align-self: center; }
+  /* menu u góry */
+  .st-top { gap: 24px; }
+  .st-nav { display: flex; gap: 26px; margin-right: auto; margin-left: 40px; }
+  .st-nav a { color: var(--mute); text-decoration: none; font-weight: 600; font-size: 15px; }
+  .st-nav a:hover { color: var(--ink); }
+  .st-small { color: var(--mute); font-size: 14px; margin: 18px 0 0 !important; }
+
+  /* wycieczka po panelu: zakładki + prawdziwy zrzut */
+  .st-tour { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: clamp(24px, 4vw, 48px); align-items: start; }
+  .st-tabs { display: flex; flex-direction: column; border-top: 2px solid var(--ink); }
+  .st-tabs button { all: unset; cursor: pointer; display: block; padding: 18px 0 18px 18px; border-bottom: 1px solid var(--rule);
+                    border-left: 4px solid transparent; transition: border-color .2s, background .2s; }
+  .st-tabs button b { display: block; font: 700 21px var(--f-disp); margin-bottom: 4px; color: var(--mute); }
+  .st-tabs button span { display: block; color: var(--mute); font-size: 15px; line-height: 1.45; }
+  .st-tabs button[aria-selected="true"] { border-left-color: var(--onair); background: var(--sheet); }
+  .st-tabs button[aria-selected="true"] b { color: var(--ink); }
+  .st-tabs button:hover b { color: var(--ink); }
+  .st-tabs button:focus-visible { outline: 3px solid var(--cobalt); outline-offset: -3px; }
+  .st-frame { margin: 0; border-radius: 12px; overflow: hidden; border: 1px solid var(--rule); background: var(--sheet);
+              box-shadow: 0 30px 60px -30px light-dark(#18202e66, #000c); }
+  .st-bar { display: flex; align-items: center; gap: 7px; padding: 10px 14px; background: light-dark(#dfe3ea, #1b2230); }
+  .st-bar i { width: 11px; height: 11px; border-radius: 50%; background: light-dark(#c3c9d4, #3a4357); }
+  .st-bar i:first-child { background: var(--onair); }
+  .st-bar span { margin: 0 auto; font-size: 12.5px; color: var(--mute); background: var(--sheet); padding: 3px 14px; border-radius: 6px; }
+  .st-frame img { display: block; width: 100%; height: auto; transition: opacity .18s; }
+  .st-frame img.swap { opacity: .15; }
+  .st-extra { list-style: none; padding: 0; margin: 28px 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 32px;
+              color: var(--mute); font-size: 15.5px; }
+  .st-extra b { color: var(--ink); }
+
+  /* cennik */
+  .st-feat { list-style: none; padding: 0; margin: 0 0 24px; display: grid; gap: 9px; }
+  .st-feat li { padding-left: 26px; position: relative; color: var(--ink); font-size: 15.5px; }
+  .st-feat li::before { content: ""; position: absolute; left: 2px; top: 5px; width: 12px; height: 7px; border: solid var(--ok);
+                        border-width: 0 0 2.5px 2.5px; transform: rotate(-45deg); }
+  .st-plan .st-btn { width: 100%; justify-content: center; box-sizing: border-box; }
+
+  /* pytania */
+  .st-faq { border-top: 2px solid var(--ink); max-width: 860px; }
+  .st-faq details { border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; background: none; padding: 0; margin: 0; box-shadow: none; }
+  .st-faq summary { cursor: pointer; list-style: none; padding: 20px 40px 20px 0; font: 700 19px var(--f-disp); position: relative; }
+  .st-faq summary::-webkit-details-marker { display: none; }
+  .st-faq summary::after { content: "+"; position: absolute; right: 6px; top: 14px; font: 400 28px var(--f-body); color: var(--cobalt);
+}
+  .st-faq details[open] summary::after { content: "−"; }
+  .st-faq summary:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 2px; }
+  .st-faq details p { margin: -4px 0 22px; color: var(--mute); max-width: 68ch; font-size: 16px; }
+
+  /* pasek na telefonie */
+  .st-sticky { display: none; }
   .st-plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; max-width: 860px; }
   .st-plan { border: 2px solid var(--ink); border-radius: 12px; padding: 26px 28px; background: var(--sheet); }
   .st-plan.best { border-color: var(--cobalt); box-shadow: 6px 6px 0 var(--cobalt); }
   .st-plan h3 { font: 700 22px var(--f-disp); margin: 0; }
   .st-price { font: 800 clamp(44px, 5vw, 60px)/1 var(--f-disp); letter-spacing: -.03em; margin: 10px 0 14px; }
   .st-plan.best .st-price { color: var(--cobalt); }
-  .st-plan p:last-child { color: var(--mute); margin: 0; max-width: 40ch; }
   .st-note { color: var(--mute); font-size: 14.5px; margin: 22px 0 0; max-width: 70ch; }
   @media (max-width: 640px) { .st-plans { grid-template-columns: 1fr; } }
   .st-end { padding: clamp(56px, 7vw, 96px) var(--pad); background: var(--ink); color: var(--paper); }
@@ -150,10 +248,26 @@
   .st-foot .brand { font-size: 16px; }
   .st-foot .dot { width: 11px; height: 19px; border-width: 2px; }
 
+  @media (max-width: 960px) {
+    .st-nav { display: none; }
+    .st-tour { grid-template-columns: 1fr; }
+    .st-tabs { flex-direction: row; overflow-x: auto; border-top: 0; border-bottom: 1px solid var(--rule); scrollbar-width: none; }
+    .st-tabs button { flex: none; padding: 12px 16px; border-left: 0; border-bottom: 3px solid transparent; }
+    .st-tabs button[aria-selected="true"] { border-left: 0; border-bottom-color: var(--onair); background: none; }
+    .st-tabs button span { display: none; }
+    .st-tabs button b { font-size: 17px; margin: 0; }
+    .st-extra { grid-template-columns: 1fr; }
+  }
   @media (max-width: 860px) {
     .st-hero { grid-template-columns: 1fr; }
     .st-steps { grid-template-columns: 1fr; }
-    .st-tabs div { grid-template-columns: 1fr; gap: 4px; }
+  }
+  @media (max-width: 640px) {
+    .st-sticky:not([hidden]) { display: flex; gap: 10px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+                 padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid var(--rule);
+                 box-shadow: 0 -10px 30px -18px #18202e66; }
+    .st-sticky .st-btn { flex: 1; justify-content: center; min-height: 44px; }
+    .st-foot { padding-bottom: 86px; }
   }
   @media (max-width: 480px) {
     .st-wrap { --pad: 18px; }
@@ -188,6 +302,33 @@
   line.innerHTML = '<span>teraz ' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0') + '</span>';
   line.style.top = (next ? next.offsetTop : list.scrollHeight - 8) + 'px';
   list.appendChild(line);
+
+  // zakładki panelu
+  const tabs = [...document.querySelectorAll('.st-tabs [role=tab]')], img = document.getElementById('st-shot');
+  const base = img.src.replace(/[^/]+\.webp$/, ''), panel = document.getElementById('p-tour');
+  const pick = (t, focus) => {
+    tabs.forEach(x => { const on = x === t; x.setAttribute('aria-selected', on); x.tabIndex = on ? 0 : -1; });
+    panel.setAttribute('aria-labelledby', t.id);
+    img.classList.add('swap');
+    const next = new Image(); next.src = base + t.dataset.img + '.webp';
+    next.onload = () => { img.src = next.src; img.alt = 'Zakładka ' + t.querySelector('b').textContent + ' w panelu Planera'; img.classList.remove('swap'); document.getElementById('st-full').href = next.src; };
+    if (focus) t.focus();
+  };
+  tabs.forEach((t, i) => {
+    t.addEventListener('click', () => pick(t));
+    t.addEventListener('keydown', e => {
+      const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+      if (d) { e.preventDefault(); pick(tabs[(i + d + tabs.length) % tabs.length], true); }
+    });
+  });
+  tabs.slice(1).forEach(t => { const im = new Image(); im.src = base + t.dataset.img + '.webp'; });   // podgląd w tle
+
+  // pasek z przyciskami na telefonie – po przewinięciu za pierwszy ekran, chowa się przy sekcji końcowej
+  const bar = document.getElementById('st-sticky'), hero = document.querySelector('.st-hero'), end = document.querySelector('.st-end');
+  let pastHero = false, atEnd = false;
+  const upd = () => { bar.hidden = !(pastHero && !atEnd); };
+  new IntersectionObserver(([e]) => { pastHero = !e.isIntersecting; upd(); }).observe(hero);
+  new IntersectionObserver(([e]) => { atEnd = e.isIntersecting; upd(); }).observe(end);
 }
 </script>
 {% endblock %}
