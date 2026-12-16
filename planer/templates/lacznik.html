@@ -102,5 +102,27 @@ Podłączone platformy: <b>{{ connected|join(', ') or 'żadna (najpierw zakładk
       {% endif %}
     </div>
   </section>
+  {% if is_admin %}
+  <section class="card conn" id="discord">
+    <div class="conn-head">
+      <b>4. Bot Discord</b>
+      {% if discord.has_token %}<span class="ok-badge">● token zapisany</span>{% else %}<span class="off-badge">○ brak tokena</span>{% endif %}
+    </div>
+    <p class="muted">Bot zakłada kanały na Twoim serwerze, otwiera prywatne zgłoszenia zakupu i ogłasza nowe filmy
+    w kanale 🎬・nowe-filmy. Działa na serwerze, razem z planerem.</p>
+    {% if discord.status %}<p class="small">Stan bota: <b>{{ discord.status.text }}</b>
+      <span class="muted">({{ discord.status.at|local }})</span></p>{% endif %}
+    <form method="post" action="{{ url_for('lacznik_discord') }}" class="keys">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Token bota (Discord Developer Portal → Twoja aplikacja → Bot → Reset Token)
+        <input name="token" type="password" autocomplete="off"
+               placeholder="{{ '•••••• (zapisany, wpisz by zmienić)' if discord.has_token else 'wklej token bota' }}"></label>
+      {% if discord.has_token %}<label class="check"><input type="checkbox" name="clear" value="1"> Usuń zapisany token</label>{% endif %}
+      <button>Zapisz</button>
+    </form>
+    {% if discord.invite %}<p class="small"><a href="{{ discord.invite }}" target="_blank" rel="noopener">Dodaj bota do swojego serwera</a>
+      – po dodaniu sam założy kanały.</p>{% endif %}
+  </section>
+  {% endif %}
 </div>
 {% endblock %}

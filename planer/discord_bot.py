@@ -1,0 +1,198 @@
+"""Bot Discord Planera (osobna usługa systemd: planer-discord).
+Token wpisuje administrator w panelu (zakładka Łącznik). Bot:
+  - zakłada kanały i stałe wiadomości na każdym serwerze, na którym jest (discord_layout),
+  - otwiera prywatne zgłoszenia zakupu po kliknięciu „Kup dostęp”,
+  - ogłasza nowe filmy administratora w kanale 🎬・nowe-filmy,
+  - ma komendy /panel, /zakup, /nastepny, /pomoc."""
+import asyncio, json, logging, os, time
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+
+import discord
+from discord import app_commands
+
+import db
+import discord_layout as dl
+
+log = logging.getLogger("planer-discord")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+
+
+def admin_uid():
+    us = [u for u in db.users() if u["is_admin"]]
+    return us[0]["id"] if us else None
+
+
+def status(text):
+    db.set_setting("discord_status", json.dumps({"at": datetime.now(timezone.utc).isoformat(), "text": text}, ensure_ascii=False))
+
+
+# ---------------------------------------------------------------- przyciski (trwałe – działają też po restarcie bota)
+class TicketOpen(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label="Kup dostęp", style=discord.ButtonStyle.primary, emoji="🛒", custom_id="planer_ticket_open")
+    async def open(self, it: discord.Interaction, _b: discord.ui.Button):
+        g, u = it.guild, it.user
+        cat = discord.utils.get(g.categories, name=dl.TICKETS_CATEGORY)
+        for ch in (cat.text_channels if cat else []):
+            if ch.topic and str(u.id) in ch.topic:
+                await it.response.send_message(f"Masz już otwarte zgłoszenie: {ch.mention}", ephemeral=True)
+                return
+        ow = {g.default_role: discord.PermissionOverwrite(view_channel=False),
+              u: discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True, attach_files=True),
+              g.me: discord.PermissionOverwrite(view_channel=True, send_messages=True, manage_channels=True)}
+        name = "zakup-" + "".join(c for c in u.name.lower() if c.isalnum() or c in "-_")[:20]
+        ch = await g.create_text_channel(name, category=cat, overwrites=ow, topic=f"Zgłoszenie zakupu – {u} ({u.id})")
+        e = discord.Embed(title="Zgłoszenie zakupu", color=dl.COBALT,
+                          description=f"Cześć {u.mention}! Napisz, ile kanałów chcesz podłączyć (YouTube, TikTok). "
+                                      "Administracja odpisze tutaj z ceną i dalszymi krokami.\n\n"
+                                      "Nie wysyłaj tu haseł ani kluczy – konto w panelu założy administrator.")
+        owner = f"<@{g.owner_id}>" if g.owner_id else ""
+        await ch.send(content=f"{u.mention} {owner}", embed=e, view=TicketClose(),
+                      allowed_mentions=discord.AllowedMentions(users=True))
+        await it.response.send_message(f"Otworzyłem prywatne zgłoszenie: {ch.mention}", ephemeral=True)
+
+
+class TicketClose(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label="Zamknij zgłoszenie", style=discord.ButtonStyle.secondary, emoji="🔒", custom_id="planer_ticket_close")
+    async def close(self, it: discord.Interaction, _b: discord.ui.Button):
+        ch = it.channel
+        mine = ch.topic and str(it.user.id) in ch.topic
+        if not (mine or it.user.guild_permissions.manage_channels):
+            await it.response.send_message("Zgłoszenie może zamknąć jego autor albo administracja.", ephemeral=True)
+            return
+        await it.response.send_message("Zamykam zgłoszenie za 5 sekund.")
+        await asyncio.sleep(5)
+        await ch.delete(reason=f"Zamknięte przez {it.user}")
+
+
+# ---------------------------------------------------------------- bot
+class Bot(discord.Client):
+    def __init__(self, token):
+        super().__init__(intents=discord.Intents.default())
+        self.tree = app_commands.CommandTree(self)
+        self.token = token
+        self.rest = dl.Rest(token)
+        self.news = {}   # guild_id -> id kanału nowe-filmy
+
+    async def setup_hook(self):
+        self.add_view(TicketOpen())
+        self.add_view(TicketClose())
+        register(self.tree)
+        await self.tree.sync()
+        self.loop.create_task(self.announcer())
+        self.loop.create_task(self.watch_token())
+
+    async def watch_token(self):
+        """Token zmieniony albo usunięty w panelu - zamknij, main() wystartuje z nowym."""
+        while not self.is_closed():
+            await asyncio.sleep(30)
+            if db.get_setting("discord_token") != self.token:
+                log.info("token zmieniony w panelu - restart bota")
+                await self.close()
+
+    async def prepare(self, guild):
+        try:
+            ids = await asyncio.to_thread(dl.setup, self.rest, guild.id, lambda m: log.info("%s: %s", guild.name, m))
+            self.news[guild.id] = ids.get("🎬・nowe-filmy")
+        except Exception as e:
+            log.exception("układ kanałów na %s: %s", guild.name, e)
+
+    async def on_ready(self):
+        log.info("zalogowany jako %s, serwery: %s", self.user, [g.name for g in self.guilds])
+        for g in self.guilds:
+            await self.prepare(g)
+        status(f"działa jako {self.user} na: " + ", ".join(g.name for g in self.guilds))
+
+    async def on_guild_join(self, guild):
+        await self.prepare(guild)
+
+    async def announcer(self):
+        """Co minutę: filmy administratora, które już się opublikowały na YouTube, a nie były ogłoszone."""
+        await self.wait_until_ready()
+        first = db.get_setting("discord_announced") is None
+        while not self.is_closed():
+            try:
+                done = set(json.loads(db.get_setting("discord_announced") or "[]"))
+                uid = admin_uid()
+                now = datetime.now(timezone.utc).isoformat()
+                rows = db.q("""SELECT p.id, p.title, p.file_name, t.platform, t.url FROM posts p JOIN targets t ON t.post_id = p.id
+                               WHERE p.user_id = ? AND t.status = 'done' AND t.url IS NOT NULL AND p.publish_at <= ?""", (uid, now))
+                posts = {}
+                for r in rows:
+                    posts.setdefault(r["id"], {"title": r["title"] or r["file_name"], "urls": {}})["urls"][r["platform"]] = r["url"]
+                new = [pid for pid in sorted(posts) if pid not in done]
+                if first:   # pierwsze uruchomienie: nie zalewaj kanału starymi filmami
+                    done |= set(new); new = []; first = False
+                for pid in new:
+                    if "youtube" not in posts[pid]["urls"]:
+                        continue   # czekamy, aż YouTube też będzie gotowy
+                    for gid, cid in self.news.items():
+                        if cid:
+                            await asyncio.to_thread(dl.announce, self.rest, cid, posts[pid]["title"], posts[pid]["urls"])
+                    done.add(pid)
+                db.set_setting("discord_announced", json.dumps(sorted(done)))
+            except Exception as e:
+                log.exception("ogłoszenia: %s", e)
+            await asyncio.sleep(60)
+
+
+def register(tree):
+    @tree.command(name="panel", description="Link do panelu Planera")
+    async def panel(it: discord.Interaction):
+        v = discord.ui.View()
+        v.add_item(discord.ui.Button(label="Otwórz panel", url=dl.PANEL_URL))
+        await it.response.send_message("Panel Planera – zaplanuj filmy na YouTube i TikToka:", view=v, ephemeral=True)
+
+    @tree.command(name="zakup", description="Jak kupić dostęp do Planera")
+    async def zakup(it: discord.Interaction):
+        await it.response.send_message("Kliknij, żeby otworzyć prywatne zgłoszenie zakupu:", view=TicketOpen(), ephemeral=True)
+
+    @tree.command(name="nastepny", description="Kiedy wychodzi następny film na kanale")
+    async def nastepny(it: discord.Interaction):
+        uid = admin_uid()
+        p = db.q("SELECT title, file_name, publish_at FROM posts WHERE user_id = ? AND publish_at > ? ORDER BY publish_at LIMIT 1",
+                 (uid, datetime.now(timezone.utc).isoformat()), one=True)
+        if not p:
+            await it.response.send_message("Na razie nic nie jest zaplanowane.", ephemeral=True)
+            return
+        tz = ZoneInfo(db.uget(uid, "timezone") or "Europe/Warsaw")
+        when = datetime.fromisoformat(p["publish_at"]).astimezone(tz)
+        ts = int(when.timestamp())
+        await it.response.send_message(f"Następny film: **{p['title'] or p['file_name']}**, <t:{ts}:F> (<t:{ts}:R>).")
+
+    @tree.command(name="pomoc", description="Co umie bot Planera")
+    async def pomoc(it: discord.Interaction):
+        await it.response.send_message(
+            "**/panel** – link do panelu\n**/zakup** – otwórz zgłoszenie zakupu\n**/nastepny** – kiedy następny film\n"
+            "Pytania zadawaj na kanale ❓・pomoc.", ephemeral=True)
+
+
+def main():
+    db.init()
+    while True:
+        token = db.get_setting("discord_token")
+        if not token:
+            status("czeka na token (zakładka Łącznik)")
+            time.sleep(30)
+            continue
+        bot = Bot(token)
+        try:
+            bot.run(token, log_handler=None)
+        except discord.LoginFailure:
+            status("zły token – wpisz go jeszcze raz w zakładce Łącznik")
+            log.error("zły token")
+        except Exception as e:
+            status(f"błąd: {e}")
+            log.exception("bot padł: %s", e)
+        # token zmieniony albo błąd – spróbuj ponownie za chwilę
+        time.sleep(30)
+
+
+if __name__ == "__main__":
+    main()

@@ -60,9 +60,30 @@ SyslogIdentifier=planer
 [Install]
 WantedBy=multi-user.target
 UNIT
+cat > /etc/systemd/system/planer-discord.service <<UNIT
+[Unit]
+Description=Planer - bot Discord
+After=network-online.target planer.service
+Wants=network-online.target
+
+[Service]
+User=planer
+WorkingDirectory=/opt/planer/app
+Environment=PLANER_DATA=/opt/planer/data
+Environment=PLANER_PUBLIC_URL=https://$DOMAIN
+ExecStart=/opt/planer/venv/bin/python discord_bot.py
+Restart=always
+RestartSec=15
+LogRateLimitIntervalSec=30s
+LogRateLimitBurst=300
+SyslogIdentifier=planer
+
+[Install]
+WantedBy=multi-user.target
+UNIT
 systemctl daemon-reload
-systemctl enable planer >/dev/null
-systemctl restart planer
+systemctl enable planer planer-discord >/dev/null
+systemctl restart planer planer-discord
 
 echo "== Limity logów"
 mkdir -p /etc/systemd/journald.conf.d

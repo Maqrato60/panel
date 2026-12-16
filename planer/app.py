@@ -967,7 +967,39 @@ def lacznik_page():
                            queue=lacznik.cfg("gh_queue"), has_gh_token=bool(db.get_setting("gh_token")),
                            last=lacznik.last(), api_token=tok, mcp_cfg=mcp_cfg, public_url=PUBLIC_URL,
                            api_host=urlparse(PUBLIC_URL).hostname if PUBLIC_URL else None,
-                           connected=connected_platforms())
+                           connected=connected_platforms(), discord=discord_info())
+
+
+def discord_info():
+    import base64, json as _json
+    tok = db.get_setting("discord_token") or ""
+    app_id = None
+    if tok:
+        try:   # pierwsza część tokena to zakodowane id bota (= id aplikacji)
+            part = tok.split(".")[0]
+            app_id = base64.b64decode(part + "=" * (-len(part) % 4)).decode()
+            app_id = app_id if app_id.isdigit() else None
+        except Exception:
+            app_id = None
+    try:
+        st = _json.loads(db.get_setting("discord_status") or "null")
+    except ValueError:
+        st = None
+    invite = (f"https://discord.com/oauth2/authorize?client_id={app_id}&scope=bot+applications.commands&permissions=8"
+              if app_id else None)
+    return {"has_token": bool(tok), "status": st, "invite": invite}
+
+
+@app.route("/lacznik/discord", methods=["POST"])
+@admin_only
+def lacznik_discord():
+    if request.form.get("clear"):
+        db.set_setting("discord_token", "")
+        flash("Token bota usunięty. Bot się wyłączy w ciągu minuty.", "ok")
+    elif request.form.get("token", "").strip():
+        db.set_setting("discord_token", request.form["token"].strip())
+        flash("Token zapisany. Bot wystartuje w ciągu minuty.", "ok")
+    return redirect(url_for("lacznik_page") + "#discord")
 
 
 @app.route("/lacznik/save", methods=["POST"])

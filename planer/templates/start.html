@@ -4,7 +4,10 @@
 <div class="st-wrap">
   <header class="st-top">
     <a class="brand" href="{{ url_for('index') }}"><span class="dot" aria-hidden="true"></span>Planer</a>
-    <a class="st-btn" href="{{ url_for('login') }}">Zaloguj się</a>
+    <div class="st-topr">
+      <a class="st-link" href="{{ url_for('login') }}">Zaloguj się</a>
+      <a class="st-btn main" href="https://discord.gg/eW5y6jeEr" target="_blank" rel="noopener">Zakup</a>
+    </div>
   </header>
 
   <section class="st-hero">
@@ -12,7 +15,8 @@
       <h1>Filmy wychodzą o czasie, nawet gdy śpisz</h1>
       <p>Planer wysyła Twoje shorty na YouTube i TikToka o godzinie, którą wybierzesz. Działa na serwerze, więc komputer możesz wyłączyć.</p>
       <div class="st-cta">
-        <a class="st-btn main" href="{{ url_for('login') }}">Zaloguj się</a>
+        <a class="st-btn main" href="https://discord.gg/eW5y6jeEr" target="_blank" rel="noopener">Zakup</a>
+        <a class="st-btn" href="{{ url_for('login') }}">Zaloguj się</a>
         <a class="st-link" href="#jak">Jak to działa</a>
       </div>
     </div>
@@ -45,12 +49,15 @@
   </section>
 
   <section class="st-end">
-    <h2>Masz już konto?</h2>
-    <p>Nowe konta zakłada administrator panelu.</p>
-    <a class="st-btn main" href="{{ url_for('login') }}">Zaloguj się</a>
+    <h2>Chcesz własne konto?</h2>
+    <p>Dostęp kupisz na naszym serwerze Discord. Tam też dostaniesz pomoc.</p>
+    <div class="st-cta">
+      <a class="st-btn main" href="https://discord.gg/eW5y6jeEr" target="_blank" rel="noopener">Zakup</a>
+      <a class="st-btn ghostw" href="{{ url_for('login') }}">Zaloguj się</a>
+    </div>
   </section>
 
-  <footer class="st-foot"><span class="brand"><span class="dot" aria-hidden="true"></span>Planer</span><span>YouTube i TikTok według Twojego planu</span></footer>
+  <footer class="st-foot"><span class="brand"><span class="dot" aria-hidden="true"></span>Planer</span><span>YouTube i TikTok według Twojego planu · <a href="https://discord.gg/eW5y6jeEr" target="_blank" rel="noopener">Discord</a></span></footer>
 </div>
 
 <style>
@@ -62,6 +69,8 @@
   .st-btn.main { background: var(--cobalt); border-color: var(--cobalt); color: var(--cobalt-ink); }
   .st-btn:hover { filter: brightness(1.1); }
   .st-link { font-weight: 600; color: var(--ink); }
+  .st-topr { display: flex; align-items: center; gap: 20px; }
+  .st-end .st-btn.ghostw { border-color: var(--paper); color: var(--paper); }
 
   .st-hero { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: clamp(28px, 5vw, 72px);
              align-items: center; padding: clamp(24px, 5vw, 64px) var(--pad) clamp(48px, 7vw, 96px); }
