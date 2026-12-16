@@ -145,6 +145,8 @@ def guard():
         return redirect(url_for("setup"))
     if not u:
         session.pop("uid", None)
+        if request.endpoint == "index" and request.method == "GET":
+            return render_template("start.html")
         return redirect(url_for("login"))
     if request.method == "POST":
         check_csrf()

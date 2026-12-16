@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% block title %}Planer – filmy wychodzą o czasie{% endblock %}
+{% block body %}
+<div class="st-wrap">
+  <header class="st-top">
+    <a class="brand" href="{{ url_for('index') }}"><span class="dot" aria-hidden="true"></span>Planer</a>
+    <a class="st-btn" href="{{ url_for('login') }}">Zaloguj się</a>
+  </header>
+
+  <section class="st-hero">
+    <div class="st-copy">
+      <h1>Filmy wychodzą o czasie, nawet gdy śpisz</h1>
+      <p>Planer wysyła Twoje shorty na YouTube i TikToka o godzinie, którą wybierzesz. Działa na serwerze, więc komputer możesz wyłączyć.</p>
+      <div class="st-cta">
+        <a class="st-btn main" href="{{ url_for('login') }}">Zaloguj się</a>
+        <a class="st-link" href="#jak">Jak to działa</a>
+      </div>
+    </div>
+
+    <figure class="st-sheet" aria-label="Przykładowa ramówka na dziś">
+      <figcaption><b id="st-today">Dzisiaj</b><span>przykładowa ramówka</span></figcaption>
+      <ol class="st-list" id="st-list"></ol>
+    </figure>
+  </section>
+
+  <section class="st-band" id="jak">
+    <h2>Jak to działa</h2>
+    <ol class="st-steps">
+      <li><b>Wrzuć filmy</b><p>Pojedynczo w kalendarzu albo całą serią naraz – tytuły i opisy wpiszesz przy każdym.</p></li>
+      <li><b>Ustaw godziny</b><p>Wybierz dzień i godzinę. Seria sama rozłoży się po kolejnych dniach, w limicie YouTube.</p></li>
+      <li><b>Zamknij laptopa</b><p>Serwer wyśle film na czas. YouTube dostaje go dzień wcześniej i upublicznia o wybranej godzinie.</p></li>
+    </ol>
+  </section>
+
+  <section class="st-band">
+    <h2>Co masz w panelu</h2>
+    <dl class="st-tabs">
+      <div><dt>Kalendarz</dt><dd>Wszystkie zaplanowane posty dzień po dniu, ze statusem dla każdej platformy.</dd></div>
+      <div><dt>Filmiki</dt><dd>Biblioteka filmów trzymanych na serwerze. Wrzucasz je na kanał jednym kliknięciem, kiedy zechcesz.</dd></div>
+      <div><dt>Seria</dt><dd>Kilkadziesiąt filmów naraz, codziennie o tej samej godzinie.</dd></div>
+      <div><dt>Live</dt><dd>Transmisja na żywo, w której opublikowane filmy lecą po kolei, w kółko.</dd></div>
+      <div><dt>Łącznik</dt><dd>Klucz API, przez który Claude może sam dodawać posty do Twojego kalendarza.</dd></div>
+      <div><dt>Konta</dt><dd>Każdy twórca ma własny login, swoje kanały i swoje filmy. Można też logować się przez Google.</dd></div>
+    </dl>
+  </section>
+
+  <section class="st-end">
+    <h2>Masz już konto?</h2>
+    <p>Nowe konta zakłada administrator panelu.</p>
+    <a class="st-btn main" href="{{ url_for('login') }}">Zaloguj się</a>
+  </section>
+
+  <footer class="st-foot"><span class="brand"><span class="dot" aria-hidden="true"></span>Planer</span><span>YouTube i TikTok według Twojego planu</span></footer>
+</div>
+
+<style>
+  main:has(.st-wrap) { max-width: none; padding: 0; }
+  .st-wrap { --pad: max(28px, calc((100vw - 1200px) / 2)); }
+  .st-top { display: flex; align-items: center; justify-content: space-between; padding: 18px var(--pad); }
+  .st-btn { display: inline-flex; align-items: center; min-height: 46px; padding: 0 22px; border-radius: 8px;
+            border: 1.5px solid var(--ink); color: var(--ink); font-weight: 600; text-decoration: none; }
+  .st-btn.main { background: var(--cobalt); border-color: var(--cobalt); color: var(--cobalt-ink); }
+  .st-btn:hover { filter: brightness(1.1); }
+  .st-link { font-weight: 600; color: var(--ink); }
+
+  .st-hero { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: clamp(28px, 5vw, 72px);
+             align-items: center; padding: clamp(24px, 5vw, 64px) var(--pad) clamp(48px, 7vw, 96px); }
+  .st-copy h1 { font: 800 clamp(40px, 5.6vw, 72px)/1 var(--f-disp); letter-spacing: -.035em; margin: 0 0 22px; text-wrap: balance; }
+  .st-copy p { font-size: 19px; color: var(--mute); max-width: 34ch; margin: 0 0 30px; }
+  .st-cta { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+
+  .st-sheet { margin: 0; background: var(--sheet); border-radius: 14px; border: 1px solid var(--rule);
+              box-shadow: 0 30px 60px -30px light-dark(#18202e55, #000a); overflow: hidden; }
+  .st-sheet figcaption { display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+              padding: 18px 24px 12px; border-bottom: 2px solid var(--ink); }
+  .st-sheet figcaption b { font: 700 19px var(--f-disp); }
+  .st-sheet figcaption span { color: var(--mute); font-size: 13px; }
+  .st-list { list-style: none; margin: 0; padding: 0 24px 8px; position: relative; }
+  .st-list li { display: grid; grid-template-columns: 92px 40px minmax(0, 1fr); gap: 16px; align-items: center;
+                padding: 14px 0; border-bottom: 1px solid var(--rule); }
+  .st-list li:last-child { border-bottom: 0; }
+  .st-list time { font: 800 30px/1 var(--f-disp); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .st-list li.past time { color: var(--mute); }
+  .st-thumb { width: 40px; aspect-ratio: 9 / 16; border-radius: 5px; }
+  .st-list h3 { font: 600 16px/1.3 var(--f-body); margin: 0 0 4px; }
+  .st-meta { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; font-weight: 600; }
+  .st-meta .yt { color: var(--yt); } .st-meta .tt { color: var(--tt); }
+  .st-meta .s { display: inline-flex; align-items: center; gap: 6px; color: var(--wait); }
+  .st-meta .s::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .past .st-meta .s { color: var(--ok); }
+  /* czerwona linia "teraz" – jedyny ruch na stronie */
+  .st-now { position: absolute; left: 0; right: 0; height: 0; border-top: 2px solid var(--onair); z-index: 1;
+            transform-origin: left; animation: st-draw .9s .3s cubic-bezier(.2,.7,.2,1) both; }
+  .st-now span { position: absolute; left: 0; top: -11px; background: var(--onair); color: #fff; font: 700 12px var(--f-body);
+                 padding: 2px 8px; border-radius: 4px; }
+  @keyframes st-draw { from { transform: scaleX(0); } }
+
+  .st-band { padding: clamp(48px, 6vw, 80px) var(--pad); border-top: 1px solid var(--rule); }
+  .st-band h2, .st-end h2 { font: 800 clamp(30px, 3.6vw, 44px)/1.05 var(--f-disp); letter-spacing: -.025em; margin: 0 0 32px; }
+  .st-steps { list-style: none; counter-reset: k; padding: 0; margin: 0; display: grid;
+              grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; }
+  .st-steps li { counter-increment: k; }
+  .st-steps li::before { content: counter(k); display: block; font: 800 56px/1 var(--f-disp); color: var(--cobalt); margin-bottom: 12px; }
+  .st-steps b { font: 700 21px var(--f-disp); display: block; margin-bottom: 6px; }
+  .st-steps p { color: var(--mute); margin: 0; max-width: 36ch; }
+  .st-tabs { margin: 0; border-top: 2px solid var(--ink); }
+  .st-tabs div { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; padding: 18px 0; border-bottom: 1px solid var(--rule); }
+  .st-tabs dt { font: 700 22px var(--f-disp); }
+  .st-tabs dd { margin: 0; color: var(--mute); font-size: 16.5px; max-width: 60ch; align-self: center; }
+  .st-end { padding: clamp(56px, 7vw, 96px) var(--pad); background: var(--ink); color: var(--paper); }
+  .st-end p { color: light-dark(#b9c1cf, #4b5466); margin: -18px 0 28px; font-size: 17px; }
+  .st-end .st-btn.main { background: var(--paper); border-color: var(--paper); color: var(--ink); }
+  .st-foot { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: center;
+             padding: 22px var(--pad); color: var(--mute); font-size: 14px; }
+  .st-foot .brand { font-size: 16px; }
+  .st-foot .dot { width: 11px; height: 19px; border-width: 2px; }
+
+  @media (max-width: 860px) {
+    .st-hero { grid-template-columns: 1fr; }
+    .st-steps { grid-template-columns: 1fr; }
+    .st-tabs div { grid-template-columns: 1fr; gap: 4px; }
+  }
+  @media (max-width: 480px) {
+    .st-wrap { --pad: 18px; }
+    .st-sheet figcaption, .st-list { padding-inline: 16px; }
+    .st-list li { grid-template-columns: 64px 30px minmax(0, 1fr); gap: 12px; }
+    .st-list time { font-size: 22px; }
+    .st-thumb { width: 30px; }
+  }
+</style>
+<script>
+{
+  const items = [
+    ['12:00', 'Nokia: od kaloszy do telefonów', '#3b5bdb'],
+    ['15:00', 'Amazon zaczynał w garażu', '#e8a33d'],
+    ['18:00', 'Nintendo robiło karty do gry', '#d9302a'],
+    ['21:00', 'Samsung handlował suszonymi rybami', '#1d7d47'],
+  ];
+  const now = new Date(), mins = now.getHours() * 60 + now.getMinutes();
+  const toM = t => +t.slice(0, 2) * 60 + +t.slice(3);
+  document.getElementById('st-today').textContent = 'Dzisiaj, ' + now.toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' });
+  const list = document.getElementById('st-list');
+  list.innerHTML = items.map(([t, title, c]) => {
+    const past = toM(t) <= mins;
+    return `<li class="${past ? 'past' : ''}" data-m="${toM(t)}"><time>${t}</time><span class="st-thumb" style="background:${c}"></span>
+      <div><h3>${title}</h3><div class="st-meta"><span class="yt">YouTube</span><span class="tt">TikTok</span>
+      <span class="s">${past ? 'wyszło' : 'czeka'}</span></div></div></li>`;
+  }).join('');
+  // linia "teraz" między pozycjami, które już wyszły, a tymi, które czekają
+  const rows = [...list.children], next = rows.find(r => +r.dataset.m > mins);
+  const line = document.createElement('div');
+  line.className = 'st-now';
+  line.innerHTML = '<span>teraz ' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0') + '</span>';
+  line.style.top = (next ? next.offsetTop : list.scrollHeight - 8) + 'px';
+  list.appendChild(line);
+}
+</script>
+{% endblock %}

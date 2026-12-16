@@ -7,7 +7,7 @@
     {% if t.status == 'waiting' and t.run_at != p.publish_at and t.run_at < p.publish_at %}
       <span class="hint">wyśle dzień przed, YouTube upubliczni o czasie</span>
     {% endif %}
-    {% if t.url and t.status == 'done' %}<a href="{{ t.url }}" target="_blank" rel="noopener">otwórz ↗</a>{% endif %}
+    {% if t.url and t.status == 'done' %}<a href="{{ t.url }}" target="_blank" rel="noopener">otwórz</a>{% endif %}
     {% if t.result %}<span class="res">{{ t.result }}</span>{% endif %}
     {% if t.status == 'error' %}
       <form method="post" action="{{ url_for('target_retry', tid=t.id) }}">
@@ -21,7 +21,7 @@
     <video src="{{ url_for('media', pid=p.id) }}#t=1" preload="metadata" muted playsinline
            onmouseenter="this.play()" onmouseleave="this.pause()"></video>
     <div class="info">
-      <div class="when">{{ p.publish_at|local('%H:%M') }}{% if not upcoming %} · {{ p.publish_at|local('%d.%m.%Y') }}{% endif %}</div>
+      <div class="when">{{ p.publish_at|local('%H:%M') }}{% if not upcoming %} <small class="muted" style="font-size:15px;font-weight:600">{{ p.publish_at|local('%d.%m.%Y') }}</small>{% endif %}</div>
       <h3>{{ p.title or p.file_name }}</h3>
       {% if p.description %}<p class="desc">{{ p.description }}</p>{% endif %}
       {% for t in p.targets %}{{ target_row(t, p) }}{% endfor %}

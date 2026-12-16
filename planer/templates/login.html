@@ -2,7 +2,7 @@
 {% block mainclass %}center{% endblock %}
 {% block body %}
 <form class="card login" method="post" id="loginform">
-  <div class="brand big"><span class="dot"></span>Planer</div>
+  <a class="brand big" href="{{ url_for('index') }}"><span class="dot" aria-hidden="true"></span>Planer</a>
   <input type="hidden" name="csrf" value="{{ csrf }}">
   {% if setup %}
     <p class="muted">Pierwsze uruchomienie. Załóż konto administratora – potem dodasz konta dla innych twórców.</p>
@@ -27,9 +27,9 @@
 <style>
   .or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; margin: 4px 0; }
   .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-  .gbtn { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 11px 14px;
-          border-radius: 10px; background: #fff; color: #1f1f1f; font-weight: 600; text-decoration: none; }
-  .gbtn:hover { background: #f1f1f1; }
+  .gbtn { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 10px 14px;
+          border-radius: 8px; border: 1.5px solid var(--rule); background: var(--sheet); color: var(--ink); font-weight: 600; text-decoration: none; }
+  .gbtn:hover { border-color: var(--ink); }
 </style>
 <script>
   const g = document.getElementById('gbtn'), r = document.getElementById('remember');

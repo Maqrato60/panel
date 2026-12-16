@@ -4,13 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Planer{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗓️</text></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='9' y='4' width='14' height='24' rx='3' fill='none' stroke='%2318202e' stroke-width='3'/><circle cx='24' cy='6' r='4' fill='%23d9302a'/></svg>">
 </head>
 <body>
   {% if me %}
   <header class="top">
-    <a class="brand" href="{{ url_for('index') }}"><span class="dot"></span>Planer</a>
+    <a class="brand" href="{{ url_for('index') }}"><span class="dot" aria-hidden="true"></span>Planer</a>
     <nav>
       <a href="{{ url_for('index') }}" class="{{ 'on' if request.endpoint == 'index' }}">Kalendarz</a>
       <a href="{{ url_for('filmiki') }}" class="{{ 'on' if request.endpoint == 'filmiki' }}">Filmiki</a>
@@ -21,7 +24,7 @@
       {% if is_admin %}<a href="{{ url_for('uzytkownicy') }}" class="{{ 'on' if request.endpoint == 'uzytkownicy' }}">Użytkownicy</a>{% endif %}
       <form method="post" action="{{ url_for('logout') }}">
         <input type="hidden" name="csrf" value="{{ csrf }}">
-        <button class="link" title="Zalogowany: {{ me.username if me }}">Wyloguj{% if me %} ({{ me.username }}){% endif %}</button>
+        <button class="link" title="Zalogowany jako {{ me.username }}">Wyloguj {{ me.username }}</button>
       </form>
     </nav>
   </header>
