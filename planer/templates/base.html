@@ -29,6 +29,7 @@
     </nav>
   </header>
   {% endif %}
+  {% if demo_hours %}<div class="demo-bar"><span><b>Wersja demo</b> · nic się tu nie zapisuje ani nie wysyła · zniknie za {{ demo_hours }} h</span><a class="st-btn main" href="https://discord.gg/eW5y6jeEr" target="_blank" rel="noopener">Kup dostęp</a></div>{% endif %}
   {% if dryrun %}<div class="banner">Tryb testowy (PLANER_DRYRUN=1): nic nie jest naprawdę wysyłane.</div>{% endif %}
   <main class="{% block mainclass %}{% endblock %}">
     {% with msgs = get_flashed_messages(with_categories=true) %}

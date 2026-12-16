@@ -24,6 +24,7 @@ from werkzeug.utils import secure_filename
 import requests
 
 import db
+import demo
 import lacznik
 import envfile
 import live
@@ -110,7 +111,7 @@ def day_filter(s):
 
 
 # ---------- logowanie i ochrona ----------
-OPEN_ENDPOINTS = {"login", "setup", "static", "login_google", "login_google_callback"}
+OPEN_ENDPOINTS = {"login", "setup", "static", "login_google", "login_google_callback", "demo_start"}
 GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN = "https://oauth2.googleapis.com/token"
 GOOGLE_USERINFO = "https://openidconnect.googleapis.com/v1/userinfo"
@@ -130,11 +131,24 @@ def api_uid():
 def guard():
     if request.path.startswith("/api/"):
         uid = api_uid()
-        if not uid or not db.user(uid):
+        if not uid or not db.user(uid) or db.uget(uid, "blocked") == "1":
             return jsonify(error="Zły albo brak klucza API (zakładka Łącznik)."), 401
         g.uid, g.user = uid, db.user(uid)
         return None
     u = db.user(session.get("uid"))
+    if u and db.uget(u["id"], "blocked") == "1":   # dostęp zabrany (np. /dostep zabierz na Discordzie)
+        u = None
+    if u and demo.is_demo(u["id"]):
+        left = demo.expires(u["id"])
+        if not left or left <= utcnow():   # demo wygasło
+            demo.delete(u["id"])
+            session.pop("uid", None)
+            flash("Demo wygasło. Podoba się? Kup dostęp na naszym Discordzie.", "ok")
+            return redirect(url_for("login"))
+        g.demo_left = left
+        if request.method == "POST" and request.endpoint not in ("logout",):
+            flash("To wersja demo – tu nic się nie zapisuje ani nie wysyła. Pełny dostęp kupisz na Discordzie.", "error")
+            return redirect(request.referrer or url_for("index"))
     if u:
         g.uid, g.user = u["id"], u
     if request.endpoint in OPEN_ENDPOINTS:
@@ -173,8 +187,10 @@ def inject():
     if "csrf" not in session:
         session["csrf"] = secrets.token_hex(16)
     me = g.get("user")
+    left = g.get("demo_left")
     return {"csrf": session["csrf"], "platforms": PLATFORMS, "dryrun": DRYRUN, "me": me,
-            "is_admin": bool(me and me["is_admin"])}
+            "is_admin": bool(me and me["is_admin"]),
+            "demo_hours": max(1, round((left - utcnow()).total_seconds() / 3600)) if left else None}
 
 
 def sign_in(u, remember):
@@ -233,6 +249,8 @@ def login():
     if request.method == "POST":
         name = request.form.get("username", "").strip()
         u = db.user_by_name(name)
+        if u and db.uget(u["id"], "blocked") == "1":
+            u = None
         if u and u["password_hash"] and check_password_hash(u["password_hash"], request.form.get("password", "")):
             _fails.pop(name.lower(), None)
             sign_in(u, request.form.get("remember"))
@@ -281,6 +299,8 @@ def login_google_callback():
         return redirect(url_for("login"))
     email = (info.get("email") or "").lower()
     u = db.user_by_email(email) if info.get("email_verified") else None
+    if u and db.uget(u["id"], "blocked") == "1":
+        u = None
     if not u:
         flash(f"Konto Google {email or ''} nie ma dostępu do planera. Poproś administratora, "
               "żeby dopisał ten adres do Twojego konta.", "error")
@@ -289,8 +309,25 @@ def login_google_callback():
     return redirect(url_for("index"))
 
 
+@app.route("/demo")
+def demo_start():
+    """Wypróbuj demo: osobne konto z przykładowymi filmami, ważne DEMO_HOURS godzin."""
+    if g.get("user"):
+        return redirect(url_for("index"))
+    err = demo.too_many(request.remote_addr)
+    if err:
+        flash(err, "error")
+        return redirect(url_for("login"))
+    uid = demo.create(tz())
+    sign_in(db.user(uid), False)
+    flash(f"Witaj w demo! Rozejrzyj się – konto zniknie samo za {demo.DEMO_HOURS} godziny.", "ok")
+    return redirect(url_for("index"))
+
+
 @app.route("/logout", methods=["POST"])
 def logout():
+    if g.get("uid") and demo.is_demo(g.uid):
+        demo.delete(g.uid)
     session.clear()
     return redirect(url_for("login"))
 
@@ -301,6 +338,8 @@ def logout():
 def uzytkownicy():
     rows = []
     for u in db.users():
+        if demo.is_demo(u["id"]):
+            continue
         rows.append({"u": u, "posts": db.q("SELECT COUNT(*) n FROM posts WHERE user_id=?", (u["id"],), one=True)["n"],
                      "channels": [PLATFORMS[r["platform"]].NAME for r in
                                   db.q("SELECT platform FROM user_accounts WHERE user_id=? AND access_token IS NOT NULL",
@@ -1159,8 +1198,9 @@ def worker():
     db.run("UPDATE targets SET status='waiting' WHERE status='running'")
     while True:
         try:
-            due = db.q("SELECT * FROM targets WHERE status='waiting' AND run_at<=? ORDER BY run_at",
-                       (iso(utcnow()),))
+            due = db.q("SELECT * FROM targets WHERE status='waiting' AND run_at<=? "
+                       f"AND post_id NOT IN ({demo.DEMO_POSTS_SQL}) ORDER BY run_at", (iso(utcnow()),))
+            demo.cleanup()
             for t in due:
                 process(t)
             if lacznik.due(utcnow):

@@ -5,12 +5,13 @@ Token wpisuje administrator w panelu (zakładka Łącznik). Bot:
   - zamienia wiadomości w 💡・pomysły w karty z głosowaniem i wątkiem,
   - ogłasza nowe filmy administratora w kanale 🎬・nowe-filmy (z miniaturką z YouTube),
   - ma komendy /embed (szablony + podgląd), /panel, /zakup, /nastepny, /pomoc."""
-import asyncio, hashlib, json, logging, random, re, time
+import asyncio, hashlib, json, logging, random, re, secrets, time
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 import discord
 from discord import app_commands
+from werkzeug.security import generate_password_hash
 
 import db
 import discord_layout as dl
@@ -22,6 +23,54 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 def admin_uid():
     us = [u for u in db.users() if u["is_admin"]]
     return us[0]["id"] if us else None
+
+
+# ---------------------------------------------------------------- konta w panelu (komenda /dostep)
+def grant_account(discord_id, name, gmail=None, reset=False):
+    """Zakłada albo odblokowuje konto w panelu dla osoby z Discorda.
+    Zwraca (login, nowe hasło albo None, czy założone teraz). Błąd -> ValueError z opisem."""
+    gmail = (gmail or "").strip().lower() or None
+    if gmail and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[a-z]{2,}", gmail):
+        raise ValueError("To nie wygląda na adres e-mail.")
+    uid = db.uid_by_setting("discord_id", str(discord_id))
+    u = db.user(uid)
+    if gmail:
+        other = db.user_by_email(gmail)
+        if other and (not u or other["id"] != u["id"]):
+            raise ValueError(f"Ten Gmail jest już przypisany do konta „{other['username']}”.")
+    if u:
+        pw = None
+        if reset or db.uget(u["id"], "blocked") == "1" or not (u["password_hash"] or u["email"] or gmail):
+            pw = secrets.token_urlsafe(9)
+            db.run("UPDATE users SET password_hash=? WHERE id=?", (generate_password_hash(pw), u["id"]))
+        if gmail:
+            db.run("UPDATE users SET email=? WHERE id=?", (gmail, u["id"]))
+        db.uset(u["id"], "blocked", "0")
+        return u["username"], pw, False
+    base = re.sub(r"[^A-Za-z0-9._-]", "", name)[:24]
+    base = base if len(base) >= 3 else "klient"
+    login, n = base, 1
+    while db.user_by_name(login):
+        n += 1
+        login = f"{base}{n}"
+    pw = secrets.token_urlsafe(9)
+    uid = db.run("INSERT INTO users(username,password_hash,email,is_admin,created_at) VALUES(?,?,?,0,?)",
+                 (login, generate_password_hash(pw), gmail, datetime.now(timezone.utc).isoformat()))
+    uid = uid or db.user_by_name(login)["id"]
+    db.uset(uid, "discord_id", str(discord_id))
+    return login, pw, True
+
+
+def revoke_account(discord_id):
+    """Blokuje logowanie (hasło, Google, klucz API, otwarte sesje). Dane i zaplanowane filmy zostają."""
+    u = db.user(db.uid_by_setting("discord_id", str(discord_id)))
+    if not u:
+        return None
+    if u["is_admin"]:
+        raise ValueError("To konto administratora – zabierz uprawnienia w panelu, nie tutaj.")
+    db.uset(u["id"], "blocked", "1")
+    db.run("UPDATE users SET password_hash=NULL WHERE id=?", (u["id"],))
+    return u["username"]
 
 
 def status(text):
@@ -456,29 +505,78 @@ def register(tree):
             return
         await it.response.send_modal(EmbedModal(EmbedDraft(ch, szablon.value if szablon else "ogloszenie", oznacz)))
 
-    @tree.command(name="klient", description="Nadaj albo zdejmij rolę Klient (po opłaceniu zgłoszenia)")
-    @app_commands.describe(osoba="Komu", zdejmij="Zdejmij rolę zamiast nadawać")
-    @app_commands.default_permissions(manage_roles=True)
+    @tree.command(name="dostep", description="Daj dostęp: rola Klient + konto w panelu (login i hasło idą w prywatnej wiadomości)")
+    @app_commands.describe(osoba="Komu", gmail="Gmail do logowania przez Google (opcjonalnie)",
+                           nowe_haslo="Wygeneruj nowe hasło dla istniejącego konta",
+                           zabierz="Zabierz dostęp: rola Klient i logowanie do panelu")
+    @app_commands.default_permissions(administrator=True)
     @app_commands.guild_only()
-    async def klient(it: discord.Interaction, osoba: discord.Member, zdejmij: bool = False):
+    async def dostep(it: discord.Interaction, osoba: discord.Member, gmail: str | None = None,
+                     nowe_haslo: bool = False, zabierz: bool = False):
         role = discord.utils.get(it.guild.roles, name=dl.CLIENT_ROLE)
-        if role and role >= it.guild.me.top_role:
+        if osoba.bot:
+            await it.response.send_message("Botom nie dajemy kont.", ephemeral=True)
+            return
+        try:
+            if zabierz:
+                login = await asyncio.to_thread(revoke_account, osoba.id)
+                if role and role in osoba.roles:
+                    await osoba.remove_roles(role, reason=f"/dostep zabierz – {it.user}")
+                await it.response.send_message(view=status_view(
+                    f"🔒 {osoba.mention} nie ma już dostępu." +
+                    (f"\n-# Konto „{login}” zablokowane – dane i zaplanowane filmy zostają." if login else
+                     "\n-# Nie miał konta w panelu – zdjęto tylko rolę."), 0x5A5F6E),
+                    ephemeral=True)
+                return
+            login, pw, created = await asyncio.to_thread(grant_account, osoba.id, osoba.name, gmail, nowe_haslo)
+        except ValueError as e:
+            await it.response.send_message(view=status_view(f"❌ {e}", dl.RED), ephemeral=True)
+            return
+        except discord.Forbidden:
             await it.response.send_message(view=status_view(NO_RANK, dl.RED), ephemeral=True)
             return
-        if not role:
-            await it.response.send_message("Nie ma roli Klient – zrestartuj bota.", ephemeral=True)
-            return
-        if zdejmij:
-            await osoba.remove_roles(role, reason=f"/klient – {it.user}")
-            await it.response.send_message(view=status_view(f"➖ {osoba.mention} nie ma już roli **Klient**.", 0x5A5F6E),
-                                           allowed_mentions=discord.AllowedMentions.none())
-            return
-        await osoba.add_roles(role, reason=f"/klient – {it.user}")
+        role_ok = True
+        if role and role not in osoba.roles:
+            try:
+                await osoba.add_roles(role, reason=f"/dostep – {it.user}")
+            except discord.Forbidden:
+                role_ok = False
+        # dane logowania – tylko prywatnie
+        lines = [f"### 🔑 Twój dostęp do Planera", f"**Login:** `{login}`"]
+        if pw:
+            lines.append(f"**Hasło:** ||`{pw}`||")
+        if gmail:
+            lines.append(f"**Google:** możesz też klikać „Zaloguj przez Google” kontem `{gmail}`")
+        if not pw and not gmail:
+            lines.append("Hasło się nie zmieniło – użyj dotychczasowego.")
+        dm = discord.ui.LayoutView()
+        dm.add_item(discord.ui.Container(
+            discord.ui.TextDisplay("\n".join(lines)),
+            discord.ui.Separator(),
+            discord.ui.TextDisplay("-# Po zalogowaniu zmień hasło w zakładce Łącznik. Nikomu go nie podawaj."),
+            discord.ui.ActionRow(discord.ui.Button(label="Zaloguj się", url=dl.PANEL_URL + "/login", emoji="🌐")),
+            accent_colour=discord.Colour(0x1D7D47)))
+        sent = True
+        try:
+            await osoba.send(view=dm)
+        except discord.HTTPException:
+            sent = False
+        what = "Założono konto" if created else ("Wygenerowano nowe hasło do konta" if pw else "Odblokowano konto")
+        info = f"✅ {what} **{login}** dla {osoba.mention}" + (" i nadano rolę **Klient**." if role_ok else
+                                                                 ".\n⚠️ Roli Klient nie nadano – " + NO_RANK)
+        if sent:
+            info += "\n-# Login i hasło poszły w prywatnej wiadomości."
+        elif pw:
+            info += (f"\n⚠️ {osoba.mention} ma zamknięte wiadomości prywatne – przekaż mu dane sam:\n"
+                     f"Login: `{login}` · Hasło: ||`{pw}`||")
+        await it.response.send_message(view=status_view(info, 0x1D7D47), ephemeral=True)
         klienci = discord.utils.get(it.guild.text_channels, name="⭐・strefa-klienta")
-        await it.response.send_message(view=status_view(
-            f"### ⭐ Witamy wśród klientów!\n{osoba.mention} ma teraz rolę **Klient**"
-            + (f" i dostęp do {klienci.mention}." if klienci else "."), 0x1D7D47),
-            allowed_mentions=discord.AllowedMentions(users=[osoba]))
+        if created and klienci:
+            try:
+                await klienci.send(view=status_view(f"### ⭐ Witamy wśród klientów!\n{osoba.mention} ma teraz dostęp do Planera.",
+                                                    0x1D7D47), allowed_mentions=discord.AllowedMentions(users=[osoba]))
+            except discord.HTTPException:
+                pass
 
     @tree.command(name="panel", description="Link do panelu Planera")
     async def panel(it: discord.Interaction):
@@ -522,7 +620,7 @@ def register(tree):
             discord.ui.Separator(),
             discord.ui.TextDisplay("**/zakup** – zgłoszenie: zakup, pytanie, pomoc\n**/nastepny** – kiedy następny film\n"
                                    "**/panel** – link do panelu\n**/embed** – własna wiadomość (administracja)\n"
-                                   "**/klient** – nadaj rolę Klient (administracja)\n🎭 Powiadomienia wybierzesz w kanale role"),
+                                   "**/dostep** – rola Klient + konto w panelu (administracja)\n🎭 Powiadomienia wybierzesz w kanale role"),
             discord.ui.TextDisplay("-# Pytania zadawaj na kanale ❓・pomoc."),
             accent_colour=discord.Colour(dl.COBALT)))
         await it.response.send_message(view=v, ephemeral=True)

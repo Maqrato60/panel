@@ -259,7 +259,8 @@ def static_messages():
              "### Na serwerze\n" + quote("🔔 Powiadomienia » <#role>", "🎬 Nowe filmy » <#nowe-filmy>",
                                          "💬 Rozmowy » <#ogólny>", "❓ Pomoc » <#pomoc>")],
             "witaj", footer="Zasady serwera znajdziesz w <#regulamin>.",
-            rows=[ROW(LINK("Otwórz panel", PANEL_URL, "🌐"), LINK("Zaproś znajomego", DISCORD_INVITE, "📨"))])), False),
+            rows=[ROW(LINK("Wypróbuj demo", PANEL_URL + "/demo", "🧪"), LINK("Otwórz panel", PANEL_URL, "🌐"),
+                      LINK("Zaproś znajomego", DISCORD_INVITE, "📨"))])), False),
         "✅・weryfikacja": ("weryfikacja", cv2(card(
             "weryfikacja", "pl_ok", "Weryfikacja", "Jeden klik i widzisz cały serwer",
             ["Witaj! Żeby zobaczyć kanały, **potwierdź, że nie jesteś botem**.",
@@ -304,9 +305,10 @@ def static_messages():
                                                 "🔴 × **Live** » transmisja, w której filmy lecą w kółko",
                                                 "🤖 × **Łącznik z Claude** » Claude planuje za Ciebie",
                                                 "👥 × **Konta dla ekipy** » logowanie hasłem albo przez Google"),
-             "### Cena\n" + quote("💰 Ustalana w zgłoszeniu » <#kup-dostęp>", "💸 Płatności » <#metody-płatności>")],
+             "### Cena\n" + quote("💰 Ustalana w zgłoszeniu » <#kup-dostęp>", "💸 Płatności » <#metody-płatności>"),
+             "### Najpierw sprawdź\n" + quote("🧪 **Demo** » kliknij „Wypróbuj demo” – bez rejestracji, działa 24 godziny")],
             "oferta", footer="Konto zakłada administrator po opłaceniu zgłoszenia.",
-            rows=[ROW(LINK("Zobacz panel", PANEL_URL, "🌐"))])), False),
+            rows=[ROW(LINK("Wypróbuj demo", PANEL_URL + "/demo", "🧪"), LINK("Zobacz panel", PANEL_URL, "🌐"))])), False),
         "🛒・kup-dostęp": ("zgloszenia", cv2(card(
             "zgloszenia", "pl_ticket", "Zgłoszenia", "Zakup, pytania i pomoc",
             ["Chcesz **kupić dostęp** albo masz pytanie? Wybierz **odpowiednią opcję z menu poniżej** – "
