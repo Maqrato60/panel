@@ -3,7 +3,7 @@ Token wpisuje administrator w panelu (zakładka Łącznik). Bot:
   - zakłada kanały i stałe wiadomości na każdym serwerze, na którym jest (discord_layout),
   - otwiera prywatne zgłoszenia zakupu po kliknięciu „Kup dostęp”,
   - ogłasza nowe filmy administratora w kanale 🎬・nowe-filmy,
-  - ma komendy /panel, /zakup, /nastepny, /pomoc."""
+  - ma komendy /embed, /panel, /zakup, /nastepny, /pomoc."""
 import asyncio, json, logging, os, time
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
@@ -230,6 +230,73 @@ class Bot(discord.Client):
             await asyncio.sleep(60)
 
 
+# ---------------------------------------------------------------- /embed: własne wiadomości w Components V2
+import re as _re
+
+
+def _hex(c, default=dl.COBALT):
+    c = (c or "").strip().lstrip("#")
+    try:
+        return int(c, 16) if _re.fullmatch(r"[0-9a-fA-F]{6}", c) else default
+    except ValueError:
+        return default
+
+
+def _custom_emoji(text, emo):
+    """:pl_ok: -> <:pl_ok:id> (emotki serwera)."""
+    return _re.sub(r"(?<![<\w]):(pl_[a-z_]+):", lambda m: f"<:{m.group(1)}:{emo[m.group(1)]}>" if m.group(1) in emo else m.group(0), text)
+
+
+def build_layout(title, body, image=None, color=None, button=None, emo=None):
+    """Kontener Components V2: nagłówek, separator, treść, obrazek, przycisk."""
+    emo = emo or {}
+    view = discord.ui.LayoutView(timeout=None)
+    items = [discord.ui.TextDisplay("## " + _custom_emoji(title.strip(), emo))]
+    items.append(discord.ui.Separator(spacing=discord.SeparatorSpacing.small))
+    items.append(discord.ui.TextDisplay(_custom_emoji(dl._swap(body.strip(), emo), emo)))
+    if image:
+        items.append(discord.ui.MediaGallery(discord.MediaGalleryItem(image.strip())))
+    if button and "|" in button:
+        label, url = [x.strip() for x in button.split("|", 1)]
+        if label and url.startswith(("https://", "http://")):
+            items.append(discord.ui.Separator(spacing=discord.SeparatorSpacing.small))
+            row = discord.ui.ActionRow()
+            row.add_item(discord.ui.Button(label=label[:80], url=url))
+            items.append(row)
+    view.add_item(discord.ui.Container(*items, accent_colour=discord.Colour(_hex(color))))
+    return view
+
+
+class EmbedModal(discord.ui.Modal, title="Nowy embed (Components V2)"):
+    tytul = discord.ui.TextInput(label="Nagłówek", max_length=200, placeholder="📣 Nowość w Planerze")
+    tresc = discord.ui.TextInput(label="Treść (markdown, emotki :pl_ok:)", style=discord.TextStyle.paragraph,
+                                 max_length=3500, placeholder="> Linia w cytacie\n**pogrubienie**, - lista, [link](https://…)")
+    obraz = discord.ui.TextInput(label="Obrazek (link, opcjonalnie)", required=False, max_length=500,
+                                 placeholder="https://…/baner.png")
+    kolor = discord.ui.TextInput(label="Kolor paska (hex, opcjonalnie)", required=False, max_length=7,
+                                 placeholder="#2A43D4")
+    przycisk = discord.ui.TextInput(label="Przycisk z linkiem (opcjonalnie)", required=False, max_length=300,
+                                    placeholder="Otwórz panel | https://plannerxd.duckdns.org")
+
+    def __init__(self, channel):
+        super().__init__()
+        self.channel = channel
+
+    async def on_submit(self, it: discord.Interaction):
+        emo = getattr(it.client, "emo", {}).get(it.guild.id) or {}
+        img = self.obraz.value.strip() or None
+        if img and not img.startswith(("https://", "http://")):
+            await it.response.send_message("Obrazek musi być linkiem zaczynającym się od https://", ephemeral=True)
+            return
+        try:
+            view = build_layout(self.tytul.value, self.tresc.value, img, self.kolor.value, self.przycisk.value, emo)
+            msg = await self.channel.send(view=view, allowed_mentions=discord.AllowedMentions.none())
+        except discord.HTTPException as e:
+            await it.response.send_message(f"Discord odrzucił wiadomość: {e.text or e}", ephemeral=True)
+            return
+        await it.response.send_message(f"Wysłane: {msg.jump_url}", ephemeral=True)
+
+
 def register(tree):
     @tree.command(name="panel", description="Link do panelu Planera")
     async def panel(it: discord.Interaction):
@@ -254,10 +321,21 @@ def register(tree):
         ts = int(when.timestamp())
         await it.response.send_message(f"Następny film: **{p['title'] or p['file_name']}**, <t:{ts}:F> (<t:{ts}:R>).")
 
+    @tree.command(name="embed", description="Utwórz wiadomość w nowym układzie (Components V2)")
+    @app_commands.describe(kanal="Gdzie wysłać (domyślnie: ten kanał)")
+    @app_commands.default_permissions(manage_messages=True)
+    @app_commands.guild_only()
+    async def embed(it: discord.Interaction, kanal: discord.TextChannel | None = None):
+        ch = kanal or it.channel
+        if not ch.permissions_for(it.user).send_messages:
+            await it.response.send_message("Nie możesz pisać na tym kanale.", ephemeral=True)
+            return
+        await it.response.send_modal(EmbedModal(ch))
+
     @tree.command(name="pomoc", description="Co umie bot Planera")
     async def pomoc(it: discord.Interaction):
         await it.response.send_message(
-            "**/panel** – link do panelu\n**/zakup** – otwórz zgłoszenie (zakup, pytanie, pomoc)\n**/nastepny** – kiedy następny film\n"
+            "**/embed** – własna wiadomość w nowym układzie (administracja)\n**/panel** – link do panelu\n**/zakup** – otwórz zgłoszenie (zakup, pytanie, pomoc)\n**/nastepny** – kiedy następny film\n"
             "Pytania zadawaj na kanale ❓・pomoc.", ephemeral=True)
 
 
