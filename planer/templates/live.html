@@ -8,8 +8,8 @@ komputer możesz wyłączyć. Każdy kolejny opublikowany film sam dochodzi do l
   <section class="card">
     <div class="live-st {{ 'on' if st.running else '' }}">
       <span class="dot"></span>
-      {% if st.running %}<b>NA ŻYWO</b> · {{ st.count }} filmów w pętli · od {{ uptime }}
-      {% elif s.on %}<b>Startuje…</b> <span class="muted">(odśwież za chwilę)</span>
+      {% if st.running %}<span><b>Na żywo</b>, w pętli: {{ st.count }}, od {{ uptime }}</span>
+      {% elif s.on %}<span><b>Startuje…</b> <span class="muted">odśwież za chwilę</span></span>
       {% else %}<b>Wyłączone</b>{% endif %}
     </div>
     {% if st.error and s.on %}<p class="flash error">{{ st.error }}</p>{% endif %}

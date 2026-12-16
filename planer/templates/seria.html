@@ -73,9 +73,11 @@ Kolejność = kolejność na liście (alfabetycznie po nazwie pliku, możesz ją
   .srow .fn { grid-column: 2; font-size: 12px; opacity: .6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .srow .mv { display: flex; gap: 4px; }
   .srow .mv button { padding: 2px 8px; font-size: 12px; }
-  .srow.ok { border-color: #2e7d32; } .srow.err { border-color: #c62828; } .srow.up { border-color: var(--accent); }
+  .srow.ok { border-color: var(--ok); } .srow.err { border-color: var(--err); } .srow.up { border-color: var(--accent); }
+  @media (max-width: 600px) { .srow { grid-template-columns: 1fr auto; } .srow input.title { grid-column: 1 / -1; grid-row: 2; } .srow .fn { grid-column: 1 / -1; } }
   .srow .st { grid-column: 1 / -1; font-size: 12px; }
-  #unit { background: var(--panel2); color: inherit; border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; font: inherit; }
+  #unit { width: auto; margin: 0; }
+  .row input { margin: 0; }
   #winrow { display: none; } #winrow.on { display: flex; } #winhint { display: none; } #winhint.on { display: block; }
 </style>
 
