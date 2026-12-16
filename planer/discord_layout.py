@@ -25,7 +25,8 @@ LAYOUT = [
     ]),
     ("🛒 Zakup", [
         ("💳・oferta", TEXT, "ro", "Co dostajesz w Planerze."),
-        ("🛒・kup-dostęp", TEXT, "ro", "Kliknij przycisk, żeby otworzyć prywatne zgłoszenie zakupu."),
+        ("🛒・kup-dostęp", TEXT, "ro", "Wybierz opcję z menu, żeby otworzyć prywatne zgłoszenie."),
+        ("💸・metody-płatności", TEXT, "ro", "Metody płatności i prowizje."),
     ]),
     ("💬 Społeczność", [
         ("💬・ogólny", TEXT, "rw", "Rozmowy o wszystkim."),
@@ -43,12 +44,39 @@ CLIENT_ROLE = "Klient"
 TICKETS_CATEGORY = "🎫 Zgłoszenia"
 
 
-def _embed(title, desc, color=COBALT, fields=None, footer=None):
-    e = {"title": title, "description": desc, "color": color}
-    if fields:
-        e["fields"] = [{"name": n, "value": v, "inline": False} for n, v in fields]
-    if footer:
-        e["footer"] = {"text": footer}
+BANNER = PANEL_URL + "/static/discord/{}.png?v=2"
+
+# metody płatności: (emoji, nazwa, prowizja)
+PAYMENTS = [
+    ("🔒", "MYPSC", "25%"),
+    ("🎫", "PSC (KOD + PARAGON)", "20%"),
+    ("📱", "BLIK (KOD)", "10%"),
+    ("🏦", "PRZELEW / BLIK NA NR TEL", "0%"),
+    ("🪙", "CRYPTO", "0%"),
+]
+
+# opcje zgłoszeń: (wartość, etykieta, emoji, opis, prefiks kanału)
+TICKETS = [
+    ("zakup", "Kup dostęp", "🛒", "Konto w Planerze dla Twoich kanałów", "zakup"),
+    ("pytanie", "Pytanie przed zakupem", "❓", "Zapytaj, zanim kupisz", "pytanie"),
+    ("pomoc", "Pomoc techniczna", "🛠️", "Masz konto i coś nie działa", "pomoc"),
+    ("wspolpraca", "Współpraca", "🤝", "Reklama, partnerstwo, inne sprawy", "wspolpraca"),
+]
+
+
+def header(text):
+    """Nagłówek w ramce (blok kodu), jak w kanałach z ticketami."""
+    return f"```\n{text}\n```"
+
+
+def quote(*lines):
+    return "\n".join("> " + l for l in lines)
+
+
+def card(head, body, banner=None, color=COBALT):
+    e = {"description": header(head) + "\n" + body, "color": color}
+    if banner:
+        e["image"] = {"url": BANNER.format(banner)}
     return e
 
 
@@ -56,50 +84,68 @@ def _link_buttons(*pairs):
     return [{"type": 1, "components": [{"type": 2, "style": 5, "label": l, "url": u} for l, u in pairs]}]
 
 
-# stałe wiadomości: kanał -> (znacznik w stopce, treść)
+def ticket_select():
+    return [{"type": 1, "components": [{
+        "type": 3, "custom_id": "planer_ticket_select", "placeholder": "🎟️ Kliknij, aby wybrać opcję",
+        "min_values": 1, "max_values": 1,
+        "options": [{"label": l, "value": v, "description": d, "emoji": {"name": e}} for v, l, e, d, _p in TICKETS]}]}]
+
+
+def payments_lines():
+    return [f"{e} × **{n}** » {fee}" for e, n, fee in PAYMENTS]
+
+
+# stałe wiadomości: kanał -> treść; rozpoznawane po nagłówku (pierwsza linia ramki)
 def static_messages():
     return {
         "👋・witaj": {
-            "embeds": [_embed("Witaj na serwerze Planera 👋",
-                              "Planer sam publikuje Twoje shorty na **YouTube** i **TikToku** o godzinie, którą wybierzesz. "
-                              "Działa na serwerze, więc komputer możesz wyłączyć.",
-                              fields=[("Od czego zacząć", "1. Zobacz <#oferta>.\n2. Kup dostęp w <#kup-dostęp>.\n3. Pytania zadawaj w <#pomoc>."),
-                                      ("Nowe filmy", "Każdy nowy film z kanału pojawia się w <#nowe-filmy>.")],
-                              footer="planer:witaj")],
+            "embeds": [card("👋 PLANER × WITAJ",
+                            quote("Planer sam publikuje Twoje shorty na **YouTube** i **TikToku** o godzinie, którą wybierzesz.",
+                                  "Działa na serwerze, więc komputer możesz wyłączyć.") + "\n\n" +
+                            quote("📦 Oferta » <#oferta>", "💸 Metody płatności » <#metody-płatności>",
+                                  "🎟️ Zakup i zgłoszenia » <#kup-dostęp>", "🎬 Nowe filmy » <#nowe-filmy>") + "\n\n" +
+                            "**Pytania zadawaj na <#pomoc>.**", "witaj")],
             "components": _link_buttons(("Otwórz panel", PANEL_URL)),
         },
         "📜・regulamin": {
-            "embeds": [_embed("Regulamin",
-                              "1. Szanuj innych. Bez obrażania, spamu i reklam bez zgody.\n"
-                              "2. Pisz na temat kanału, na którym jesteś.\n"
-                              "3. Nie wrzucaj cudzych danych, haseł ani kluczy API – także swoich.\n"
-                              "4. Sprawy zakupu i konta załatwiasz w prywatnym zgłoszeniu z <#kup-dostęp>.\n"
-                              "5. Administracja może usunąć wiadomość lub osobę, która łamie zasady.",
-                              color=RED, footer="planer:regulamin")],
+            "embeds": [card("📜 PLANER × REGULAMIN",
+                            quote("**1.** Szanuj innych. Bez obrażania, spamu i reklam bez zgody.",
+                                  "**2.** Pisz na temat kanału, na którym jesteś.",
+                                  "**3.** Nie wrzucaj cudzych danych, haseł ani kluczy API – także swoich.",
+                                  "**4.** Zakup i sprawy konta załatwiasz w zgłoszeniu z <#kup-dostęp>.",
+                                  "**5.** Administracja może usunąć wiadomość lub osobę, która łamie zasady.") + "\n\n" +
+                            "**Wchodząc na serwer, akceptujesz regulamin.**", "regulamin", RED)],
         },
         "💳・oferta": {
-            "embeds": [_embed("Co dostajesz w Planerze",
-                              "Własne konto w panelu, z którego planujesz filmy na swoje kanały.",
-                              fields=[("📅 Kalendarz", "Film, tytuł, opis i godzina – planer opublikuje go na YouTube i TikToku."),
-                                      ("🎞️ Seria", "Kilkadziesiąt filmów naraz, po jednym dziennie."),
-                                      ("🗂️ Filmiki", "Biblioteka gotowych filmów na serwerze, wrzucanych jednym kliknięciem."),
-                                      ("🔴 Live", "Transmisja na żywo, w której Twoje filmy lecą w kółko."),
-                                      ("🤖 Łącznik z Claude", "Klucz API: Claude planuje filmy za Ciebie."),
-                                      ("💰 Cena", "Cenę i formę płatności ustalisz w zgłoszeniu z <#kup-dostęp>.")],
-                              footer="planer:oferta")],
+            "embeds": [card("📦 PLANER × OFERTA",
+                            quote("Własne konto w panelu, z którego planujesz filmy na swoje kanały.") + "\n\n" +
+                            quote("📅 × **Kalendarz** » film, tytuł, opis i godzina",
+                                  "🎞️ × **Seria** » kilkadziesiąt filmów naraz, po jednym dziennie",
+                                  "🗂️ × **Filmiki** » biblioteka filmów na serwerze",
+                                  "🔴 × **Live** » transmisja, w której filmy lecą w kółko",
+                                  "🤖 × **Łącznik z Claude** » Claude planuje za Ciebie",
+                                  "👥 × **Konta dla ekipy** » logowanie hasłem albo przez Google") + "\n\n" +
+                            quote("💰 Cena » ustalana w zgłoszeniu <#kup-dostęp>",
+                                  "💸 Płatności » <#metody-płatności>"), "oferta")],
         },
         "🛒・kup-dostęp": {
-            "embeds": [_embed("Kup dostęp do Planera",
-                              "Kliknij przycisk poniżej. Bot otworzy prywatny kanał, który widzisz tylko Ty i administracja. "
-                              "Napisz w nim, ile kanałów chcesz podłączyć – odpiszemy z ceną i dalszymi krokami.",
-                              footer="planer:kup")],
-            "components": [{"type": 1, "components": [
-                {"type": 2, "style": 1, "label": "Kup dostęp", "custom_id": "planer_ticket_open", "emoji": {"name": "🛒"}}]}],
+            "embeds": [card("🎟️ PLANER × ZGŁOSZENIA",
+                            quote("Jeśli chcesz **kupić dostęp** albo masz pytanie, wybierz **odpowiednią opcję z menu poniżej**.") + "\n\n" +
+                            quote("📦 Oferta » <#oferta>", "💸 Metody płatności » <#metody-płatności>") + "\n\n" +
+                            "**Nie oznaczaj nadmiernie administracji. Nie przyspieszy to odpowiedzi.**", "zgloszenia")],
+            "components": ticket_select(),
+        },
+        "💸・metody-płatności": {
+            "embeds": [card("💸 PLANER × PROWIZJE",
+                            quote(*payments_lines()) + "\n\n" +
+                            quote("Inne metody płatności » <#kup-dostęp>") + "\n\n" +
+                            "**Prowizję doliczamy do ceny. Płatność potwierdzasz w swoim zgłoszeniu.**", "prowizje", RED)],
         },
         "⭐・strefa-klienta": {
-            "embeds": [_embed("Strefa klienta ⭐",
-                              "Masz konto w Planerze? Tu pytasz o wszystko i dostajesz pierwszeństwo w pomocy.",
-                              fields=[("Logowanie", PANEL_URL + "/login")], footer="planer:klient")],
+            "embeds": [card("⭐ PLANER × STREFA KLIENTA",
+                            quote("Masz konto w Planerze? Tu pytasz o wszystko i dostajesz **pierwszeństwo w pomocy**.") + "\n\n" +
+                            quote("🔑 Logowanie » " + PANEL_URL + "/login",
+                                  "🛠️ Coś nie działa » zgłoszenie „Pomoc techniczna” w <#kup-dostęp>"), "klienci", 0x1D7D47)],
         },
     }
 
@@ -195,21 +241,35 @@ def _resolve_mentions(obj, ids):
     return json.loads(s)
 
 
+OLD_TAGS = {"👋・witaj": "planer:witaj", "📜・regulamin": "planer:regulamin", "💳・oferta": "planer:oferta",
+            "🛒・kup-dostęp": "planer:kup", "⭐・strefa-klienta": "planer:klient"}
+
+
+def _head_of(e):
+    d = e.get("description") or ""
+    return d.split("\n")[1] if d.startswith("```") and "\n" in d else None
+
+
 def post_static(rest, ids, log=print):
-    """Wstawia albo aktualizuje stałe wiadomości (po znaczniku w stopce)."""
+    """Wstawia albo aktualizuje stałe wiadomości (rozpoznaje je po nagłówku w ramce albo starej stopce)."""
     me = rest.me()
     for chan, msg in static_messages().items():
         cid = ids.get(chan)
         if not cid:
             continue
         msg = _resolve_mentions(msg, ids)
-        tag = msg["embeds"][0]["footer"]["text"]
+        head = _head_of(msg["embeds"][0])
         old = None
         for m in rest.call("GET", f"/channels/{cid}/messages?limit=50"):
-            if m["author"]["id"] == me["id"] and any((e.get("footer") or {}).get("text") == tag for e in m.get("embeds", [])):
-                old = m
+            if m["author"]["id"] != me["id"]:
+                continue
+            for e in m.get("embeds", []):
+                if _head_of(e) == head or (e.get("footer") or {}).get("text") == OLD_TAGS.get(chan):
+                    old = m
+            if old:
                 break
         if old:
+            msg.setdefault("components", [])   # usuń stare przyciski, jeśli nowa wersja ich nie ma
             rest.call("PATCH", f"/channels/{cid}/messages/{old['id']}", json=msg)
         else:
             rest.call("POST", f"/channels/{cid}/messages", json=msg)
@@ -218,11 +278,14 @@ def post_static(rest, ids, log=print):
 
 def announce(rest, channel_id, title, urls):
     """Ogłoszenie nowego filmu. urls: {'youtube': ..., 'tiktok': ...}"""
-    buttons = [(n, u) for n, u in (("YouTube", urls.get("youtube")), ("TikTok", urls.get("tiktok"))) if u]
-    body = {"content": f"🎬 **Nowy film:** {title}" + (f"\n{urls['youtube']}" if urls.get("youtube") else ""),
+    buttons = [(f"Oglądaj na {n}", u) for n, u in (("YouTube", urls.get("youtube")), ("TikTok", urls.get("tiktok"))) if u]
+    body = {"embeds": [card("🎬 PLANER × NOWY FILM", quote(f"**{title}**") + "\n\n" +
+                            quote("Zostaw łapkę w górę i komentarz – to bardzo pomaga kanałowi."), "nowy-film", RED)],
             "allowed_mentions": {"parse": []}}
+    if urls.get("youtube"):
+        body["content"] = urls["youtube"]
     if buttons:
-        body["components"] = _link_buttons(*[(f"Oglądaj na {n}", u) for n, u in buttons])
+        body["components"] = _link_buttons(*buttons)
     return rest.call("POST", f"/channels/{channel_id}/messages", json=body)
 
 

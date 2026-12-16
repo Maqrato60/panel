@@ -27,32 +27,59 @@ def status(text):
     db.set_setting("discord_status", json.dumps({"at": datetime.now(timezone.utc).isoformat(), "text": text}, ensure_ascii=False))
 
 
-# ---------------------------------------------------------------- przyciski (trwałe – działają też po restarcie bota)
+# ---------------------------------------------------------------- zgłoszenia (trwałe – działają też po restarcie bota)
+TICKET = {v: (l, e, d, pre) for v, l, e, d, pre in dl.TICKETS}
+
+
+async def open_ticket(it: discord.Interaction, kind: str):
+    label, emoji, _d, prefix = TICKET.get(kind, TICKET["zakup"])
+    g, u = it.guild, it.user
+    cat = discord.utils.get(g.categories, name=dl.TICKETS_CATEGORY)
+    for ch in (cat.text_channels if cat else []):
+        if ch.topic and str(u.id) in ch.topic and ch.topic.startswith(label):
+            await it.response.send_message(f"Masz już otwarte zgłoszenie „{label}”: {ch.mention}", ephemeral=True)
+            return
+    ow = {g.default_role: discord.PermissionOverwrite(view_channel=False),
+          u: discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True, attach_files=True),
+          g.me: discord.PermissionOverwrite(view_channel=True, send_messages=True, manage_channels=True)}
+    name = prefix + "-" + "".join(c for c in u.name.lower() if c.isalnum() or c in "-_")[:20]
+    ch = await g.create_text_channel(name, category=cat, overwrites=ow, topic=f"{label} – {u} ({u.id})")
+    pay = discord.utils.get(g.text_channels, name="💸・metody-płatności")
+    extra = {
+        "zakup": dl.quote("Napisz, **ile kanałów** chcesz podłączyć (YouTube, TikTok) i **jak chcesz zapłacić**.",
+                          "💸 Metody płatności » " + (pay.mention if pay else "#metody-płatności")),
+        "pytanie": dl.quote("Zadaj pytanie – odpowiemy tutaj, zanim cokolwiek kupisz."),
+        "pomoc": dl.quote("Opisz, **co nie działa**: która zakładka, co klikasz i jaki komunikat widzisz.",
+                          "Zrzut ekranu bardzo pomaga."),
+        "wspolpraca": dl.quote("Opisz propozycję współpracy – odpiszemy tutaj."),
+    }.get(kind, "")
+    body = (dl.quote(f"Cześć {u.mention}! Temat: {emoji} **{label}**") + "\n\n" + extra + "\n\n" +
+            "**Nie wysyłaj tu haseł ani kluczy – konto w panelu założy administrator.**")
+    e = discord.Embed(description=dl.header(f"🎟️ PLANER × {label.upper()}") + "\n" + body, color=dl.COBALT)
+    owner = f"<@{g.owner_id}>" if g.owner_id else ""
+    await ch.send(content=f"{u.mention} {owner}", embed=e, view=TicketClose(),
+                  allowed_mentions=discord.AllowedMentions(users=True))
+    await it.response.send_message(f"Otworzyłem prywatne zgłoszenie: {ch.mention}", ephemeral=True)
+
+
+class TicketMenu(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.select(custom_id="planer_ticket_select", placeholder="🎟️ Kliknij, aby wybrać opcję", min_values=1, max_values=1,
+                       options=[discord.SelectOption(label=l, value=v, description=d, emoji=e) for v, l, e, d, _p in dl.TICKETS])
+    async def pick(self, it: discord.Interaction, sel: discord.ui.Select):
+        await open_ticket(it, sel.values[0])
+
+
 class TicketOpen(discord.ui.View):
+    """Stary przycisk „Kup dostęp” (wiadomości sprzed menu) i komenda /zakup."""
     def __init__(self):
         super().__init__(timeout=None)
 
     @discord.ui.button(label="Kup dostęp", style=discord.ButtonStyle.primary, emoji="🛒", custom_id="planer_ticket_open")
     async def open(self, it: discord.Interaction, _b: discord.ui.Button):
-        g, u = it.guild, it.user
-        cat = discord.utils.get(g.categories, name=dl.TICKETS_CATEGORY)
-        for ch in (cat.text_channels if cat else []):
-            if ch.topic and str(u.id) in ch.topic:
-                await it.response.send_message(f"Masz już otwarte zgłoszenie: {ch.mention}", ephemeral=True)
-                return
-        ow = {g.default_role: discord.PermissionOverwrite(view_channel=False),
-              u: discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True, attach_files=True),
-              g.me: discord.PermissionOverwrite(view_channel=True, send_messages=True, manage_channels=True)}
-        name = "zakup-" + "".join(c for c in u.name.lower() if c.isalnum() or c in "-_")[:20]
-        ch = await g.create_text_channel(name, category=cat, overwrites=ow, topic=f"Zgłoszenie zakupu – {u} ({u.id})")
-        e = discord.Embed(title="Zgłoszenie zakupu", color=dl.COBALT,
-                          description=f"Cześć {u.mention}! Napisz, ile kanałów chcesz podłączyć (YouTube, TikTok). "
-                                      "Administracja odpisze tutaj z ceną i dalszymi krokami.\n\n"
-                                      "Nie wysyłaj tu haseł ani kluczy – konto w panelu założy administrator.")
-        owner = f"<@{g.owner_id}>" if g.owner_id else ""
-        await ch.send(content=f"{u.mention} {owner}", embed=e, view=TicketClose(),
-                      allowed_mentions=discord.AllowedMentions(users=True))
-        await it.response.send_message(f"Otworzyłem prywatne zgłoszenie: {ch.mention}", ephemeral=True)
+        await open_ticket(it, "zakup")
 
 
 class TicketClose(discord.ui.View):
@@ -82,6 +109,7 @@ class Bot(discord.Client):
 
     async def setup_hook(self):
         self.add_view(TicketOpen())
+        self.add_view(TicketMenu())
         self.add_view(TicketClose())
         register(self.tree)
         await self.tree.sync()
@@ -151,7 +179,7 @@ def register(tree):
 
     @tree.command(name="zakup", description="Jak kupić dostęp do Planera")
     async def zakup(it: discord.Interaction):
-        await it.response.send_message("Kliknij, żeby otworzyć prywatne zgłoszenie zakupu:", view=TicketOpen(), ephemeral=True)
+        await it.response.send_message("Wybierz, czego dotyczy zgłoszenie:", view=TicketMenu(), ephemeral=True)
 
     @tree.command(name="nastepny", description="Kiedy wychodzi następny film na kanale")
     async def nastepny(it: discord.Interaction):
@@ -169,7 +197,7 @@ def register(tree):
     @tree.command(name="pomoc", description="Co umie bot Planera")
     async def pomoc(it: discord.Interaction):
         await it.response.send_message(
-            "**/panel** – link do panelu\n**/zakup** – otwórz zgłoszenie zakupu\n**/nastepny** – kiedy następny film\n"
+            "**/panel** – link do panelu\n**/zakup** – otwórz zgłoszenie (zakup, pytanie, pomoc)\n**/nastepny** – kiedy następny film\n"
             "Pytania zadawaj na kanale ❓・pomoc.", ephemeral=True)
 
 
