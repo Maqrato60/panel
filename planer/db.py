@@ -49,33 +49,52 @@ CREATE TABLE IF NOT EXISTS imports (   -- wpisy z kolejki na GitHubie, które ju
 """
 
 
+_conn = None
+
+
 def connect():
-    conn = sqlite3.connect(DB_PATH, timeout=30)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    return conn
+    """Jedno wspólne połączenie z bazą (chronione blokadą _lock).
+    Wcześniej każde zapytanie otwierało nowe i część z nich zostawała otwarta,
+    aż po kilku godzinach serwer dochodził do limitu plików („Too many open files”)."""
+    global _conn
+    if _conn is None:
+        _conn = sqlite3.connect(DB_PATH, timeout=30, check_same_thread=False)
+        _conn.row_factory = sqlite3.Row
+        _conn.execute("PRAGMA foreign_keys = ON")
+    return _conn
 
 
 def init():
     os.makedirs(UPLOAD_DIR, exist_ok=True)
-    with _lock, connect() as c:
+    with _lock:
+        c = connect()
         c.executescript(SCHEMA)
+        c.commit()
 
 
 def q(sql, args=(), one=False):
-    with _lock, connect() as c:
-        cur = c.execute(sql, args)
-        rows = cur.fetchall()
-        c.commit()
+    with _lock:
+        c = connect()
+        try:
+            rows = c.execute(sql, args).fetchall()
+            c.commit()
+        except Exception:
+            c.rollback()
+            raise
         if one:
             return rows[0] if rows else None
         return rows
 
 
 def run(sql, args=()):
-    with _lock, connect() as c:
-        cur = c.execute(sql, args)
-        c.commit()
+    with _lock:
+        c = connect()
+        try:
+            cur = c.execute(sql, args)
+            c.commit()
+        except Exception:
+            c.rollback()
+            raise
         return cur.lastrowid
 
 
