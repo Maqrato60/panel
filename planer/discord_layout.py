@@ -453,6 +453,25 @@ def ensure_layout(rest, guild_id, log=print):
             else:
                 sync(ch, want, cat["id"])
             ids[name] = ch["id"]
+    # kanały spoza układu (np. domyślny #general): ukryte przed niezweryfikowanymi, widoczne dla roli Użytkownik
+    ours, tickets = set(ids.values()), ids.get(TICKETS_CATEGORY)
+    for ch in chans:
+        if ch["id"] in ours or (tickets and ch.get("parent_id") == tickets):
+            continue
+        cur = [dict(o) for o in ch.get("permission_overwrites") or []]
+        changed = False
+        for rid, view in ((str(everyone), False), (str(user_id), True)):
+            o = next((x for x in cur if x["id"] == rid), None)
+            if not o:
+                o = ow(rid); cur.append(o)
+            allow, deny = int(o["allow"]), int(o["deny"])
+            na, nd = (allow | VIEW, deny & ~VIEW) if view else (allow & ~VIEW, deny | VIEW)
+            if (na, nd) != (allow, deny):
+                o["allow"], o["deny"] = str(na), str(nd); changed = True
+        if changed:
+            rest.call("PATCH", f"/channels/{ch['id']}", json={"permission_overwrites": cur})
+            ch["permission_overwrites"] = cur
+            log(f"~ ukryty przed niezweryfikowanymi: {ch['name']}")
     ids.update({"@" + k: v for k, v in role_ids.items()})
     return ids
 
