@@ -51,6 +51,11 @@ Environment=PLANER_PUBLIC_URL=https://$DOMAIN
 ExecStart=/opt/planer/venv/bin/python app.py
 Restart=always
 RestartSec=5
+# zapas na otwarte pliki/połączenia i limit logów - żeby błąd w pętli nie zapchał dysku
+LimitNOFILE=65536
+LogRateLimitIntervalSec=30s
+LogRateLimitBurst=300
+SyslogIdentifier=planer
 
 [Install]
 WantedBy=multi-user.target
@@ -58,6 +63,16 @@ UNIT
 systemctl daemon-reload
 systemctl enable planer >/dev/null
 systemctl restart planer
+
+echo "== Limity logów"
+mkdir -p /etc/systemd/journald.conf.d
+printf '[Journal]\nSystemMaxUse=500M\n' > /etc/systemd/journald.conf.d/planer.conf
+systemctl restart systemd-journald || true
+# logi planera trzymamy tylko w journalu (z limitem 500 MB), nie dublujemy w /var/log/syslog
+if [ -d /etc/rsyslog.d ]; then
+  echo ':programname, isequal, "planer" stop' > /etc/rsyslog.d/10-planer.conf
+  systemctl restart rsyslog 2>/dev/null || true
+fi
 
 echo "== HTTPS (Caddy)"
 cat > /etc/caddy/Caddyfile <<CADDY
