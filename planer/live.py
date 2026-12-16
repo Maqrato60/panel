@@ -147,7 +147,7 @@ def _tick():
     files = [f for f in _files_fn() if os.path.exists(f)]
     if not files:
         _stop()
-        _state["error"] = "Brak filmów w planerze."
+        _state["error"] = "Czekam na pierwszy opublikowany film."
         return
     if running and tuple(sorted(files)) != _state["sig"]:
         log.info("Live: zmieniła się lista filmów - wznawiam z nową")

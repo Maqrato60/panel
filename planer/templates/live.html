@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block body %}
 <h1>Live</h1>
-<p class="muted lead">Wszystkie filmy z planera lecą po kolei, w kółko, na transmisji na żywo. Serwer nadaje sam –
-komputer możesz wyłączyć. Nowe filmy dochodzą do listy same.</p>
+<p class="muted lead">Filmy, które już wyszły, lecą po kolei, w kółko, na transmisji na żywo. Serwer nadaje sam –
+komputer możesz wyłączyć. Każdy kolejny opublikowany film sam dochodzi do listy (transmisja wtedy na chwilę się wznawia).</p>
 
 <div class="grid">
   <section class="card">
@@ -24,7 +24,7 @@ komputer możesz wyłączyć. Nowe filmy dochodzą do listy same.</p>
       {% else %}
         <form method="post" action="{{ url_for('live_akcja', akcja='start') }}">
           <input type="hidden" name="csrf" value="{{ csrf }}">
-          <button class="primary" {{ '' if (s.has_key or dryrun) and titles else 'disabled' }}>Uruchom live</button></form>
+          <button class="primary" {{ '' if s.has_key or dryrun else 'disabled' }}>Uruchom live</button></form>
       {% endif %}
     </div>
 
@@ -46,7 +46,7 @@ komputer możesz wyłączyć. Nowe filmy dochodzą do listy same.</p>
 
   <section class="feed">
     <h2>Kolejność <span class="count">{{ titles|length }}</span></h2>
-    {% if not titles %}<p class="empty">Brak filmów – dodaj je w Kalendarzu albo w zakładce Filmiki.</p>{% endif %}
+    {% if not titles %}<p class="empty">Jeszcze żaden film nie wyszedł – pierwszy dojdzie tutaj sam po publikacji.</p>{% endif %}
     <ol class="live-list">
       {% for t in titles %}<li>{{ t }}</li>{% endfor %}
     </ol>

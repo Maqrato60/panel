@@ -548,27 +548,27 @@ def api_library_add():
 
 
 # ---------- Live: wszystkie filmy w kółko na transmisji ----------
+def live_posts():
+    """Tylko filmy, które już wyszły: termin minął i przynajmniej jedna platforma ma status „done”."""
+    now = iso(utcnow())
+    return db.q("SELECT p.* FROM posts p WHERE p.publish_at<=? AND EXISTS "
+                "(SELECT 1 FROM targets t WHERE t.post_id=p.id AND t.status='done') ORDER BY p.publish_at", (now,))
+
+
 def live_files():
-    """Filmy z kalendarza (po dacie), potem z zakładki Filmiki - każdy raz."""
     out, seen = [], set()
-    for p in db.q("SELECT * FROM posts ORDER BY publish_at"):
+    for p in live_posts():
         path = video_path(p)
         if path and path not in seen and os.path.exists(path):
             seen.add(path)
             out.append(path)
-    for r in db.q("SELECT * FROM library ORDER BY id"):
-        if r["file_path"] not in seen and os.path.exists(r["file_path"]):
-            seen.add(r["file_path"])
-            out.append(r["file_path"])
     return out
 
 
 def live_titles():
     names = {}
-    for p in db.q("SELECT * FROM posts ORDER BY publish_at"):
+    for p in live_posts():
         names.setdefault(video_path(p), p["title"] or p["file_name"])
-    for r in db.q("SELECT * FROM library ORDER BY id"):
-        names.setdefault(r["file_path"], r["title"] or r["file_name"])
     return [names.get(f, os.path.basename(f)) for f in live_files()]
 
 
