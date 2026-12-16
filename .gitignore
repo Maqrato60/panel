@@ -1,2 +1,3 @@
 # Filmy nie trafiają na GitHuba – zostają tylko u właściciela
 *.mp4
+__pycache__/
