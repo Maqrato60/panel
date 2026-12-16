@@ -485,12 +485,11 @@ def order_roles(rest, guild_id, out, log=print):
     cur = [roles[out[k]]["position"] for k in keys]
     if cur == sorted(cur, reverse=True) and len(set(cur)) == len(cur):
         return   # już dobrze
-    slots = sorted(set(cur), reverse=True)
-    while len(slots) < len(keys):
-        slots.append(slots[-1] - 1)
-    if slots[0] >= top or slots[-1] < 1:
-        log("! kolejność ról: przeciągnij rolę bota Planer wyżej (Ustawienia serwera → Role)")
+    if top <= len(keys):   # pod rolą bota nie zmieszczą się wszystkie nasze role
+        log(f"! kolejność ról: przeciągnij rolę bota Planer na samą górę (Ustawienia serwera → Role) – "
+            f"bot na pozycji {top}, role: " + ", ".join(f"{ROLE_NAME[k]}={p}" for k, p in zip(keys, cur)))
         return
+    slots = list(range(top - 1, top - 1 - len(keys), -1))   # tuż pod rolą bota, w kolejności z ROLES
     try:
         rest.call("PATCH", f"/guilds/{guild_id}/roles", json=[{"id": out[k], "position": p} for k, p in zip(keys, slots)])
         log("~ kolejność ról")
