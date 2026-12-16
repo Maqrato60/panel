@@ -1,10 +1,11 @@
 """Bot Discord Planera (osobna usługa systemd: planer-discord).
 Token wpisuje administrator w panelu (zakładka Łącznik). Bot:
-  - zakłada kanały i stałe wiadomości na każdym serwerze, na którym jest (discord_layout),
-  - otwiera prywatne zgłoszenia zakupu po kliknięciu „Kup dostęp”,
-  - ogłasza nowe filmy administratora w kanale 🎬・nowe-filmy,
-  - ma komendy /embed, /panel, /zakup, /nastepny, /pomoc."""
-import asyncio, json, logging, os, time
+  - zakłada kanały, emotki i stałe wiadomości (Components V2) na każdym serwerze, na którym jest (discord_layout),
+  - otwiera prywatne zgłoszenia z menu (zakup, pytanie, pomoc, współpraca),
+  - zamienia wiadomości w 💡・pomysły w karty z głosowaniem i wątkiem,
+  - ogłasza nowe filmy administratora w kanale 🎬・nowe-filmy (z miniaturką z YouTube),
+  - ma komendy /embed (szablony + podgląd), /panel, /zakup, /nastepny, /pomoc."""
+import asyncio, hashlib, json, logging, re, time
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -27,8 +28,16 @@ def status(text):
     db.set_setting("discord_status", json.dumps({"at": datetime.now(timezone.utc).isoformat(), "text": text}, ensure_ascii=False))
 
 
-# ---------------------------------------------------------------- zgłoszenia (trwałe – działają też po restarcie bota)
+# ---------------------------------------------------------------- zgłoszenia
 TICKET = {v: (l, e, d, pre) for v, l, e, d, pre in dl.TICKETS}
+TICKET_TEXT = {
+    "zakup": dl.quote("Napisz, **ile kanałów** chcesz podłączyć (YouTube, TikTok) i **jak chcesz zapłacić**.",
+                      "Po opłaceniu administrator założy Ci konto w panelu."),
+    "pytanie": dl.quote("Zadaj pytanie – odpowiemy tutaj, zanim cokolwiek kupisz."),
+    "pomoc": dl.quote("Opisz, **co nie działa**: która zakładka, co klikasz i jaki komunikat widzisz.",
+                      "🖼️ Zrzut ekranu bardzo pomaga."),
+    "wspolpraca": dl.quote("Opisz propozycję współpracy – odpiszemy tutaj."),
+}
 
 
 async def open_ticket(it: discord.Interaction, kind: str):
@@ -39,64 +48,30 @@ async def open_ticket(it: discord.Interaction, kind: str):
         if ch.topic and str(u.id) in ch.topic and ch.topic.startswith(label):
             await it.response.send_message(f"Masz już otwarte zgłoszenie „{label}”: {ch.mention}", ephemeral=True)
             return
+    await it.response.defer(ephemeral=True, thinking=True)
     ow = {g.default_role: discord.PermissionOverwrite(view_channel=False),
           u: discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True, attach_files=True),
           g.me: discord.PermissionOverwrite(view_channel=True, send_messages=True, manage_channels=True)}
     name = prefix + "-" + "".join(c for c in u.name.lower() if c.isalnum() or c in "-_")[:20]
     ch = await g.create_text_channel(name, category=cat, overwrites=ow, topic=f"{label} – {u} ({u.id})")
     pay = discord.utils.get(g.text_channels, name="💸・metody-płatności")
-    extra = {
-        "zakup": dl.quote("Napisz, **ile kanałów** chcesz podłączyć (YouTube, TikTok) i **jak chcesz zapłacić**.",
-                          "💸 Metody płatności » " + (pay.mention if pay else "#metody-płatności")),
-        "pytanie": dl.quote("Zadaj pytanie – odpowiemy tutaj, zanim cokolwiek kupisz."),
-        "pomoc": dl.quote("Opisz, **co nie działa**: która zakładka, co klikasz i jaki komunikat widzisz.",
-                          "Zrzut ekranu bardzo pomaga."),
-        "wspolpraca": dl.quote("Opisz propozycję współpracy – odpiszemy tutaj."),
-    }.get(kind, "")
-    body = (dl.quote(f"Cześć {u.mention}! Temat: {emoji} **{label}**") + "\n\n" + extra + "\n\n" +
-            "**Nie wysyłaj tu haseł ani kluczy – konto w panelu założy administrator.**")
-    body = dl._swap(body, getattr(it.client, "emo", {}).get(g.id) or {})
-    e = discord.Embed(description=dl.header(f"🎟️ PLANER × {label.upper()}") + "\n" + body, color=dl.COBALT)
-    owner = f"<@{g.owner_id}>" if g.owner_id else ""
-    await ch.send(content=f"{u.mention} {owner}", embed=e, view=TicketClose(),
-                  allowed_mentions=discord.AllowedMentions(users=True))
-    await it.response.send_message(f"Otworzyłem prywatne zgłoszenie: {ch.mention}", ephemeral=True)
+    body = dl.ticket_message(label, emoji, u.id, g.owner_id, TICKET_TEXT.get(kind, ""),
+                             pay.id if (pay and kind == "zakup") else None)
+    bot = it.client
+    await asyncio.to_thread(bot.rest.call, "POST", f"/channels/{ch.id}/messages",
+                            json=dl.apply_emoji(body, bot.emo.get(g.id)))
+    await it.followup.send(f"Otworzyłem prywatne zgłoszenie: {ch.mention}", ephemeral=True)
 
 
-class TicketMenu(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
-
-    @discord.ui.select(custom_id="planer_ticket_select", placeholder="🎟️ Kliknij, aby wybrać opcję", min_values=1, max_values=1,
-                       options=[discord.SelectOption(label=l, value=v, description=d, emoji=e) for v, l, e, d, _p in dl.TICKETS])
-    async def pick(self, it: discord.Interaction, sel: discord.ui.Select):
-        await open_ticket(it, sel.values[0])
-
-
-class TicketOpen(discord.ui.View):
-    """Stary przycisk „Kup dostęp” (wiadomości sprzed menu) i komenda /zakup."""
-    def __init__(self):
-        super().__init__(timeout=None)
-
-    @discord.ui.button(label="Kup dostęp", style=discord.ButtonStyle.primary, emoji="🛒", custom_id="planer_ticket_open")
-    async def open(self, it: discord.Interaction, _b: discord.ui.Button):
-        await open_ticket(it, "zakup")
-
-
-class TicketClose(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
-
-    @discord.ui.button(label="Zamknij zgłoszenie", style=discord.ButtonStyle.secondary, emoji="🔒", custom_id="planer_ticket_close")
-    async def close(self, it: discord.Interaction, _b: discord.ui.Button):
-        ch = it.channel
-        mine = ch.topic and str(it.user.id) in ch.topic
-        if not (mine or it.user.guild_permissions.manage_channels):
-            await it.response.send_message("Zgłoszenie może zamknąć jego autor albo administracja.", ephemeral=True)
-            return
-        await it.response.send_message("Zamykam zgłoszenie za 5 sekund.")
-        await asyncio.sleep(5)
-        await ch.delete(reason=f"Zamknięte przez {it.user}")
+async def close_ticket(it: discord.Interaction):
+    ch = it.channel
+    mine = getattr(ch, "topic", None) and str(it.user.id) in ch.topic
+    if not (mine or it.user.guild_permissions.manage_channels):
+        await it.response.send_message("Zgłoszenie może zamknąć jego autor albo administracja.", ephemeral=True)
+        return
+    await it.response.send_message("🔒 Zamykam zgłoszenie za 5 sekund.")
+    await asyncio.sleep(5)
+    await ch.delete(reason=f"Zamknięte przez {it.user}")
 
 
 # ---------------------------------------------------------------- bot
@@ -113,17 +88,30 @@ class Bot(discord.Client):
         self.emo = {}    # guild_id -> {nazwa emotki: id}
 
     async def setup_hook(self):
-        self.add_view(TicketOpen())
-        self.add_view(TicketMenu())
-        self.add_view(TicketClose())
         register(self.tree)
         self.loop.create_task(self.sync_commands())
         self.loop.create_task(self.announcer())
         self.loop.create_task(self.watch_token())
 
+    async def on_interaction(self, it: discord.Interaction):
+        """Menu i przyciski z wiadomości wysłanych przez REST (Components V2) – obsługa po custom_id."""
+        if it.type != discord.InteractionType.component:
+            return
+        cid = (it.data or {}).get("custom_id")
+        try:
+            if cid == "planer_ticket_select":
+                await open_ticket(it, (it.data.get("values") or ["zakup"])[0])
+            elif cid == "planer_ticket_open":
+                await open_ticket(it, "zakup")
+            elif cid == "planer_ticket_close":
+                await close_ticket(it)
+        except Exception as e:
+            log.exception("interakcja %s: %s", cid, e)
+            if not it.response.is_done():
+                await it.response.send_message("Coś poszło nie tak – spróbuj jeszcze raz za chwilę.", ephemeral=True)
+
     async def sync_commands(self):
         """Wgrywa komendy w tle i tylko gdy się zmieniły - restart nie czeka na limit Discorda."""
-        import hashlib
         sig = hashlib.sha1(json.dumps([c.to_dict(self.tree) for c in self.tree.get_commands()],
                                       sort_keys=True, default=str).encode()).hexdigest()
         if db.get_setting("discord_cmds") == sig:
@@ -160,41 +148,36 @@ class Bot(discord.Client):
                ("" if self.content else " – pomysły nie działają: włącz Message Content Intent w Developer Portal"))
 
     async def on_message(self, msg: discord.Message):
-        """💡・pomysły: każda wiadomość zamienia się w embed z głosowaniem i wątkiem."""
-        if msg.author.bot or not msg.guild or not msg.channel.name.endswith("pomysły"):
+        """💡・pomysły: każda wiadomość zamienia się w kartę z głosowaniem i wątkiem."""
+        if msg.author.bot or not msg.guild or not getattr(msg.channel, "name", "").endswith("pomysły"):
             return
         text = (msg.content or "").strip()
-        img = next((a.url for a in msg.attachments if (a.content_type or "").startswith("image/")), None)
-        if not text and not img:
+        att = next((a for a in msg.attachments if (a.content_type or "").startswith("image/")), None)
+        if not text and not att:
             return
         n = int(db.get_setting("discord_idea_n") or 0) + 1
         db.set_setting("discord_idea_n", str(n))
-        body = dl.quote(*(text[:3000].splitlines() or [" "])) if text else ""
-        e = discord.Embed(description=dl.header(f"💡 PLANER × POMYSŁ #{n}") + "\n" + body + "\n\n" +
-                          "👍 tak  ·  👎 nie  ·  💬 dyskusja w wątku",
-                          color=0xE8A33D, timestamp=msg.created_at)
-        e.set_author(name=msg.author.display_name, icon_url=msg.author.display_avatar.url)
-        if img:
-            e.set_image(url=img)
-        files = []
-        if img:   # obrazek musi przeżyć skasowanie oryginału
+        cid = msg.channel.id
+        try:
+            if att:   # obrazek musi przeżyć skasowanie oryginału – wgrywamy go jeszcze raz
+                data = await att.read()
+                fn = re.sub(r"[^\w.-]", "_", att.filename) or "obraz.png"
+                body = dl.idea_message(n, msg.author.display_name, msg.author.display_avatar.url, text,
+                                       f"attachment://{fn}", msg.created_at.timestamp())
+                out = await asyncio.to_thread(dl.post_with_file, self.rest, cid, body, fn, data)
+            else:
+                body = dl.idea_message(n, msg.author.display_name, msg.author.display_avatar.url, text,
+                                       None, msg.created_at.timestamp())
+                out = await asyncio.to_thread(self.rest.call, "POST", f"/channels/{cid}/messages", json=body)
+            for r in ("👍", "👎"):
+                await asyncio.to_thread(dl.react, self.rest, cid, out["id"], r)
             try:
-                a = next(a for a in msg.attachments if a.url == img)
-                files = [await a.to_file()]
-                e.set_image(url=f"attachment://{files[0].filename}")
-            except Exception:
-                files = []
-        out = await msg.channel.send(embed=e, files=files)
-        for r in ("👍", "👎"):
-            await out.add_reaction(r)
-        try:
-            await out.create_thread(name=f"Pomysł #{n} – {msg.author.display_name}"[:90], auto_archive_duration=10080)
-        except discord.HTTPException:
-            pass
-        try:
+                await asyncio.to_thread(dl.thread, self.rest, cid, out["id"], f"Pomysł #{n} – {msg.author.display_name}")
+            except RuntimeError:
+                pass
             await msg.delete()
-        except discord.HTTPException:
-            pass
+        except Exception as e:
+            log.exception("pomysł: %s", e)
 
     async def on_guild_join(self, guild):
         await self.prepare(guild)
@@ -230,83 +213,183 @@ class Bot(discord.Client):
             await asyncio.sleep(60)
 
 
-# ---------------------------------------------------------------- /embed: własne wiadomości w Components V2
-import re as _re
+# ---------------------------------------------------------------- /embed: szablony, podgląd, Components V2
+# szablon: (etykieta, ikona, kolor, baner, nagłówek, treść, przyciski)
+TEMPLATES = {
+    "ogloszenie": ("📣 Ogłoszenie", "pl_megafon", dl.COBALT, "ogloszenia", "📣 Ogłoszenie",
+                   "> Napisz tu, co chcesz ogłosić.\n> Druga linia w cytacie.\n\n**Najważniejsza informacja pogrubiona.**", ""),
+    "nowosc": ("✨ Nowość w Planerze", "pl_ok", 0x1D7D47, "oferta", "✨ Nowość w Planerze",
+               "### Co nowego\n> 📅 × **Nazwa funkcji** » krótki opis\n> 🎞️ × **Druga zmiana** » krótki opis\n\n"
+               "-# Działa już u wszystkich – odśwież panel.", f"Otwórz panel | {dl.PANEL_URL}"),
+    "aktualizacja": ("🛠️ Aktualizacja", "pl_zasady", 0x5A5F6E, "ogloszenia", "🛠️ Aktualizacja",
+                     "### Zmiany\n- poprawka pierwsza\n- poprawka druga\n- poprawka trzecia", ""),
+    "promocja": ("💰 Promocja", "pl_cena", dl.RED, "prowizje", "💰 Promocja",
+                 "### Tylko do niedzieli\n> 🎟️ Otwórz zgłoszenie i napisz hasło **PROMO**.\n> 💸 Rabat doliczamy w zgłoszeniu.",
+                 ""),
+    "przerwa": ("⚠️ Przerwa techniczna", "pl_megafon", 0xE8A33D, None, "⚠️ Przerwa techniczna",
+                "> 🕐 **Kiedy:** dziś 22:00–23:00\n> 🔧 **Co:** aktualizacja serwera\n\n"
+                "Zaplanowane filmy wyjdą normalnie – planer nadrobi po przerwie.", ""),
+    "wlasny": ("📝 Własny", "pl_logo", dl.COBALT, None, "", "", ""),
+}
 
 
 def _hex(c, default=dl.COBALT):
     c = (c or "").strip().lstrip("#")
-    try:
-        return int(c, 16) if _re.fullmatch(r"[0-9a-fA-F]{6}", c) else default
-    except ValueError:
-        return default
+    return int(c, 16) if re.fullmatch(r"[0-9a-fA-F]{6}", c) else default
 
 
 def _custom_emoji(text, emo):
     """:pl_ok: -> <:pl_ok:id> (emotki serwera)."""
-    return _re.sub(r"(?<![<\w]):(pl_[a-z_]+):", lambda m: f"<:{m.group(1)}:{emo[m.group(1)]}>" if m.group(1) in emo else m.group(0), text)
+    return re.sub(r"(?<![<\w]):(pl_[a-z_]+):",
+                  lambda m: f"<:{m.group(1)}:{emo[m.group(1)]}>" if m.group(1) in emo else m.group(0), text)
 
 
-def build_layout(title, body, image=None, color=None, button=None, emo=None):
-    """Kontener Components V2: nagłówek, separator, treść, obrazek, przycisk."""
+def _buttons(spec):
+    """'Etykieta | https://…' w osobnych liniach -> lista (etykieta, url), maks. 3."""
+    out = []
+    for line in (spec or "").splitlines():
+        if "|" in line:
+            label, url = [x.strip() for x in line.split("|", 1)]
+            if label and url.startswith(("https://", "http://")):
+                out.append((label[:80], url))
+    return out[:3]
+
+
+def build_layout(title, body, image=None, color=None, buttons="", emo=None, icon="pl_logo", author=None, role=None):
+    """Kontener Components V2: nagłówek z ikonką, treść, obrazek, stopka i przyciski."""
     emo = emo or {}
+    fix = lambda t: _custom_emoji(dl._swap(t, emo), emo)
     view = discord.ui.LayoutView(timeout=None)
-    items = [discord.ui.TextDisplay("## " + _custom_emoji(title.strip(), emo))]
-    items.append(discord.ui.Separator(spacing=discord.SeparatorSpacing.small))
-    items.append(discord.ui.TextDisplay(_custom_emoji(dl._swap(body.strip(), emo), emo)))
+    if role:
+        view.add_item(discord.ui.TextDisplay(role.mention))
+    head = discord.ui.Section(discord.ui.TextDisplay("# " + fix(title.strip())),
+                              discord.ui.TextDisplay("-# " + dl.SUB),
+                              accessory=discord.ui.Thumbnail(dl.ICON.format(icon, "embed")))
+    items = [head, discord.ui.Separator(spacing=discord.SeparatorSpacing.large)]
+    if body.strip():
+        items.append(discord.ui.TextDisplay(fix(body.strip())))
     if image:
-        items.append(discord.ui.MediaGallery(discord.MediaGalleryItem(image.strip())))
-    if button and "|" in button:
-        label, url = [x.strip() for x in button.split("|", 1)]
-        if label and url.startswith(("https://", "http://")):
-            items.append(discord.ui.Separator(spacing=discord.SeparatorSpacing.small))
-            row = discord.ui.ActionRow()
-            row.add_item(discord.ui.Button(label=label[:80], url=url))
-            items.append(row)
+        items += [discord.ui.Separator(visible=False), discord.ui.MediaGallery(discord.MediaGalleryItem(image.strip()))]
+    stamp = int(datetime.now(timezone.utc).timestamp())
+    items += [discord.ui.Separator(), discord.ui.TextDisplay(f"-# {author + ' · ' if author else ''}<t:{stamp}:f>")]
+    links = _buttons(buttons)
+    if links:
+        row = discord.ui.ActionRow()
+        for label, url in links:
+            row.add_item(discord.ui.Button(label=label, url=url))
+        items.append(row)
     view.add_item(discord.ui.Container(*items, accent_colour=discord.Colour(_hex(color))))
     return view
 
 
-class EmbedModal(discord.ui.Modal, title="Nowy embed (Components V2)"):
-    tytul = discord.ui.TextInput(label="Nagłówek", max_length=200, placeholder="📣 Nowość w Planerze")
-    tresc = discord.ui.TextInput(label="Treść (markdown, emotki :pl_ok:)", style=discord.TextStyle.paragraph,
-                                 max_length=3500, placeholder="> Linia w cytacie\n**pogrubienie**, - lista, [link](https://…)")
-    obraz = discord.ui.TextInput(label="Obrazek (link, opcjonalnie)", required=False, max_length=500,
-                                 placeholder="https://…/baner.png")
-    kolor = discord.ui.TextInput(label="Kolor paska (hex, opcjonalnie)", required=False, max_length=7,
-                                 placeholder="#2A43D4")
-    przycisk = discord.ui.TextInput(label="Przycisk z linkiem (opcjonalnie)", required=False, max_length=300,
-                                    placeholder="Otwórz panel | https://plannerxd.duckdns.org")
+class EmbedDraft:
+    def __init__(self, channel, tpl, role=None):
+        _l, self.icon, self.color, banner, self.title, self.body, self.buttons = TEMPLATES[tpl]
+        self.channel, self.role = channel, role
+        self.image = dl.BANNER.format(banner) if banner else ""
+        self.color_hex = f"#{self.color:06X}"
 
-    def __init__(self, channel):
+
+class EmbedModal(discord.ui.Modal, title="Embed – Components V2"):
+    def __init__(self, draft: EmbedDraft):
         super().__init__()
-        self.channel = channel
+        self.draft = draft
+        self.tytul = discord.ui.TextInput(label="Nagłówek", max_length=200, default=draft.title or None,
+                                          placeholder="📣 Nowość w Planerze")
+        self.tresc = discord.ui.TextInput(label="Treść (markdown, > cytat, :pl_ok:)",
+                                          style=discord.TextStyle.paragraph, max_length=3500, required=False,
+                                          default=draft.body or None, placeholder="> Linia w cytacie\n**pogrubienie**, - lista")
+        self.obraz = discord.ui.TextInput(label="Obrazek / baner (link, opcjonalnie)", required=False, max_length=500,
+                                          default=draft.image or None, placeholder="https://…/baner.png")
+        self.przyciski = discord.ui.TextInput(label="Przyciski: Etykieta | link (do 3)",
+                                              style=discord.TextStyle.paragraph, required=False, max_length=600,
+                                              default=draft.buttons or None,
+                                              placeholder="Otwórz panel | https://plannerxd.duckdns.org")
+        self.kolor = discord.ui.TextInput(label="Kolor paska (hex)", required=False, max_length=7,
+                                          default=draft.color_hex, placeholder="#2A43D4")
+        for x in (self.tytul, self.tresc, self.obraz, self.przyciski, self.kolor):
+            self.add_item(x)
 
     async def on_submit(self, it: discord.Interaction):
-        emo = getattr(it.client, "emo", {}).get(it.guild.id) or {}
-        img = self.obraz.value.strip() or None
-        if img and not img.startswith(("https://", "http://")):
+        d = self.draft
+        d.title, d.body, d.image = self.tytul.value, self.tresc.value, self.obraz.value.strip()
+        d.buttons, d.color_hex = self.przyciski.value, self.kolor.value
+        if d.image and not d.image.startswith(("https://", "http://")):
             await it.response.send_message("Obrazek musi być linkiem zaczynającym się od https://", ephemeral=True)
             return
+        await it.response.send_message(view=preview_view(it, d), ephemeral=True)
+
+
+def preview_view(it: discord.Interaction, d: EmbedDraft):
+    """Podgląd + przyciski Wyślij / Edytuj / Anuluj (widzi tylko autor)."""
+    emo = getattr(it.client, "emo", {}).get(it.guild.id) or {}
+    v = build_layout(d.title, d.body, d.image or None, d.color_hex, d.buttons, emo, d.icon,
+                     it.user.display_name, d.role)
+    v.timeout = 900
+    send = discord.ui.Button(label=f"Wyślij na #{d.channel.name}", style=discord.ButtonStyle.success, emoji="✅")
+    edit = discord.ui.Button(label="Edytuj", style=discord.ButtonStyle.secondary, emoji="✏️")
+    cancel = discord.ui.Button(label="Anuluj", style=discord.ButtonStyle.danger, emoji="🗑️")
+
+    async def on_send(i: discord.Interaction):
+        final = build_layout(d.title, d.body, d.image or None, d.color_hex, d.buttons, emo, d.icon,
+                             i.user.display_name, d.role)
         try:
-            view = build_layout(self.tytul.value, self.tresc.value, img, self.kolor.value, self.przycisk.value, emo)
-            msg = await self.channel.send(view=view, allowed_mentions=discord.AllowedMentions.none())
+            msg = await d.channel.send(view=final, allowed_mentions=discord.AllowedMentions(
+                roles=[d.role] if d.role else False, everyone=bool(d.role and d.role.is_default()), users=False))
         except discord.HTTPException as e:
-            await it.response.send_message(f"Discord odrzucił wiadomość: {e.text or e}", ephemeral=True)
+            await i.response.send_message(f"Discord odrzucił wiadomość: {e.text or e}", ephemeral=True)
             return
-        await it.response.send_message(f"Wysłane: {msg.jump_url}", ephemeral=True)
+        done = discord.ui.LayoutView()
+        done.add_item(discord.ui.Container(discord.ui.TextDisplay(f"✅ **Wysłane:** {msg.jump_url}"),
+                                           accent_colour=discord.Colour(0x1D7D47)))
+        await i.response.edit_message(view=done)
+
+    async def on_edit(i: discord.Interaction):
+        await i.response.send_modal(EmbedModal(d))
+
+    async def on_cancel(i: discord.Interaction):
+        gone = discord.ui.LayoutView()
+        gone.add_item(discord.ui.TextDisplay("🗑️ Anulowano."))
+        await i.response.edit_message(view=gone)
+
+    send.callback, edit.callback, cancel.callback = on_send, on_edit, on_cancel
+    v.add_item(discord.ui.TextDisplay("-# **Podgląd** – widzisz go tylko Ty."))
+    v.add_item(discord.ui.ActionRow(send, edit, cancel))
+    return v
 
 
 def register(tree):
+    @tree.command(name="embed", description="Utwórz wiadomość w nowym układzie (szablony, podgląd)")
+    @app_commands.describe(szablon="Gotowy wzór", kanal="Gdzie wysłać (domyślnie: ten kanał)",
+                           oznacz="Rola do oznaczenia (opcjonalnie)")
+    @app_commands.choices(szablon=[app_commands.Choice(name=v[0], value=k) for k, v in TEMPLATES.items()])
+    @app_commands.default_permissions(manage_messages=True)
+    @app_commands.guild_only()
+    async def embed(it: discord.Interaction, szablon: app_commands.Choice[str] | None = None,
+                    kanal: discord.TextChannel | None = None, oznacz: discord.Role | None = None):
+        ch = kanal or it.channel
+        if not ch.permissions_for(it.user).send_messages:
+            await it.response.send_message("Nie możesz pisać na tym kanale.", ephemeral=True)
+            return
+        await it.response.send_modal(EmbedModal(EmbedDraft(ch, szablon.value if szablon else "ogloszenie", oznacz)))
+
     @tree.command(name="panel", description="Link do panelu Planera")
     async def panel(it: discord.Interaction):
         v = discord.ui.View()
-        v.add_item(discord.ui.Button(label="Otwórz panel", url=dl.PANEL_URL))
+        v.add_item(discord.ui.Button(label="Otwórz panel", url=dl.PANEL_URL, emoji="🌐"))
         await it.response.send_message("Panel Planera – zaplanuj filmy na YouTube i TikToka:", view=v, ephemeral=True)
 
-    @tree.command(name="zakup", description="Jak kupić dostęp do Planera")
+    @tree.command(name="zakup", description="Otwórz zgłoszenie: zakup, pytanie, pomoc")
     async def zakup(it: discord.Interaction):
-        await it.response.send_message("Wybierz, czego dotyczy zgłoszenie:", view=TicketMenu(), ephemeral=True)
+        v = discord.ui.View(timeout=300)
+        sel = discord.ui.Select(placeholder="Kliknij, aby wybrać opcję", options=[
+            discord.SelectOption(label=l, value=k, description=d, emoji=e) for k, l, e, d, _p in dl.TICKETS])
+
+        async def pick(i: discord.Interaction):
+            await open_ticket(i, sel.values[0])
+        sel.callback = pick
+        v.add_item(sel)
+        await it.response.send_message("Czego dotyczy zgłoszenie?", view=v, ephemeral=True)
 
     @tree.command(name="nastepny", description="Kiedy wychodzi następny film na kanale")
     async def nastepny(it: discord.Interaction):
@@ -316,27 +399,25 @@ def register(tree):
         if not p:
             await it.response.send_message("Na razie nic nie jest zaplanowane.", ephemeral=True)
             return
-        tz = ZoneInfo(db.uget(uid, "timezone") or "Europe/Warsaw")
-        when = datetime.fromisoformat(p["publish_at"]).astimezone(tz)
-        ts = int(when.timestamp())
-        await it.response.send_message(f"Następny film: **{p['title'] or p['file_name']}**, <t:{ts}:F> (<t:{ts}:R>).")
-
-    @tree.command(name="embed", description="Utwórz wiadomość w nowym układzie (Components V2)")
-    @app_commands.describe(kanal="Gdzie wysłać (domyślnie: ten kanał)")
-    @app_commands.default_permissions(manage_messages=True)
-    @app_commands.guild_only()
-    async def embed(it: discord.Interaction, kanal: discord.TextChannel | None = None):
-        ch = kanal or it.channel
-        if not ch.permissions_for(it.user).send_messages:
-            await it.response.send_message("Nie możesz pisać na tym kanale.", ephemeral=True)
-            return
-        await it.response.send_modal(EmbedModal(ch))
+        ts = int(datetime.fromisoformat(p["publish_at"]).timestamp())
+        v = discord.ui.LayoutView()
+        v.add_item(discord.ui.Container(
+            discord.ui.TextDisplay("### 📅 Następny film"),
+            discord.ui.TextDisplay(f"**{p['title'] or p['file_name']}**\n<t:{ts}:F> · <t:{ts}:R>"),
+            accent_colour=discord.Colour(dl.RED)))
+        await it.response.send_message(view=v)
 
     @tree.command(name="pomoc", description="Co umie bot Planera")
     async def pomoc(it: discord.Interaction):
-        await it.response.send_message(
-            "**/embed** – własna wiadomość w nowym układzie (administracja)\n**/panel** – link do panelu\n**/zakup** – otwórz zgłoszenie (zakup, pytanie, pomoc)\n**/nastepny** – kiedy następny film\n"
-            "Pytania zadawaj na kanale ❓・pomoc.", ephemeral=True)
+        v = discord.ui.LayoutView()
+        v.add_item(discord.ui.Container(
+            discord.ui.TextDisplay("### 🤖 Bot Planera"),
+            discord.ui.Separator(),
+            discord.ui.TextDisplay("**/zakup** – zgłoszenie: zakup, pytanie, pomoc\n**/nastepny** – kiedy następny film\n"
+                                   "**/panel** – link do panelu\n**/embed** – własna wiadomość (administracja)"),
+            discord.ui.TextDisplay("-# Pytania zadawaj na kanale ❓・pomoc."),
+            accent_colour=discord.Colour(dl.COBALT)))
+        await it.response.send_message(view=v, ephemeral=True)
 
 
 def main():
