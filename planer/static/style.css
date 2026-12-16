@@ -314,6 +314,9 @@ pre.code { background: light-dark(#18202e, #0a0d13); color: #e7eaf0; padding: 14
   button.ghost { background: none; box-shadow: none; border-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
   button.small, .quick button { min-height: 34px; border-radius: 999px; }
   nav button.link { min-height: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  body .gbtn { border-radius: 999px !important; border: 1px solid var(--glass-line) !important;
+               background: var(--glass-shine), var(--glass-hi) !important; -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+               box-shadow: inset 0 1px 0 var(--glass-edge), 0 6px 18px -10px light-dark(rgb(24 32 46 / .4), rgb(0 0 0 / .6)); }
   .pfchk { border-radius: 18px; }
   .pfchk:has(input:checked) { border-color: var(--cobalt) !important; box-shadow: var(--glass-shadow), 0 0 0 3px light-dark(rgb(42 67 212 / .14), rgb(125 144 255 / .2)); }
   .drop { border-radius: 22px; border-style: dashed !important; border-width: 1.5px !important; }
