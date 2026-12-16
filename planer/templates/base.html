@@ -15,6 +15,7 @@
       <a href="{{ url_for('index') }}" class="{{ 'on' if request.endpoint == 'index' }}">Kalendarz</a>
       <a href="{{ url_for('filmiki') }}" class="{{ 'on' if request.endpoint == 'filmiki' }}">Filmiki</a>
       <a href="{{ url_for('seria') }}" class="{{ 'on' if request.endpoint == 'seria' }}">Seria</a>
+      <a href="{{ url_for('live_page') }}" class="{{ 'on' if request.endpoint == 'live_page' }}">Live</a>
       <a href="{{ url_for('connections') }}" class="{{ 'on' if request.endpoint == 'connections' }}">Połączenia</a>
       <a href="{{ url_for('lacznik_page') }}" class="{{ 'on' if request.endpoint == 'lacznik_page' }}">Łącznik</a>
       <form method="post" action="{{ url_for('logout') }}">

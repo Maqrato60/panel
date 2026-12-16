@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Live</h1>
+<p class="muted lead">Wszystkie filmy z planera lecą po kolei, w kółko, na transmisji na żywo. Serwer nadaje sam –
+komputer możesz wyłączyć. Nowe filmy dochodzą do listy same.</p>
+
+<div class="grid">
+  <section class="card">
+    <div class="live-st {{ 'on' if st.running else '' }}">
+      <span class="dot"></span>
+      {% if st.running %}<b>NA ŻYWO</b> · {{ st.count }} filmów w pętli · od {{ uptime }}
+      {% elif s.on %}<b>Startuje…</b> <span class="muted">(odśwież za chwilę)</span>
+      {% else %}<b>Wyłączone</b>{% endif %}
+    </div>
+    {% if st.error and s.on %}<p class="flash error">{{ st.error }}</p>{% endif %}
+    {% if not st.ffmpeg %}<p class="flash error">Na serwerze brakuje programu ffmpeg – uruchom jeszcze raz instalator (deploy/install.sh).</p>{% endif %}
+
+    <div class="row">
+      {% if s.on %}
+        <form method="post" action="{{ url_for('live_akcja', akcja='stop') }}">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><button>Zatrzymaj</button></form>
+        <form method="post" action="{{ url_for('live_akcja', akcja='restart') }}">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><button class="ghost">Od początku</button></form>
+      {% else %}
+        <form method="post" action="{{ url_for('live_akcja', akcja='start') }}">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <button class="primary" {{ '' if (s.has_key or dryrun) and titles else 'disabled' }}>Uruchom live</button></form>
+      {% endif %}
+    </div>
+
+    <h2>Ustawienia transmisji</h2>
+    <form method="post" action="{{ url_for('live_zapisz') }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Adres serwera (RTMP)
+        <input name="url" value="{{ s.url }}"></label>
+      <label>Klucz transmisji {% if s.has_key %}<small class="ok-txt">✓ zapisany</small>{% endif %}
+        <input name="key" type="password" autocomplete="off"
+               placeholder="{{ 'zostaw puste, żeby nie zmieniać' if s.has_key else 'wklej klucz z YouTube Studio' }}"></label>
+      <button>Zapisz</button>
+    </form>
+    <p class="muted small">YouTube Studio → <b>Utwórz</b> → <b>Transmisja na żywo</b> → <b>Transmisja</b>
+      (koder). Skopiuj <b>Klucz transmisji</b> i wklej tutaj. Adres zostaw domyślny. Ustaw w YouTube
+      opcję <b>automatycznego startu</b> i najlepiej <b>stały (wielokrotny) klucz</b>.
+      Pierwsze włączenie transmisji na kanale YouTube może potrwać do 24 h.</p>
+  </section>
+
+  <section class="feed">
+    <h2>Kolejność <span class="count">{{ titles|length }}</span></h2>
+    {% if not titles %}<p class="empty">Brak filmów – dodaj je w Kalendarzu albo w zakładce Filmiki.</p>{% endif %}
+    <ol class="live-list">
+      {% for t in titles %}<li>{{ t }}</li>{% endfor %}
+    </ol>
+    {% if st.log %}
+      <h2>Dziennik</h2>
+      <pre class="live-log">{{ st.log|join('\n') }}</pre>
+    {% endif %}
+  </section>
+</div>
+
+<style>
+  .live-st { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 10px;
+             background: var(--panel2); margin-bottom: 14px; }
+  .live-st .dot { width: 12px; height: 12px; border-radius: 50%; background: #666; flex: none; }
+  .live-st.on .dot { background: #e53935; box-shadow: 0 0 0 4px #e5393533; animation: pulse 1.4s infinite; }
+  @keyframes pulse { 50% { opacity: .4; } }
+  .live-list { padding-left: 22px; margin: 0; } .live-list li { padding: 4px 0; border-bottom: 1px solid var(--line); }
+  .live-log { font-size: 11px; white-space: pre-wrap; max-height: 220px; overflow: auto; background: var(--panel2);
+              padding: 10px; border-radius: 8px; }
+  .ok-txt { color: #43a047; }
+  section.card h2 { margin-top: 24px; }
+</style>
+{% endblock %}

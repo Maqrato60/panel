@@ -24,6 +24,7 @@ from werkzeug.utils import secure_filename
 import db
 import lacznik
 import envfile
+import live
 from platforms import PLATFORMS
 
 DRYRUN = os.environ.get("PLANER_DRYRUN") == "1"   # tryb testowy: nic nie wysyła naprawdę
@@ -546,6 +547,64 @@ def api_library_add():
     return jsonify(ok=True, id=lid), 201
 
 
+# ---------- Live: wszystkie filmy w kółko na transmisji ----------
+def live_files():
+    """Filmy z kalendarza (po dacie), potem z zakładki Filmiki - każdy raz."""
+    out, seen = [], set()
+    for p in db.q("SELECT * FROM posts ORDER BY publish_at"):
+        path = video_path(p)
+        if path and path not in seen and os.path.exists(path):
+            seen.add(path)
+            out.append(path)
+    for r in db.q("SELECT * FROM library ORDER BY id"):
+        if r["file_path"] not in seen and os.path.exists(r["file_path"]):
+            seen.add(r["file_path"])
+            out.append(r["file_path"])
+    return out
+
+
+def live_titles():
+    names = {}
+    for p in db.q("SELECT * FROM posts ORDER BY publish_at"):
+        names.setdefault(video_path(p), p["title"] or p["file_name"])
+    for r in db.q("SELECT * FROM library ORDER BY id"):
+        names.setdefault(r["file_path"], r["title"] or r["file_name"])
+    return [names.get(f, os.path.basename(f)) for f in live_files()]
+
+
+@app.route("/live")
+def live_page():
+    st = live.status()
+    up = ""
+    if st["started"]:
+        m = int((time.time() - st["started"]) // 60)
+        up = f"{m // 60} h {m % 60} min" if m >= 60 else f"{m} min"
+    return render_template("live.html", s=live.settings(), st=st, uptime=up, titles=live_titles())
+
+
+@app.route("/live/zapisz", methods=["POST"])
+def live_zapisz():
+    live.save(request.form.get("url", ""), request.form.get("key", ""))
+    flash("Zapisano ustawienia transmisji.", "ok")
+    return redirect(url_for("live_page"))
+
+
+@app.route("/live/<akcja>", methods=["POST"])
+def live_akcja(akcja):
+    if akcja == "start":
+        live.turn(True)
+        flash("Startuję transmisję - za ok. pół minuty pojawi się w YouTube Studio.", "ok")
+    elif akcja == "stop":
+        live.turn(False)
+        flash("Transmisja zatrzymana.", "ok")
+    elif akcja == "restart":
+        live.restart()
+        flash("Wznawiam transmisję od początku listy.", "ok")
+    else:
+        abort(404)
+    return redirect(url_for("live_page"))
+
+
 # ---------- połączenia ----------
 def base_url():
     return PUBLIC_URL or request.host_url.rstrip("/")
@@ -856,6 +915,7 @@ def start_worker():
 
 if __name__ == "__main__":
     start_worker()
+    live.start(live_files, dryrun=DRYRUN)
     print(f"\n  Planer działa:  {PUBLIC_URL or f'http://localhost:{PORT}'}\n  (zamknij to okno, żeby wyłączyć)\n")
     try:
         from waitress import serve   # serwer produkcyjny (na serwerze)
