@@ -37,5 +37,10 @@
     {% endwith %}
     {% block body %}{% endblock %}
   </main>
+  <script>
+    // telefon: pasek zakładek na dole przewija się tak, żeby aktywna była widoczna
+    (() => { const n = document.querySelector('nav'), a = n && n.querySelector('a.on');
+      if (a && n.scrollWidth > n.clientWidth) n.scrollLeft = a.offsetLeft - (n.clientWidth - a.offsetWidth) / 2; })();
+  </script>
 </body>
 </html>
