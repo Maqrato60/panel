@@ -55,6 +55,7 @@ async def open_ticket(it: discord.Interaction, kind: str):
     }.get(kind, "")
     body = (dl.quote(f"Cześć {u.mention}! Temat: {emoji} **{label}**") + "\n\n" + extra + "\n\n" +
             "**Nie wysyłaj tu haseł ani kluczy – konto w panelu założy administrator.**")
+    body = dl._swap(body, getattr(it.client, "emo", {}).get(g.id) or {})
     e = discord.Embed(description=dl.header(f"🎟️ PLANER × {label.upper()}") + "\n" + body, color=dl.COBALT)
     owner = f"<@{g.owner_id}>" if g.owner_id else ""
     await ch.send(content=f"{u.mention} {owner}", embed=e, view=TicketClose(),
@@ -106,6 +107,7 @@ class Bot(discord.Client):
         self.token = token
         self.rest = dl.Rest(token)
         self.news = {}   # guild_id -> id kanału nowe-filmy
+        self.emo = {}    # guild_id -> {nazwa emotki: id}
 
     async def setup_hook(self):
         self.add_view(TicketOpen())
@@ -126,8 +128,9 @@ class Bot(discord.Client):
 
     async def prepare(self, guild):
         try:
-            ids = await asyncio.to_thread(dl.setup, self.rest, guild.id, lambda m: log.info("%s: %s", guild.name, m))
+            ids, emo = await asyncio.to_thread(dl.setup, self.rest, guild.id, lambda m: log.info("%s: %s", guild.name, m))
             self.news[guild.id] = ids.get("🎬・nowe-filmy")
+            self.emo[guild.id] = emo
         except Exception as e:
             log.exception("układ kanałów na %s: %s", guild.name, e)
 
@@ -162,7 +165,8 @@ class Bot(discord.Client):
                         continue   # czekamy, aż YouTube też będzie gotowy
                     for gid, cid in self.news.items():
                         if cid:
-                            await asyncio.to_thread(dl.announce, self.rest, cid, posts[pid]["title"], posts[pid]["urls"])
+                            await asyncio.to_thread(dl.announce, self.rest, cid, posts[pid]["title"], posts[pid]["urls"],
+                                                    self.emo.get(gid))
                     done.add(pid)
                 db.set_setting("discord_announced", json.dumps(sorted(done)))
             except Exception as e:
