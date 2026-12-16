@@ -485,6 +485,10 @@ def order_roles(rest, guild_id, out, log=print):
     cur = [roles[out[k]]["position"] for k in keys]
     if cur == sorted(cur, reverse=True) and len(set(cur)) == len(cur):
         return   # już dobrze
+    if len(set(cur + [top])) == 1:   # Discord dał wszystkim rolom tę samą pozycję – liczy się wtedy tylko kolejność w okienku
+        log("! kolejność ról: Discord ma role na tej samej pozycji – przeciągnij raz dowolną rolę "
+            "w Ustawienia serwera → Role i kliknij Zapisz zmiany (Klient pod Moderatora)")
+        return
     if top <= len(keys):   # pod rolą bota nie zmieszczą się wszystkie nasze role
         log(f"! kolejność ról: przeciągnij rolę bota Planer na samą górę (Ustawienia serwera → Role) – "
             f"bot na pozycji {top}, role: " + ", ".join(f"{ROLE_NAME[k]}={p}" for k, p in zip(keys, cur)))
