@@ -101,8 +101,11 @@ class TicketClose(discord.ui.View):
 
 # ---------------------------------------------------------------- bot
 class Bot(discord.Client):
-    def __init__(self, token):
-        super().__init__(intents=discord.Intents.default())
+    def __init__(self, token, content=True):
+        intents = discord.Intents.default()
+        intents.message_content = content   # treść wiadomości: potrzebna do pomysłów (włącz w Developer Portal)
+        super().__init__(intents=intents)
+        self.content = content
         self.tree = app_commands.CommandTree(self)
         self.token = token
         self.rest = dl.Rest(token)
@@ -138,7 +141,45 @@ class Bot(discord.Client):
         log.info("zalogowany jako %s, serwery: %s", self.user, [g.name for g in self.guilds])
         for g in self.guilds:
             await self.prepare(g)
-        status(f"działa jako {self.user} na: " + ", ".join(g.name for g in self.guilds))
+        status(f"działa jako {self.user} na: " + ", ".join(g.name for g in self.guilds) +
+               ("" if self.content else " – pomysły nie działają: włącz Message Content Intent w Developer Portal"))
+
+    async def on_message(self, msg: discord.Message):
+        """💡・pomysły: każda wiadomość zamienia się w embed z głosowaniem i wątkiem."""
+        if msg.author.bot or not msg.guild or not msg.channel.name.endswith("pomysły"):
+            return
+        text = (msg.content or "").strip()
+        img = next((a.url for a in msg.attachments if (a.content_type or "").startswith("image/")), None)
+        if not text and not img:
+            return
+        n = int(db.get_setting("discord_idea_n") or 0) + 1
+        db.set_setting("discord_idea_n", str(n))
+        body = dl.quote(*(text[:3000].splitlines() or [" "])) if text else ""
+        e = discord.Embed(description=dl.header(f"💡 PLANER × POMYSŁ #{n}") + "\n" + body + "\n\n" +
+                          "👍 tak  ·  👎 nie  ·  💬 dyskusja w wątku",
+                          color=0xE8A33D, timestamp=msg.created_at)
+        e.set_author(name=msg.author.display_name, icon_url=msg.author.display_avatar.url)
+        if img:
+            e.set_image(url=img)
+        files = []
+        if img:   # obrazek musi przeżyć skasowanie oryginału
+            try:
+                a = next(a for a in msg.attachments if a.url == img)
+                files = [await a.to_file()]
+                e.set_image(url=f"attachment://{files[0].filename}")
+            except Exception:
+                files = []
+        out = await msg.channel.send(embed=e, files=files)
+        for r in ("👍", "👎"):
+            await out.add_reaction(r)
+        try:
+            await out.create_thread(name=f"Pomysł #{n} – {msg.author.display_name}"[:90], auto_archive_duration=10080)
+        except discord.HTTPException:
+            pass
+        try:
+            await msg.delete()
+        except discord.HTTPException:
+            pass
 
     async def on_guild_join(self, guild):
         await self.prepare(guild)
@@ -207,15 +248,20 @@ def register(tree):
 
 def main():
     db.init()
+    content = True
     while True:
         token = db.get_setting("discord_token")
         if not token:
             status("czeka na token (zakładka Łącznik)")
             time.sleep(30)
             continue
-        bot = Bot(token)
+        bot = Bot(token, content=content)
         try:
             bot.run(token, log_handler=None)
+        except discord.PrivilegedIntentsRequired:
+            log.warning("Message Content Intent wyłączony w Developer Portal - działam bez pomysłów")
+            content = False
+            continue
         except discord.LoginFailure:
             status("zły token – wpisz go jeszcze raz w zakładce Łącznik")
             log.error("zły token")

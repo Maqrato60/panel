@@ -357,7 +357,12 @@ def post_static(rest, ids, log=print, emo=None):
         msg = apply_emoji(_resolve_mentions(msg, ids), emo)
         head = _head_of(msg["embeds"][0])
         old = None
-        for m in rest.call("GET", f"/channels/{cid}/messages?limit=50"):
+        recent = rest.call("GET", f"/channels/{cid}/messages?limit=50")
+        try:   # w kanałach z czatem opis może być daleko w górze – ale jest przypięty
+            pins = rest.call("GET", f"/channels/{cid}/pins") if msg.get("pin") else []
+        except RuntimeError:
+            pins = []
+        for m in list(pins) + recent:
             if m["author"]["id"] != me["id"]:
                 continue
             for e in m.get("embeds", []):
