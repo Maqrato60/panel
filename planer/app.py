@@ -1141,6 +1141,41 @@ def api_create():
     return jsonify(ok=True, post=post_json(p, db.q("SELECT * FROM targets WHERE post_id=?", (pid,)))), 201
 
 
+@app.route("/api/posts/<int:pid>/video", methods=["POST"])
+def api_replace_video(pid):
+    """Podmiana filmu (i opcjonalnie tytułu/opisu) w zaplanowanym poście.
+    Platformy, na które już wysłano, zostają bez zmian - nowy plik dostaną tylko czekające."""
+    p = db.q("SELECT * FROM posts WHERE id=? AND user_id=?", (pid, g.uid), one=True)
+    if not p:
+        return jsonify(error="Nie ma takiego posta."), 404
+    targets = db.q("SELECT * FROM targets WHERE post_id=?", (pid,))
+    if any(t["status"] == "running" for t in targets):
+        return jsonify(error="Ten film właśnie się wysyła - spróbuj za chwilę."), 409
+    if not any(t["status"] in ("waiting", "error") for t in targets):
+        return jsonify(error="Ten post jest już wysłany wszędzie - nie ma czego podmieniać."), 409
+    f = request.files.get("video")
+    if not f or not f.filename:
+        return jsonify(error="Brak pliku (pole „video”)."), 400
+    ext = os.path.splitext(f.filename)[1].lower()
+    if ext not in ALLOWED_EXT:
+        return jsonify(error="Obsługiwane pliki: mp4, mov, webm, m4v."), 400
+    stored = os.path.join(db.UPLOAD_DIR, uuid.uuid4().hex + ext)
+    f.save(stored)
+    title = request.form.get("title", "").strip()[:100] or p["title"]
+    desc = request.form.get("description")
+    desc = p["description"] if desc is None else desc.strip()[:5000]
+    old = video_path(p)
+    db.run("UPDATE posts SET file_path=?, file_name=?, title=?, description=? WHERE id=?",
+           (stored, secure_filename(f.filename) or "film" + ext, title, desc, pid))
+    if not any(video_path(o) == old for o in db.q("SELECT * FROM posts WHERE id!=?", (pid,))):
+        try:
+            os.remove(old)
+        except OSError:
+            pass
+    p = db.q("SELECT * FROM posts WHERE id=?", (pid,), one=True)
+    return jsonify(ok=True, post=post_json(p, db.q("SELECT * FROM targets WHERE post_id=?", (pid,))))
+
+
 @app.route("/api/sync", methods=["POST"])
 @admin_only
 def api_sync():

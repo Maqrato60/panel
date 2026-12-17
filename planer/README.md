@@ -53,4 +53,4 @@ a planer co 10 minut go sprawdza i sam planuje nowe wpisy.
 - Plik wtyczki: `claude_mcp.py` (bez dodatkowych bibliotek).
 
 API (dla własnych skryptów), nagłówek `Authorization: Bearer <klucz>`:
-`GET /api/status`, `GET /api/posts`, `POST /api/posts` (multipart: `video`, `title`, `description`, `publish_at`, `platforms`), `POST /api/sync`.
+`GET /api/status`, `GET /api/posts`, `POST /api/posts` (multipart: `video`, `title`, `description`, `publish_at`, `platforms`), `POST /api/posts/<id>/video` (podmiana filmu w zaplanowanym poście: `video`, opcjonalnie `title`, `description`), `POST /api/sync`.

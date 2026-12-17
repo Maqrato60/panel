@@ -1,6 +1,6 @@
 """Silnik "Draw My Life": pionowy Short w stylu rysowania flamastrem, renderowany lokalnie.
 Użycie w pliku filmu: from dml_core import *; ...; run('NAZWA', SCENES)"""
-import json, math, random, subprocess, sys, wave
+import json, math, os, random, subprocess, sys, wave
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
@@ -18,7 +18,8 @@ F_YEAR = F('DejaVuSans-Bold.ttf', 64)
 F_LBL = F('DejaVuSans-Bold.ttf', 34)
 F_TXT = F('DejaVuSans-Bold.ttf', 28)
 F_SM = F('DejaVuSans.ttf', 22)
-F_SUB = F('DejaVuSans-Bold.ttf', 36)
+F_SUB = F('DejaVuSans-Bold.ttf', 48)
+SUB_Y = 985  # nad paskiem tytułu/opisu Shorts i TikToka (dolne ~20% zasłania UI)
 F_TITLE = F('DejaVuSans-Bold.ttf', 110)
 
 INK = (22, 22, 24)
@@ -129,12 +130,12 @@ class Drawing:
                     best = (x0 + tw * k, y + font.size * 0.35)
         return best
 
-    def render(self, img, t):
+    def render(self, img, t, instant=0.0):
         d = ImageDraw.Draw(img, 'RGBA')
         for kind, p, t0, dur, w, col in self.items:
-            if t < t0:
+            if t < t0 and t0 >= instant:
                 continue
-            k = clamp((t - t0) / dur)
+            k = 1.0 if t0 < instant else clamp((t - t0) / dur)
             if kind == 'fill':
                 d.polygon(p, fill=col + (int(255 * k),))
             elif kind == 'line':
@@ -358,19 +359,26 @@ SCENES = []
 
 
 def subs(img, t):
+    """Duże napisy z podświetlanym słowem, wyżej niż interfejs Shorts/TikToka."""
     for s, e, c in CH:
         if s <= t < e:
             d = ImageDraw.Draw(img, 'RGBA')
             words = [w[0] for w in c]
-            tw = F_SUB.getlength(' '.join(words))
+            font = F_SUB
+            while font.getlength(' '.join(words)) > W - 70 and font.size > 30:
+                font = F('DejaVuSans-Bold.ttf', font.size - 2)
+            sp = font.getlength(' ')
+            tw = font.getlength(' '.join(words))
             x = (W - tw) / 2
-            y = 1110
+            y = SUB_Y
+            hh = font.size * 0.72
+            d.rounded_rectangle([x - 18, y - hh, x + tw + 18, y + hh], radius=18, fill=(255, 255, 255, 215))
             for w, ws, we in c:
-                wl = F_SUB.getlength(w)
+                wl = font.getlength(w)
                 if ws - 0.05 <= t < we + 0.1:
-                    d.rounded_rectangle([x - 6, y - 24, x + wl + 6, y + 26], radius=8, fill=YEL + (235,))
-                d.text((x, y), w, font=F_SUB, fill=INK, anchor='lm')
-                x += wl + F_SUB.getlength(' ')
+                    d.rounded_rectangle([x - 7, y - hh + 7, x + wl + 7, y + hh - 7], radius=10, fill=YEL + (255,))
+                d.text((x, y), w, font=font, fill=INK, anchor='lm')
+                x += wl + sp
             return
 
 
@@ -429,7 +437,9 @@ def run(name, scenes):
     NAME, SCENES, CH = name, scenes, chunks()
     mus = OUT + '.music.wav'
     vid = OUT + '.video.mp4'
-    music(mus)
+    src_audio = os.environ.get('DML_AUDIO')  # przerender obrazu: dźwięk bierzemy z gotowego filmu
+    if not src_audio:
+        music(mus)
     ff = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
                            '-vf', 'scale=1080:1920:flags=lanczos', '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p', vid],
                           stdin=subprocess.PIPE)
@@ -440,8 +450,8 @@ def run(name, scenes):
         img = Image.fromarray(PAPER.copy())
         if hdr:
             header(img, 1.0)
-        dr.render(img, t)
-        p = dr.pen_at(t)
+        dr.render(img, t, 0.8 if idx == 0 else 0.0)  # haczyk widoczny od 1. klatki
+        p = dr.pen_at(t) if (idx > 0 or t >= 0.8) else None
         if p is None:  # pisak spoczywa obok
             p = (W - 120 + 6 * math.sin(t * 2), 560 + 8 * math.sin(t * 1.3))
         # przejście: nowa kartka wjeżdża z prawej
@@ -450,7 +460,7 @@ def run(name, scenes):
             old = Image.fromarray(PAPER.copy())
             if prev_h:
                 header(old, 1.0)
-            prev_dr.render(old, t)
+            prev_dr.render(old, t, 0.8 if idx == 1 else 0.0)
             k = eout((t - st) / 0.3)
             off = int(W * k)
             canvas = Image.new('RGB', (W, H))
@@ -461,17 +471,19 @@ def run(name, scenes):
             img = draw_marker(img, *p)
         subs(img, t)
         arr = np.asarray(img)
-        fade = clamp(t / 0.15) * clamp((TOTAL - t) / 0.5)
-        if fade < 0.999:
-            arr = (arr * fade).astype(np.uint8)
         ff.stdin.write(np.ascontiguousarray(arr).tobytes())
     ff.stdin.close(); ff.wait()
+    if src_audio:
+        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', vid, '-i', src_audio, '-map', '0:v', '-map', '1:a',
+                        '-c', 'copy', '-shortest', '-movflags', '+faststart', OUT], check=True)
+        os.remove(vid)
+        print('OK', OUT, TOTAL)
+        return
     ms = int(D * 1000)
     fc = (f"[2:a]aresample=44100,aformat=channel_layouts=stereo,adelay={ms}|{ms},apad[v];[v]asplit[vk][vm];"
           "[1:a]volume=0.5[m];[m][vk]sidechaincompress=threshold=0.03:ratio=5:attack=20:release=350[duck];"
           "[duck][vm]amix=inputs=2:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100[out]")
     subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', vid, '-i', mus, '-i', VOICE, '-filter_complex', fc, '-map', '0:v', '-map', '[out]',
                     '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', OUT], check=True)
-    import os
     os.remove(mus); os.remove(vid)
     print('OK', OUT, TOTAL)
