@@ -1,0 +1,12 @@
+"""Teksty lektora: reklamówki Planera w formacie Draw My Life (ten sam styl co filmy o markach)."""
+T = {
+'seria': "Trzydzieści filmów zaplanowałem… w minutę. Jestem Planer. Narysuję swoje życie. Twórca nagrał trzydzieści filmów. Wrzucanie każdego zajmuje mu godzinę dziennie. Wrzuca całą serię naraz i ustawia: jeden film dziennie, o siedemnastej. Ja rozkładam filmy po kalendarzu. Miesiąc filmów gotowy. Link w opisie.",
+'live': "Mój kanał nadaje na żywo… bez komputera. Jestem Planer. Narysuję swoje życie. Twórca chce transmisji dwadzieścia cztery godziny na dobę. Komputer musiałby działać bez przerwy. Ja działam na serwerze. Puszczam jego filmy w kółko na żywo. On śpi, a transmisja leci. Link w opisie.",
+'filmiki': "Mam półkę… na gotowe filmy. Jestem Planer. Narysuję swoje życie. Twórca ma filmy rozrzucone po telefonie i dysku. Szuka ich godzinami. Wrzuca je na moją półkę. Kiedy przyjdzie czas, jedno kliknięcie i film ląduje w kalendarzu. Link w opisie.",
+'claude': "Moimi filmami zarządza… sztuczna inteligencja. Jestem Planer. Narysuję swoje życie. Twórca pisze do Claude'a: zaplanuj ten film na piątek. Claude łączy się ze mną przez łącznik. Sam dodaje film do kalendarza. Twórca nawet nie otwiera panelu. Link w opisie.",
+'ekipa': "Jeden panel… dla całej ekipy. Jestem Planer. Narysuję swoje życie. Trzech twórców, trzy kanały i jeden wielki bałagan. Każdy dostaje u mnie własne konto. Własne kanały i własny kalendarz. Logowanie hasłem albo przez Google. Nikt nikomu nie miesza. Link w opisie.",
+'teraz': "Ten film musiał wyjść… natychmiast. Jestem Planer. Narysuję swoje życie. Trend trwa tylko jeden dzień. Twórca nie ma czasu wrzucać filmu dwa razy. Klika: opublikuj teraz. Po chwili film jest na YouTube i na TikToku. Link w opisie.",
+'limit': "YouTube blokował… moje wysyłki. Jestem Planer. Narysuję swoje życie. YouTube ma dzienny limit wysyłania. Przy długiej kolejce filmy by nie wyszły. Więc wysyłam każdy film dzień wcześniej jako prywatny. YouTube sam go upublicznia o wybranej godzinie. Link w opisie.",
+'kalendarz': "Cały kanał… mieści się na jednej kartce. Jestem Planer. Narysuję swoje życie. Twórca nie wie, co i kiedy wychodzi. Pokazuję mu kalendarz. Dzień po dniu, z miniaturą filmu. Zielony znaczek: wyszło. Szary: czeka. Koniec z chaosem. Link w opisie.",
+'noc': "Moje filmy wychodzą… kiedy twórca śpi. Jestem Planer. Narysuję swoje życie. Najlepsza godzina na publikację to siedemnasta. Ale twórca jest wtedy w szkole. Albo w pracy. Ja działam na serwerze dzień i noc. Publikuję o każdej porze. Bez komputera. Link w opisie.",
+}
