@@ -642,5 +642,22 @@ def superglue():
           ('Uważaj', [('I', 'tube', 360, 500, 1.1, 'Uważaj'), ('T', 'uważaj na palce!', 'palce', 800, 70, RED, True)])])
 
 
+def pringles():
+    film('PRINGLES', RED, [('Mój twórca został pochowany…', 50, None)],
+         [('I', 'can', 360, 540, 1.5, 0.35, RED), ('T', 'W PUSZCE?!', 'puszce', 820, 110, RED)],
+         'chipsy w tubie',
+         [('Lata', [('I', 'bag', 250, 560, 1.0, 'torebkach', (240, 200, 60)), ('T', 'okruchy', 'kruszą', 470, 50, INK, False, 520),
+                    ('X', 140, 440, 360, 680, 'wietrzeją'), ('T', 'kruszą się i wietrzeją', 'wietrzeją', 820, 52, RED)]),
+          ('Chemik', [('M', 190, 560, 'Chemik', 'Fredric Baur'), ('I', 'bulb', 500, 520, 0.9, 'kształcie'),
+                      ('T', 'jeden kształt, jeden na drugim', 'drugim', 820, 42, INK, True)]),
+          (('I', 1), [('I', 'can', 360, 520, 1.5, 'tubę', RED), ('T', 'TUBA!', 'tubę', 820, 96, RED, True)]),
+          ('Tysiąc', [('Y', '1968', 'Tysiąc'), ('I', 'can', 230, 560, 0.9, 'wchodzę', RED), ('I', 'can', 360, 560, 0.9, 'sklepów', GREEN),
+                      ('I', 'can', 490, 560, 0.9, 'sklepów', BLUE), ('T', 'wchodzę do sklepów', 'sklepów', 820, 58, INK, True)]),
+          ('Dwa', [('Y', '2008', 'Dwa'), ('M', 220, 560, 'Baur', 'Baur'), ('I', 'can', 500, 540, 1.1, 'puszce', RED),
+                   ('T', 'tak chciał', 'chciał', 820, 76, RED, True)]),
+          (('Dziś', 0), [('D', 'Dziś'), ('I', 'can', 360, 520, 1.4, 'Dziś', RED), ('T', 'w każdym sklepie', 'sklepie', 820, 64, GREEN)])],
+         under=(250, 215, 70))
+
+
 if __name__ == '__main__':
     globals()[os.environ['FILM']]()
