@@ -54,3 +54,11 @@ a planer co 10 minut go sprawdza i sam planuje nowe wpisy.
 
 API (dla własnych skryptów), nagłówek `Authorization: Bearer <klucz>`:
 `GET /api/status`, `GET /api/posts`, `POST /api/posts` (multipart: `video`, `title`, `description`, `publish_at`, `platforms`), `POST /api/posts/<id>/video` (podmiana filmu w zaplanowanym poście: `video`, opcjonalnie `title`, `description`), `POST /api/sync`.
+
+## Boty (hosting, tylko administrator)
+
+Zakładka **Boty** w panelu: wgrywasz kod bota (`.zip`, `.py` albo `.js`), ustawiasz polecenie startowe
+(np. `python main.py`, `node index.js`) i zmienne środowiskowe (np. `TOKEN=…`). Serwer instaluje zależności
+(`requirements.txt` / `package.json`), uruchamia bota 24/7, podnosi go po awarii i pokazuje logi na żywo.
+Boty działają w usłudze `planer-boty` jako osobny użytkownik `planerbot`, bez dostępu do danych planera
+(`/opt/planer/data`), z limitem pamięci 1,5 GB. Logi nadzorcy: `journalctl -u planer-boty -f`.

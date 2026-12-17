@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Boty · Planer{% endblock %}
+{% block body %}
+<h1>Boty</h1>
+<p class="muted lead">Wgraj kod swojego bota (Discord, Telegram, cokolwiek w Pythonie albo Node.js), a serwer
+będzie go uruchamiał 24/7 i podnosił po awarii. Widzi to tylko administrator.</p>
+{% if not alive %}<div class="flash error">Usługa botów nie działa. Na serwerze uruchamia ją
+<code>deploy/install.sh</code> (usługa <code>planer-boty</code>) – zaktualizuj planer. Do tego czasu boty nie wystartują.</div>{% endif %}
+
+<div class="conns">
+  <section class="card conn">
+    <div class="conn-head"><b>Dodaj bota</b></div>
+    <form method="post" action="{{ url_for('boty_nowy') }}" enctype="multipart/form-data" class="keys">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Nazwa <input name="name" maxlength="60" placeholder="np. Bot muzyczny"></label>
+      <label>Kod bota <small class="muted">(.zip z folderem bota albo pojedynczy .py / .js)</small>
+        <input name="plik" type="file" accept=".zip,.py,.js,.mjs" required></label>
+      <label>Polecenie startowe <small class="muted">(puste = zgadnę, np. <code>python main.py</code>, <code>node index.js</code>)</small>
+        <input name="cmd" maxlength="300" placeholder="python main.py" autocomplete="off"></label>
+      <label>Zmienne środowiskowe <small class="muted">(jedna na linię, np. <code>TOKEN=…</code> – po zapisaniu nie pokazuję wartości)</small>
+        <textarea name="env" rows="3" placeholder="DISCORD_TOKEN=wklej_token" autocomplete="off" spellcheck="false"></textarea></label>
+      <button class="primary">Wgraj i uruchom</button>
+    </form>
+    <p class="muted small">Zależności instalują się same: <code>requirements.txt</code> (Python) albo <code>package.json</code> (Node.js{% if alive and not has_node %} – <b>na serwerze nie ma jeszcze Node.js</b>{% endif %}).
+    Boty działają jako osobny użytkownik i nie mają dostępu do danych planera.</p>
+  </section>
+
+  {% for b in bots %}{% set st = b.status %}
+  <section class="card conn">
+    <div class="conn-head">
+      <b>{{ b.name }}</b>
+      {% include "_bot_state.html" %}
+    </div>
+    <p class="muted small"><code>{{ b.cmd or 'brak polecenia' }}</code> · {{ b.file }}</p>
+    <div class="row">
+      <a href="{{ url_for('boty_bot', bid=b.id) }}">Logi i ustawienia →</a>
+      <form method="post" action="{{ url_for('boty_akcja', bid=b.id) }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        {% if b.enabled %}<button name="a" value="restart">Restart</button> <button class="ghost" name="a" value="stop">Zatrzymaj</button>
+        {% else %}<button name="a" value="start">Uruchom</button>{% endif %}
+      </form>
+    </div>
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

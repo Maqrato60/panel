@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}{{ b.name }} · Boty · Planer{% endblock %}
+{% block body %}
+<p><a href="{{ url_for('boty_page') }}">← Boty</a></p>
+<h1>{{ b.name }}</h1>
+{% if not alive %}<div class="flash error">Usługa botów nie działa – zaktualizuj planer na serwerze.</div>{% endif %}
+
+<div class="conns">
+  <section class="card conn">
+    <div class="conn-head"><b>Stan</b><span id="state">{% set st = b.status %}{% include "_bot_state.html" %}</span></div>
+    <p class="muted small" id="msg">{{ b.status.msg or '' }}{% if b.status.restarts %} · restartów z rzędu: {{ b.status.restarts }}{% endif %}</p>
+    <form method="post" action="{{ url_for('boty_akcja', bid=b.id) }}" class="row">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      {% if b.enabled %}<button name="a" value="restart">Restart</button><button class="ghost" name="a" value="stop">Zatrzymaj</button>
+      {% else %}<button class="primary" name="a" value="start">Uruchom</button>{% endif %}
+    </form>
+    <h2 class="small">Logi <span class="muted">(odświeżają się same)</span></h2>
+    <pre class="botlog" id="log">{{ log or 'Brak logów.' }}</pre>
+  </section>
+
+  <section class="card conn">
+    <div class="conn-head"><b>Ustawienia</b></div>
+    <form method="post" action="{{ url_for('boty_zapisz', bid=b.id) }}" enctype="multipart/form-data" class="keys">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Nazwa <input name="name" maxlength="60" value="{{ b.name }}"></label>
+      <label>Polecenie startowe <input name="cmd" maxlength="300" value="{{ b.cmd }}" autocomplete="off"></label>
+      {% if b.env_keys %}<div><span class="small">Zapisane zmienne (zaznacz, żeby usunąć):</span>
+        {% for k in b.env_keys %}<label class="check"><input type="checkbox" name="del_env" value="{{ k }}"> <code>{{ k }}</code> = ••••••</label>{% endfor %}</div>{% endif %}
+      <label>Dodaj / zmień zmienne <small class="muted">(NAZWA=wartość, jedna na linię)</small>
+        <textarea name="env" rows="3" autocomplete="off" spellcheck="false"></textarea></label>
+      <label>Nowa wersja kodu <small class="muted">(opcjonalnie; teraz: {{ b.file }})</small>
+        <input name="plik" type="file" accept=".zip,.py,.js,.mjs"></label>
+      <button class="primary">Zapisz i zrestartuj</button>
+    </form>
+    <form method="post" action="{{ url_for('boty_akcja', bid=b.id) }}" onsubmit="return confirm('Usunąć bota „{{ b.name }}” razem z kodem i logami?')">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="ghost" name="a" value="usun">Usuń bota</button>
+    </form>
+  </section>
+</div>
+<script>
+(() => {
+  const log = document.getElementById('log'), msg = document.getElementById('msg'), state = document.getElementById('state');
+  const L = {running: ['ok-badge', '● działa'], stopped: ['off-badge', '○ zatrzymany'], installing: ['off-badge', '◌ instaluję…'],
+             error: ['err-badge', '✕ błąd instalacji'], crashed: ['err-badge', '✕ nie działa']};
+  const stick = () => log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  log.scrollTop = log.scrollHeight;
+  setInterval(async () => {
+    try {
+      const r = await fetch('{{ url_for("boty_logi", bid=b.id) }}', {credentials: 'same-origin'});
+      if (!r.ok) return;
+      const j = await r.json(), keep = stick();
+      log.textContent = j.log || 'Brak logów.';
+      if (keep) log.scrollTop = log.scrollHeight;
+      let s = j.status.state; if (!j.enabled && !['error', 'installing'].includes(s)) s = 'stopped';
+      const [c, t] = L[s] || ['off-badge', '◌ uruchamiam…'];
+      state.innerHTML = ''; const sp = document.createElement('span'); sp.className = c; sp.textContent = t; state.append(sp);
+      msg.textContent = (j.status.msg || '') + (j.status.restarts ? ' · restartów z rzędu: ' + j.status.restarts : '');
+    } catch (e) {}
+  }, 3000);
+})();
+</script>
+{% endblock %}

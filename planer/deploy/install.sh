@@ -23,7 +23,7 @@ fi
 echo "== Pliki planera"
 id planer >/dev/null 2>&1 || useradd --system --home-dir /opt/planer --shell /usr/sbin/nologin planer
 mkdir -p /opt/planer/app /opt/planer/data
-rsync -a --delete --exclude .venv --exclude data --exclude __pycache__ --exclude .env "$SRC/" /opt/planer/app/
+rsync -a --delete --exclude .venv --exclude data --exclude boty --exclude __pycache__ --exclude .env "$SRC/" /opt/planer/app/
 # jeśli obok leży folder data z komputera (hasło, klucze, połączenia) - przenieś go przy pierwszej instalacji
 if [ -d "$SRC/data" ] && [ ! -f /opt/planer/data/planer.db ]; then
   echo "   przenoszę dane z $SRC/data"; rsync -a "$SRC/data/" /opt/planer/data/
@@ -31,8 +31,21 @@ fi
 python3 -m venv /opt/planer/venv
 /opt/planer/venv/bin/pip install -q --upgrade pip
 /opt/planer/venv/bin/pip install -q -r /opt/planer/app/requirements.txt
-chown -R planer:planer /opt/planer
+chown -R planer:planer /opt/planer/app /opt/planer/venv /opt/planer/data
+chown planer:planer /opt/planer
+chmod 755 /opt/planer
 chmod 700 /opt/planer/data
+
+echo "== Hosting botów (osobny użytkownik bez dostępu do danych planera)"
+id planerbot >/dev/null 2>&1 || useradd --system --home-dir /opt/planer/boty --shell /usr/sbin/nologin planerbot
+usermod -aG planerbot planer
+mkdir -p /opt/planer/boty
+chown planerbot:planerbot /opt/planer/boty
+chmod 2770 /opt/planer/boty
+if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)" -lt 18 ]; then
+  echo "   instaluję Node.js 20 (dla botów w JavaScripcie)"
+  curl -fsSL https://deb.nodesource.com/setup_20.x | bash - >/dev/null && apt-get -o DPkg::Lock::Timeout=900 install -y -q nodejs || echo "   (Node.js się nie zainstalował - boty w Pythonie działają dalej)"
+fi
 
 echo "== Usługa systemd"
 cat > /etc/systemd/system/planer.service <<UNIT
@@ -81,9 +94,40 @@ SyslogIdentifier=planer
 [Install]
 WantedBy=multi-user.target
 UNIT
+cat > /etc/systemd/system/planer-boty.service <<UNIT
+[Unit]
+Description=Planer - hosting botów
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=planerbot
+Group=planerbot
+UMask=0007
+WorkingDirectory=/opt/planer/boty
+Environment=PLANER_BOTS=/opt/planer/boty
+ExecStart=/opt/planer/venv/bin/python /opt/planer/app/boty.py
+Restart=always
+RestartSec=5
+# boty nie mogą ruszać systemu ani danych planera, a ich zużycie jest ograniczone
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/opt/planer/boty
+InaccessiblePaths=/opt/planer/data
+MemoryMax=1500M
+TasksMax=512
+LogRateLimitIntervalSec=30s
+LogRateLimitBurst=300
+SyslogIdentifier=planer-boty
+
+[Install]
+WantedBy=multi-user.target
+UNIT
 systemctl daemon-reload
-systemctl enable planer planer-discord >/dev/null
-systemctl restart planer planer-discord
+systemctl enable planer planer-discord planer-boty >/dev/null
+systemctl restart planer planer-discord planer-boty
 
 echo "== Limity logów"
 mkdir -p /etc/systemd/journald.conf.d

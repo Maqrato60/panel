@@ -24,6 +24,7 @@ from werkzeug.utils import secure_filename
 import requests
 
 import db
+import boty
 import demo
 import lacznik
 import envfile
@@ -334,6 +335,115 @@ def logout():
         demo.delete(g.uid)
     session.clear()
     return redirect(url_for("login"))
+
+
+# ---------- hosting botów (admin) ----------
+def _bot_or_404(bid):
+    try:
+        b = boty.info(bid)
+    except ValueError:
+        b = None
+    return b or abort(404)
+
+
+def _parse_env(text):
+    env = {}
+    for n, line in enumerate((text or "").splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        k, sep, v = line.partition("=")
+        k = k.strip()
+        if not sep or not k.replace("_", "").isalnum() or k[0].isdigit():
+            raise ValueError(f"Linia {n}: wpisz jako NAZWA=wartość (litery, cyfry, _).")
+        env[k] = v.strip()
+    return env
+
+
+@app.route("/boty")
+@admin_only
+def boty_page():
+    alive, hb = boty.supervisor_alive()
+    return render_template("boty.html", bots=boty.all_bots(), alive=alive, has_node=hb.get("node"))
+
+
+@app.route("/boty/nowy", methods=["POST"])
+@admin_only
+def boty_nowy():
+    f = request.files.get("plik")
+    name = request.form.get("name", "").strip()[:60]
+    if not f or not f.filename:
+        flash("Wybierz plik z kodem bota (.zip, .py albo .js).", "error")
+        return redirect(url_for("boty_page"))
+    bid = uuid.uuid4().hex[:12]
+    try:
+        boty.save_upload(bid, f, f.filename, request.form.get("cmd", ""))
+        env = _parse_env(request.form.get("env"))
+        cfg = boty.update(bid, name=name or os.path.splitext(f.filename)[0], env=env, enabled=True)
+    except ValueError as e:
+        flash(str(e), "error")
+        return redirect(url_for("boty_page"))
+    flash(f"Bot „{cfg['name']}” dodany. Polecenie startowe: {cfg['cmd'] or '(brak - ustaw je)'}", "ok")
+    return redirect(url_for("boty_bot", bid=bid))
+
+
+@app.route("/boty/<bid>")
+@admin_only
+def boty_bot(bid):
+    return render_template("bot.html", b=_bot_or_404(bid), log=boty.log_tail(bid),
+                           alive=boty.supervisor_alive()[0])
+
+
+@app.route("/boty/<bid>/logi.json")
+@admin_only
+def boty_logi(bid):
+    b = _bot_or_404(bid)
+    return jsonify(log=boty.log_tail(bid), status=b["status"], enabled=b["enabled"])
+
+
+@app.route("/boty/<bid>/akcja", methods=["POST"])
+@admin_only
+def boty_akcja(bid):
+    b = _bot_or_404(bid)
+    a = request.form.get("a")
+    if a == "start":
+        boty.update(bid, enabled=True)
+        flash("Uruchamiam bota.", "ok")
+    elif a == "stop":
+        boty.update(bid, enabled=False)
+        flash("Zatrzymuję bota.", "ok")
+    elif a == "restart":
+        cfg = boty.update(bid, enabled=True)
+        boty.update(bid, kick=cfg.get("kick", 0) + 1)
+        flash("Restartuję bota.", "ok")
+    elif a == "usun":
+        boty.update(bid, deleted=True, enabled=False, env={})
+        flash(f"Bot „{b['name']}” usunięty.", "ok")
+        return redirect(url_for("boty_page"))
+    return redirect(url_for("boty_bot", bid=bid))
+
+
+@app.route("/boty/<bid>/zapisz", methods=["POST"])
+@admin_only
+def boty_zapisz(bid):
+    b = _bot_or_404(bid)
+    try:
+        cfg = boty.update(bid)   # świeży odczyt (z wartościami zmiennych)
+        env = {k: v for k, v in cfg.get("env", {}).items() if k not in request.form.getlist("del_env")}
+        env.update(_parse_env(request.form.get("env")))
+        changes = {"name": request.form.get("name", "").strip()[:60] or b["name"], "env": env,
+                   "cmd": request.form.get("cmd", "").strip() or b["cmd"]}
+        f = request.files.get("plik")
+        if f and f.filename:
+            boty.save_upload(bid, f, f.filename)
+            flash("Nowy kod wgrany - bot zainstaluje go i uruchomi się ponownie.", "ok")
+        cfg = boty.update(bid, **changes)
+        if not (f and f.filename):
+            boty.update(bid, kick=cfg.get("kick", 0) + 1)   # nowe zmienne/polecenie działają po restarcie
+        flash("Zapisano.", "ok")
+    except ValueError as e:
+        flash(str(e), "error")
+    return redirect(url_for("boty_bot", bid=bid))
 
 
 # ---------- konta użytkowników (admin) ----------

@@ -1,0 +1,7 @@
+{% set s = st.state if b.enabled or st.state in ('error', 'installing') else 'stopped' %}
+{% if s == 'running' %}<span class="ok-badge" data-state>● działa</span>
+{% elif s == 'stopped' %}<span class="off-badge" data-state>○ zatrzymany</span>
+{% elif s == 'installing' %}<span class="off-badge" data-state>◌ instaluję…</span>
+{% elif s == 'error' %}<span class="err-badge" data-state>✕ błąd instalacji</span>
+{% elif s == 'crashed' %}<span class="err-badge" data-state>✕ nie działa</span>
+{% else %}<span class="off-badge" data-state>◌ uruchamiam…</span>{% endif %}
