@@ -208,5 +208,159 @@
     "title": "Największy hit Microsoftu kosztował… 50 000 $?! 💾",
     "description": "Microsoft kupił gotowy system, przerobił go na DOS i sprzedawał licencje. Tak powstał gigant.\nWindows czy Mac? 👇\n#microsoft #drawmylife #ciekawostki #biznes #historia #shorts",
     "publish_at": "2027-01-17T18:00"
+  },
+  {
+    "id": "kermurek-k1-pl-2026-12-19",
+    "file": "kermurek/k1-portfolio-pl.mp4",
+    "title": "Zrobiłem swoje pierwsze portfolio animatora 🎬",
+    "description": "Możesz przewijać moją animację klatka po klatce i włączyć onion skin. Co mam poprawić? 👇\n#animacja #animation #2danimation #beginneranimator #animationportfolio #animacja2d #shorts #onionskin",
+    "publish_at": "2026-12-19T08:00",
+    "platforms": [
+      "youtube",
+      "tiktok"
+    ]
+  },
+  {
+    "id": "kermurek-k1-en-2026-12-19",
+    "file": "kermurek/k1-portfolio-en.mp4",
+    "title": "I made my first animation portfolio 🎬",
+    "description": "You can scrub my animation frame by frame and turn on onion skin. What should I fix? 👇\n#animacja #animation #2danimation #beginneranimator #animationportfolio #animacja2d #shorts #onionskin",
+    "publish_at": "2026-12-19T08:00",
+    "platforms": [
+      "youtube",
+      "tiktok"
+    ]
+  },
+  {
+    "id": "kermurek-k2-pl-2026-12-20",
+    "file": "kermurek/k2-jeden-skok-pl.mp4",
+    "title": "Jak powstaje jeden skok? 5 etapów animacji",
+    "description": "Storyboard, animatik, klatki kluczowe, fazy pośrednie i polerka. Który etap jest najtrudniejszy? 👇\n#animacja #animation #2danimation #beginneranimator #animationportfolio #animacja2d #shorts #squashandstretch",
+    "publish_at": "2026-12-20T08:00",
+    "platforms": [
+      "youtube",
+      "tiktok"
+    ]
+  },
+  {
+    "id": "kermurek-k2-en-2026-12-20",
+    "file": "kermurek/k2-one-jump-en.mp4",
+    "title": "How is one jump animated? 5 stages",
+    "description": "Storyboard, animatic, key poses, in-betweens and polish. Which stage is the hardest? 👇\n#animacja #animation #2danimation #beginneranimator #animationportfolio #animacja2d #shorts #squashandstretch",
+    "publish_at": "2026-12-20T08:00",
+    "platforms": [
+      "youtube",
+      "tiktok"
+    ]
+  },
+  {
+    "id": "kermurek-k3-pl-2026-12-21",
+    "file": "kermurek/k3-pilka-pl.mp4",
+    "title": "Ta sama piłka, jedna różnica ⚽",
+    "description": "Bez squash & stretch i ze squash & stretch. Która wygląda lepiej: A czy B? 👇\n#animacja #animation #2danimation #beginneranimator #animationportfolio #animacja2d #shorts #squashandstretch",
+    "publish_at": "2026-12-21T08:00",
+    "platforms": [
+      "youtube",
+      "tiktok"
+    ]
+  },
+  {
+    "id": "kermurek-k3-en-2026-12-21",
+    "file": "kermurek/k3-ball-en.mp4",
+    "title": "Same ball, one difference ⚽",
+    "description": "Without and with squash & stretch. Which looks better, A or B? 👇\n#animacja #animation #2danimation #beginneranimator #animationportfolio #animacja2d #shorts #squashandstretch",
+    "publish_at": "2026-12-21T08:00",
+    "platforms": [
+      "youtube",
+      "tiktok"
+    ]
+  },
+  {
+    "id": "kermurek-k4-pl-2026-12-22",
+    "file": "kermurek/k4-ease-pl.mp4",
+    "title": "Czemu twój ruch wygląda jak robot? 🤖",
+    "description": "Ruch liniowy kontra wygładzony (ease in / ease out). Widzisz różnicę? 👇\n#animacja #animation #2danimation #beginneranimator #animationportfolio #animacja2d #shorts #timing",
+    "publish_at": "2026-12-22T08:00",
+    "platforms": [
+      "youtube",
+      "tiktok"
+    ]
+  },
+  {
+    "id": "kermurek-k4-en-2026-12-22",
+    "file": "kermurek/k4-ease-en.mp4",
+    "title": "Why does your motion look robotic? 🤖",
+    "description": "Linear motion vs easing (slow in / slow out). Can you see the difference? 👇\n#animacja #animation #2danimation #beginneranimator #animationportfolio #animacja2d #shorts #timing",
+    "publish_at": "2026-12-22T08:00",
+    "platforms": [
+      "youtube",
+      "tiktok"
+    ]
+  },
+  {
+    "id": "kermurek-k5-pl-2026-12-23",
+    "file": "kermurek/k5-onion-skin-pl.mp4",
+    "title": "Co to jest onion skin? 🧅",
+    "description": "Widzisz poprzednie i następne klatki, więc ruch jest płynny. Znałeś ten trik? 👇\n#animacja #animation #2danimation #beginneranimator #animationportfolio #animacja2d #shorts #onionskin",
+    "publish_at": "2026-12-23T08:00",
+    "platforms": [
+      "youtube",
+      "tiktok"
+    ]
+  },
+  {
+    "id": "kermurek-k5-en-2026-12-23",
+    "file": "kermurek/k5-onion-skin-en.mp4",
+    "title": "What is onion skin? 🧅",
+    "description": "You see the previous and next frames, so the motion stays smooth. Did you know this trick? 👇\n#animacja #animation #2danimation #beginneranimator #animationportfolio #animacja2d #shorts #onionskin",
+    "publish_at": "2026-12-23T08:00",
+    "platforms": [
+      "youtube",
+      "tiktok"
+    ]
+  },
+  {
+    "id": "kermurek-k6-pl-2026-12-24",
+    "file": "kermurek/k6-cykl-chodu-pl.mp4",
+    "title": "Chód w 4 pozach 🚶",
+    "description": "Kontakt, opadanie, przejście, wybicie. Mój pierwszy cykl chodu, co poprawić? 👇\n#animacja #animation #2danimation #beginneranimator #animationportfolio #animacja2d #shorts #walkcycle",
+    "publish_at": "2026-12-24T08:00",
+    "platforms": [
+      "youtube",
+      "tiktok"
+    ]
+  },
+  {
+    "id": "kermurek-k6-en-2026-12-24",
+    "file": "kermurek/k6-walk-cycle-en.mp4",
+    "title": "A walk in 4 poses 🚶",
+    "description": "Contact, down, passing, up. My first walk cycle, what should I fix? 👇\n#animacja #animation #2danimation #beginneranimator #animationportfolio #animacja2d #shorts #walkcycle",
+    "publish_at": "2026-12-24T08:00",
+    "platforms": [
+      "youtube",
+      "tiktok"
+    ]
+  },
+  {
+    "id": "kermurek-k7-pl-2026-12-25",
+    "file": "kermurek/k7-petla-pl.mp4",
+    "title": "Pętla, której nie widać 😴",
+    "description": "Pierwsza i ostatnia klatka są takie same, więc kot śpi w nieskończoność. Ile razy to obejrzałeś? 👇\n#animacja #animation #2danimation #beginneranimator #animationportfolio #animacja2d #shorts #loop",
+    "publish_at": "2026-12-25T08:00",
+    "platforms": [
+      "youtube",
+      "tiktok"
+    ]
+  },
+  {
+    "id": "kermurek-k7-en-2026-12-25",
+    "file": "kermurek/k7-loop-en.mp4",
+    "title": "A loop you can’t see 😴",
+    "description": "The first and last frames match, so the cat sleeps forever. How many times did you watch it? 👇\n#animacja #animation #2danimation #beginneranimator #animationportfolio #animacja2d #shorts #loop",
+    "publish_at": "2026-12-25T08:00",
+    "platforms": [
+      "youtube",
+      "tiktok"
+    ]
   }
 ]
