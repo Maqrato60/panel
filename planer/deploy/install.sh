@@ -31,6 +31,13 @@ fi
 python3 -m venv /opt/planer/venv
 /opt/planer/venv/bin/pip install -q --upgrade pip
 /opt/planer/venv/bin/pip install -q -r /opt/planer/app/requirements.txt
+echo "== AI (model językowy na procesorze + predyktor wyświetleń)"
+/opt/planer/venv/bin/pip install -q onnxruntime "tokenizers<1" numpy || echo "   (AI: onnxruntime się nie zainstalował)"
+if ! /opt/planer/venv/bin/python -c "import llama_cpp" 2>/dev/null; then
+  /opt/planer/venv/bin/pip install -q --prefer-binary llama-cpp-python --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu \
+    || { apt-get -o DPkg::Lock::Timeout=900 install -y -q build-essential cmake && /opt/planer/venv/bin/pip install -q llama-cpp-python; } \
+    || echo "   (AI: llama-cpp-python się nie zainstalował - scenariusze AI nie zadziałają)"
+fi
 chown -R planer:planer /opt/planer/app /opt/planer/venv /opt/planer/data
 chown planer:planer /opt/planer
 chmod 755 /opt/planer

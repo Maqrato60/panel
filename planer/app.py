@@ -24,6 +24,7 @@ from werkzeug.utils import secure_filename
 import requests
 
 import db
+import ai_planer
 import boty
 import demo
 import lacznik
@@ -335,6 +336,74 @@ def logout():
         demo.delete(g.uid)
     session.clear()
     return redirect(url_for("login"))
+
+
+# ---------- AI (scenariusze, tytuły, ocena tytułów) ----------
+@app.route("/ai")
+def ai_page():
+    return render_template("ai.html", st=ai_planer.status())
+
+
+def _ai_call(fn):
+    st = ai_planer.status()
+    try:
+        return jsonify(ok=True, **fn(st))
+    except RuntimeError as e:
+        return jsonify(ok=False, error=str(e)), 400
+    except Exception as e:  # noqa: BLE001
+        log.error("AI: %s\n%s", e, traceback.format_exc())
+        return jsonify(ok=False, error=f"Błąd AI: {e}"), 500
+
+
+def _need(st, llm=False, pred=False):
+    if llm and not (st["llm"] and st["has_llama"]):
+        raise RuntimeError("Model językowy nie jest jeszcze wgrany na serwer (admin: zakładka AI → Model).")
+    if pred and not (st["pred"] and st["has_onnx"]):
+        raise RuntimeError("Predyktor wyświetleń nie jest jeszcze wgrany na serwer (admin: zakładka AI → Model).")
+
+
+@app.route("/ai/scenariusz", methods=["POST"])
+def ai_scenariusz():
+    marka = request.form.get("marka", "").strip()[:60]
+    if not marka:
+        return jsonify(ok=False, error="Wpisz nazwę marki."), 400
+    return _ai_call(lambda st: (_need(st, llm=True), {"wynik": ai_planer.scenariusz(marka)})[1])
+
+
+@app.route("/ai/tytuly", methods=["POST"])
+def ai_tytuly():
+    tresc = request.form.get("tresc", "").strip()[:2000]
+    if len(tresc) < 10:
+        return jsonify(ok=False, error="Opisz film albo wklej tekst lektora (min. 10 znaków)."), 400
+    return _ai_call(lambda st: (_need(st, llm=True), {"wynik": ai_planer.tytuly(tresc)})[1])
+
+
+@app.route("/ai/ocena", methods=["POST"])
+def ai_ocena():
+    titles = [t.strip() for t in request.form.get("tytuly", "").splitlines() if t.strip()][:20]
+    if not titles:
+        return jsonify(ok=False, error="Wpisz co najmniej jeden tytuł."), 400
+    return _ai_call(lambda st: (_need(st, pred=True),
+                                {"wynik": sorted(ai_planer.score([t[:150] for t in titles]), key=lambda x: -x["score"])})[1])
+
+
+@app.route("/ai/model", methods=["POST"])
+@admin_only
+def ai_model():
+    try:
+        g_ = request.files.get("gguf")
+        p_ = request.files.get("pred")
+        if g_ and g_.filename:
+            ai_planer.save_gguf(g_)
+            flash("Model językowy wgrany.", "ok")
+        if p_ and p_.filename:
+            ai_planer.save_pred(p_)
+            flash("Predyktor wyświetleń wgrany.", "ok")
+        if not ((g_ and g_.filename) or (p_ and p_.filename)):
+            flash("Wybierz plik planer-ai.gguf albo predyktor.zip.", "error")
+    except ValueError as e:
+        flash(str(e), "error")
+    return redirect(url_for("ai_page"))
 
 
 # ---------- hosting botów (admin) ----------

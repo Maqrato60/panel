@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}AI · Planer{% endblock %}
+{% block body %}
+<h1>AI</h1>
+<p class="muted lead">Model wytrenowany na Twoich filmach draw-my-life: pisze scenariusze, wymyśla tytuły i ocenia,
+który tytuł ma większą szansę na wyświetlenia.</p>
+{% if not st.llm or not st.pred %}<div class="flash error">
+  {% if not st.llm and not st.pred %}AI nie jest jeszcze wgrane na serwer.{% elif not st.llm %}Brakuje modelu językowego (scenariusze i tytuły nie działają).{% else %}Brakuje predyktora (ocena tytułów nie działa).{% endif %}
+  {% if is_admin %}Wytrenuj je skryptem <code>ai/start_trening.bat</code> i wgraj niżej.{% else %}Administrator musi je wgrać.{% endif %}
+</div>{% endif %}
+
+<div class="conns">
+  <section class="card conn">
+    <div class="conn-head"><b>Scenariusz z marki</b></div>
+    <form class="keys" data-ai="{{ url_for('ai_scenariusz') }}">
+      <label>Marka <input name="marka" maxlength="60" placeholder="np. Pringles" required></label>
+      <button class="primary">Napisz scenariusz</button>
+    </form>
+    <div class="ai-out" hidden></div>
+    <p class="muted small">AI zna styl Twoich filmów, ale fakty może pomylić – sprawdź daty i liczby przed nagraniem.</p>
+  </section>
+
+  <section class="card conn">
+    <div class="conn-head"><b>Tytuły do filmu</b></div>
+    <form class="keys" data-ai="{{ url_for('ai_tytuly') }}">
+      <label>O czym jest film? <small class="muted">(albo wklej tekst lektora)</small>
+        <textarea name="tresc" rows="4" maxlength="2000" required></textarea></label>
+      <button class="primary">Wymyśl 5 tytułów</button>
+    </form>
+    <div class="ai-out" hidden></div>
+  </section>
+
+  <section class="card conn">
+    <div class="conn-head"><b>Oceń tytuły</b>{% if st.spearman is not none %}<span class="muted small">trafność rankingu: {{ '%.2f'|format(st.spearman) }}</span>{% endif %}</div>
+    <form class="keys" data-ai="{{ url_for('ai_ocena') }}">
+      <label>Tytuły do porównania <small class="muted">(jeden na linię)</small>
+        <textarea name="tytuly" rows="4" placeholder="Nokia robiła… KALOSZE?! 🥾&#10;Historia firmy Nokia" required></textarea></label>
+      <button class="primary">Oceń</button>
+    </form>
+    <div class="ai-out" hidden></div>
+    <p class="muted small">Siła 0–100 to miejsce tytułu wśród {{ st.n or 'tysięcy' }} krótkich filmów z YouTube. Wyświetlenia zależą też od
+    miniatury, pierwszych sekund i algorytmu – traktuj to jako podpowiedź.</p>
+  </section>
+
+  {% if is_admin %}
+  <section class="card conn">
+    <div class="conn-head"><b>Model</b><span class="muted small">tylko administrator</span></div>
+    <p class="small">Model językowy: {% if st.llm %}<b>wgrany</b> ({{ st.llm_gb }} GB){% else %}<b>brak</b>{% endif %}
+      {% if not st.has_llama %}· <span class="err-badge">brak biblioteki llama-cpp-python – zaktualizuj planer</span>{% endif %}<br>
+      Predyktor: {% if st.pred %}<b>wgrany</b>{% else %}<b>brak</b>{% endif %}
+      {% if not st.has_onnx %}· <span class="err-badge">brak onnxruntime – zaktualizuj planer</span>{% endif %}</p>
+    <form method="post" action="{{ url_for('ai_model') }}" enctype="multipart/form-data" class="keys">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>planer-ai.gguf <input type="file" name="gguf" accept=".gguf"></label>
+      <label>predyktor.zip <input type="file" name="pred" accept=".zip"></label>
+      <button>Wgraj</button>
+    </form>
+    <p class="muted small">Pliki są w folderze <code>ai/wynik</code> po treningu. Wgrywanie dużego modelu (ok. 1,7 GB) trwa kilka minut.</p>
+  </section>
+  {% endif %}
+</div>
+
+<script>
+(() => {
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  const badge = s => s == null ? '' : `<span class="ai-score" style="--s:${s}">${s}/100</span>`;
+  const views = v => v == null ? '' : ` <span class="muted small">≈ ${v.toLocaleString('pl-PL')} wyśw. po 7 dniach</span>`;
+  const render = {
+    scenariusz: w => `<p><b>${esc(w.tytul)}</b> ${w.ocena ? badge(w.ocena.score) : ''}</p>
+      <p>${esc(w.lektor)}</p><pre class="ai-pre">${esc(w.opis)}</pre>`,
+    tytuly: w => w.map(t => `<div class="ai-row"><div><b>${esc(t.title)}</b>${views(t.views7)}
+      ${t.opis ? `<pre class="ai-pre">${esc(t.opis)}</pre>` : ''}</div>${badge(t.score)}</div>`).join(''),
+    ocena: w => w.map(t => `<div class="ai-row"><div>${esc(t.title)}${views(t.views7)}</div>${badge(t.score)}</div>`).join(''),
+  };
+  document.querySelectorAll('form[data-ai]').forEach(f => f.addEventListener('submit', async e => {
+    e.preventDefault();
+    const out = f.nextElementSibling, btn = f.querySelector('button'), kind = f.dataset.ai.split('/').pop();
+    const label = btn.textContent; btn.disabled = true; btn.textContent = 'Myślę… (do minuty)';
+    out.hidden = false; out.innerHTML = '<p class="muted">AI pracuje na serwerze…</p>';
+    try {
+      const r = await fetch(f.dataset.ai, {method: 'POST', body: new FormData(f), headers: {'X-CSRF': '{{ csrf }}'}, credentials: 'same-origin'});
+      const j = await r.json();
+      out.innerHTML = j.ok ? render[kind](j.wynik) : `<p class="err-badge">${esc(j.error)}</p>`;
+    } catch (err) { out.innerHTML = '<p class="err-badge">Nie udało się połączyć z serwerem.</p>'; }
+    btn.disabled = false; btn.textContent = label;
+  }));
+})();
+</script>
+{% endblock %}
