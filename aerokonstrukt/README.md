@@ -35,6 +35,15 @@ odblokowuje coraz większe maszyny.
 - **Fabryka 3D** — każdy gracz dostaje działkę z halami (po jednej na fabrykę),
   liniami z aktualnie budowaną maszyną, lampkami stanu i płytą z gotowymi maszynami.
 
+## Aktualizacja 20.12.2026 — Wydarzenia rynkowe
+
+- Co 5–10 minut gry na rynku dzieje się coś nowego: **boom na drony**, akcja
+  ratunkowa (helikoptery), rozbudowa flot (samoloty), targi lotnicze, niedobór
+  aluminium, dotacje, strajk przewoźników, pokaz automatyki albo spowolnienie.
+- Wydarzenie trwa 2,5–4 minuty i zmienia ceny kontraktów i rynku, koszt
+  materiałów albo tempo produkcji. Baner nad zakładkami pokazuje, ile zostało.
+- Dobre wydarzenie to okazja: zleć produkcję w dotacjach, sprzedawaj w boomie.
+
 ## Aktualizacja 13.12.2026 — Bank i kredyty
 
 - Nowa zakładka **Bank** z trzema ofertami: kredyt obrotowy (10 rat), pomostowy
@@ -58,7 +67,8 @@ src/shared/            → ReplicatedStorage.Shared
   Format.luau          formatowanie pieniędzy i czasu
   Logic/               czysta logika (testowana poza Robloxem)
     Production, Economy, Contracts, Schema, Validate,
-    Products (modele + projekty), Research, Tenders, Finance (kredyty)
+    Products (modele + projekty), Research, Tenders, Finance (kredyty),
+    Events (wydarzenia rynkowe)
 src/server/            → ServerScriptService.Server
   init.server.luau     start w dwóch fazach (init → start), jawna kolejność
   Systems/
@@ -68,6 +78,7 @@ src/server/            → ServerScriptService.Server
     Company            fabryki, linie, produkcja, rynek, utrzymanie
     ContractBoard      oferty, podpisywanie, dostawy, terminy
     Bank               kredyty: zaciąganie i wcześniejsza spłata
+    Market             wydarzenia rynkowe (losowanie, start, koniec)
     Lab                badania i biuro konstrukcyjne (projekty)
     Competition        rywale AI, przetargi, przejmowanie ofert
     World              działki i hale 3D budowane z części

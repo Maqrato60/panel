@@ -289,7 +289,7 @@ local function sellOnMarket(player: Player, rawModelId: unknown, rawQuantity: un
 	if not Company.removeInventory(profile, modelId, quantity) then
 		return fail("Nie masz tylu sztuk w magazynie.")
 	end
-	local net = Company.addRevenue(profile, Economy.marketUnitPrice(model) * quantity)
+	local net = Company.addRevenue(profile, Economy.marketUnitPrice(profile, model) * quantity)
 	return done(player, `Sprzedano {quantity} × {model.name} za {Format.money(net)} (po podatku).`)
 end
 

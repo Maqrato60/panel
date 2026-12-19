@@ -2,6 +2,7 @@
 -- Czysta logika badań: dostępność technologii i suma bonusów z ukończonych badań.
 
 local Catalog = require("../Catalog")
+local Events = require("./Events")
 local Types = require("../Types")
 
 type Profile = Types.Profile
@@ -10,6 +11,7 @@ type Bonuses = Types.Bonuses
 
 local Research = {}
 
+-- Suma bonusów z badań oraz bieżącego wydarzenia rynkowego (może być ujemne).
 function Research.bonuses(profile: Profile): Bonuses
 	local result: Bonuses =
 		{ speed = 0, material = 0, warehouse = 0, contractSlots = 0, designs = false }
@@ -26,6 +28,8 @@ function Research.bonuses(profile: Profile): Bonuses
 			end
 		end
 	end
+	result.speed += Events.speed(profile)
+	result.material += Events.material(profile)
 	return result
 end
 

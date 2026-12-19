@@ -7,6 +7,7 @@ local Catalog = require(ReplicatedStorage.Shared.Catalog)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Contracts = require(ReplicatedStorage.Shared.Logic.Contracts)
 local Economy = require(ReplicatedStorage.Shared.Logic.Economy)
+local Events = require(ReplicatedStorage.Shared.Logic.Events)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Products = require(ReplicatedStorage.Shared.Logic.Products)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -66,6 +67,10 @@ function ContractBoard.refreshOffers(profile: Profile, now: number): boolean
 			local offer = Contracts.generateOffer(rng, profile.reputation, now, nextId(profile))
 			if not offer then
 				break
+			end
+			local model = Catalog.Models[offer.modelId]
+			if model then
+				Contracts.scalePrice(offer, Events.priceMult(profile, model.category))
 			end
 			table.insert(profile.offers, offer)
 			changed = true
