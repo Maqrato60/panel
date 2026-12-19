@@ -71,6 +71,17 @@ function Contracts.generateOffer(rng: Rng, reputation: number, now: number, id: 
 	}
 end
 
+-- Przelicza cenę oferty (np. podczas wydarzenia rynkowego) razem z zaliczką i karą.
+function Contracts.scalePrice(contract: Contract, multiplier: number)
+	if multiplier == 1 then
+		return
+	end
+	contract.unitPrice = math.max(1, math.floor(contract.unitPrice * multiplier))
+	local total = contract.unitPrice * contract.quantity
+	contract.advance = math.floor(total * Config.ADVANCE_SHARE)
+	contract.penalty = math.floor(total * Config.PENALTY_SHARE)
+end
+
 -- Kwota za jedną dostarczoną sztukę danego produktu (przed podatkiem): cena kontraktu
 -- + premia za jakość projektu + premia regionalna. Zaliczka jest odliczana proporcjonalnie,
 -- żeby bez premii suma wypłat = wartość kontraktu.

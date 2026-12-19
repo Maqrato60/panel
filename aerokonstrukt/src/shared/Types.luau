@@ -160,6 +160,28 @@ export type Contract = {
 	expiresAt: number, -- os.time() wygaśnięcia oferty
 }
 
+-- Wydarzenie rynkowe: chwilowa zmiana warunków (ceny, materiały, tempo produkcji).
+export type EventEffect = {
+	speed: number?, -- +x do szybkości produkcji (ujemne = wolniej)
+	material: number?, -- -x do kosztu materiałów (ujemne = drożej)
+	price: number?, -- mnożnik cen kontraktów i rynku (1.2 = +20%)
+	category: Category?, -- jeśli ustawione, `price` dotyczy tylko tej kategorii
+}
+
+export type MarketEvent = {
+	id: string,
+	name: string,
+	description: string,
+	duration: number, -- sekundy
+	weight: number, -- względna szansa wylosowania
+	effect: EventEffect,
+}
+
+export type ActiveEvent = {
+	id: string,
+	endsAt: number,
+}
+
 -- Oferta kredytowa banku (katalog).
 export type LoanProduct = {
 	id: string,
@@ -191,6 +213,7 @@ export type Stats = {
 	tendersWon: number,
 	loansRepaid: number,
 	latePayments: number,
+	eventsSeen: number,
 }
 
 export type Profile = {
@@ -217,6 +240,10 @@ export type Profile = {
 	lastRivalTickAt: number,
 	-- v3: kredyty
 	loans: { Loan },
+	-- v4: wydarzenia rynkowe
+	event: ActiveEvent?,
+	lastEventId: string?,
+	nextEventAt: number,
 }
 
 -- Wynik każdej akcji zwracany klientowi.

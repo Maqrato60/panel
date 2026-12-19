@@ -18,7 +18,8 @@ local Production = {}
 
 -- Czas budowy jednej sztuki w danej lokalizacji (pełne sekundy, min. 1).
 function Production.buildSeconds(spec: Spec, location: Location, bonuses: Bonuses): number
-	return math.max(1, math.ceil(spec.buildTime / (location.speedMult * (1 + bonuses.speed))))
+	local speed = math.max(0.3, 1 + bonuses.speed)
+	return math.max(1, math.ceil(spec.buildTime / (location.speedMult * speed)))
 end
 
 -- Koszt materiałów dla zamówienia.
@@ -28,7 +29,8 @@ function Production.materialCost(
 	quantity: number,
 	bonuses: Bonuses
 ): number
-	local discount = math.clamp(1 - bonuses.material, 0.5, 1)
+	-- Ujemny bonus (np. niedobór surowców) podnosi koszt, maks. o połowę.
+	local discount = math.clamp(1 - bonuses.material, 0.5, 1.5)
 	return math.ceil(spec.materialCost * location.materialMult * discount) * quantity
 end
 

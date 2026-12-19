@@ -10,6 +10,7 @@ local TweenService = game:GetService("TweenService")
 local Catalog = require(ReplicatedStorage.Shared.Catalog)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Economy = require(ReplicatedStorage.Shared.Logic.Economy)
+local Events = require(ReplicatedStorage.Shared.Logic.Events)
 local Finance = require(ReplicatedStorage.Shared.Logic.Finance)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Production = require(ReplicatedStorage.Shared.Logic.Production)
@@ -999,7 +1000,7 @@ local function renderWarehouse(profile: Profile)
 			any = true
 			local c = card(content, order)
 			order += 1
-			local price = Economy.marketUnitPrice(model)
+			local price = Economy.marketUnitPrice(profile, model)
 			label(c, `<b>{model.name}</b> × {count}  ({model.size} miejsc/szt.)`, 15)
 			label(
 				c,
@@ -1046,7 +1047,7 @@ local function renderWarehouse(profile: Profile)
 	)
 	label(
 		c,
-		`Kredyty spłacone: {profile.stats.loansRepaid}  ·  spóźnione raty: {profile.stats.latePayments}`,
+		`Kredyty spłacone: {profile.stats.loansRepaid}  ·  spóźnione raty: {profile.stats.latePayments}  ·  wydarzenia rynkowe: {profile.stats.eventsSeen}`,
 		14
 	)
 end
@@ -1076,6 +1077,28 @@ local function renderOnboarding(profile: Profile)
 	end
 end
 
+-- Baner bieżącego wydarzenia rynkowego, widoczny nad każdą zakładką.
+local function renderEventBanner(profile: Profile)
+	local event = Events.current(profile)
+	local active = profile.event
+	if not event or not active then
+		return
+	end
+	local good = Events.isGood(event)
+	local c = card(content, 0)
+	c.BackgroundColor3 = if good then Color3.fromRGB(30, 80, 60) else Color3.fromRGB(90, 45, 45)
+	label(c, `⚡ <b>{event.name}</b>`, 16, if good then COLORS.good else COLORS.bad)
+	label(c, event.description, 13, COLORS.text)
+	local status = label(c, "", 13, COLORS.muted)
+	table.insert(timers, {
+		label = status,
+		bar = progressBar(c),
+		finishAt = active.endsAt,
+		total = event.duration,
+		prefix = "Koniec za ",
+	})
+end
+
 -- Główne renderowanie ----------------------------------------------------------------
 
 function GameUI.render()
@@ -1096,6 +1119,10 @@ function GameUI.render()
 		else "  ·  ⚠ tryb testowy: postęp nie jest zapisywany"
 	local debt = Finance.debt(profile)
 	local debtText = if debt > 0 then `  ·  Dług {Format.money(debt)}` else ""
+	local currentEvent = Events.current(profile)
+	if currentEvent then
+		debtText ..= `  ·  ⚡ {currentEvent.name}`
+	end
 	topLabels.info.Text = `{hq and hq.name or "Brak siedziby"}  ·  {warehouse}{debtText}{saving}`
 
 	onboarding.Visible = profile.hq == nil
@@ -1109,6 +1136,7 @@ function GameUI.render()
 	end
 
 	clearContent()
+	renderEventBanner(profile)
 	if currentTab == "fabryki" then
 		renderFactories(profile)
 	elseif currentTab == "produkcja" then

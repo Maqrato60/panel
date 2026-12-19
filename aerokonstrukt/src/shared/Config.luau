@@ -60,6 +60,11 @@ return table.freeze({
 	LOAN_EARLY_FEE = 0.01, -- prowizja za wcześniejszą spłatę (od salda)
 	LOAN_LATE_REPUTATION = 5, -- utrata reputacji za ratę, na którą zabrakło pieniędzy
 
+	-- Wydarzenia rynkowe
+	EVENT_FIRST_DELAY = 180, -- pierwsze wydarzenie po tylu sekundach gry
+	EVENT_GAP_MIN = 300, -- przerwa między wydarzeniami (losowana z zakresu)
+	EVENT_GAP_MAX = 600,
+
 	-- Symulacja
 	TICK_SECONDS = 1,
 })

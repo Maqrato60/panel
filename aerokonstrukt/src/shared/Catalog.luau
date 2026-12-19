@@ -563,6 +563,85 @@ for _, rival in RivalList do
 	table.freeze(rival.specialty)
 end
 
+local EventListRaw: { Types.MarketEvent } = {
+	{
+		id = "boom_dronow",
+		name = "Boom na drony",
+		description = "Firmy kurierskie i rolnicy masowo zamawiają drony. Kontrakty i rynek płacą za drony +25%.",
+		duration = 240,
+		weight = 3,
+		effect = { price = 1.25, category = "dron" },
+	},
+	{
+		id = "akcja_ratunkowa",
+		name = "Wielka akcja ratunkowa",
+		description = "Powodzie w regionie — służby potrzebują śmigłowców. Helikoptery +25%.",
+		duration = 240,
+		weight = 2,
+		effect = { price = 1.25, category = "helikopter" },
+	},
+	{
+		id = "linie_lotnicze",
+		name = "Linie lotnicze rozbudowują flotę",
+		description = "Przewoźnicy regionalni szukają samolotów. Samoloty +20%.",
+		duration = 240,
+		weight = 2,
+		effect = { price = 1.2, category = "samolot" },
+	},
+	{
+		id = "targi",
+		name = "Międzynarodowe targi lotnicze",
+		description = "Klienci są w nastroju do zakupów. Wszystkie kontrakty i rynek +15%.",
+		duration = 180,
+		weight = 2,
+		effect = { price = 1.15 },
+	},
+	{
+		id = "niedobor_aluminium",
+		name = "Niedobór aluminium",
+		description = "Huty nie nadążają z dostawami. Materiały drożeją o 15%.",
+		duration = 180,
+		weight = 3,
+		effect = { material = -0.15 },
+	},
+	{
+		id = "dotacje",
+		name = "Rządowy program dotacji",
+		description = "Państwo dopłaca do produkcji lotniczej. Materiały tańsze o 15%.",
+		duration = 180,
+		weight = 2,
+		effect = { material = 0.15 },
+	},
+	{
+		id = "strajk",
+		name = "Strajk przewoźników",
+		description = "Części docierają z opóźnieniem. Produkcja wolniejsza o 15%.",
+		duration = 150,
+		weight = 2,
+		effect = { speed = -0.15 },
+	},
+	{
+		id = "nowa_automatyka",
+		name = "Pokaz nowej automatyki",
+		description = "Dostawca robotów testuje sprzęt w Twoich halach. Produkcja szybsza o 20%.",
+		duration = 150,
+		weight = 2,
+		effect = { speed = 0.2 },
+	},
+	{
+		id = "recesja",
+		name = "Spowolnienie gospodarcze",
+		description = "Klienci zaciskają pasa. Kontrakty i rynek tańsze o 15%.",
+		duration = 180,
+		weight = 2,
+		effect = { price = 0.85 },
+	},
+}
+local EventList = freezeAll(EventListRaw)
+for _, event in EventList do
+	table.freeze(event.effect)
+end
+
 local LoanProductListRaw: { Types.LoanProduct } = {
 	{
 		id = "obrotowy",
@@ -615,6 +694,8 @@ return table.freeze({
 	Techs = indexById(TechList),
 	RivalList = RivalList,
 	Rivals = indexById(RivalList),
+	EventList = EventList,
+	Events = indexById(EventList),
 	LoanProductList = LoanProductList,
 	LoanProducts = indexById(LoanProductList),
 	DEFAULT_COMPONENTS = table.freeze({
