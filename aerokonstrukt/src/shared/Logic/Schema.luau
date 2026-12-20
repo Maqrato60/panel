@@ -9,7 +9,7 @@ type Profile = Types.Profile
 
 local Schema = {}
 
-Schema.CURRENT_VERSION = 3
+Schema.CURRENT_VERSION = 4
 
 function Schema.newProfile(now: number): Profile
 	return {
@@ -32,6 +32,7 @@ function Schema.newProfile(now: number): Profile
 			tendersWon = 0,
 			loansRepaid = 0,
 			latePayments = 0,
+			eventsSeen = 0,
 		},
 		createdAt = now,
 		research = {},
@@ -42,6 +43,8 @@ function Schema.newProfile(now: number): Profile
 		nextTenderAt = 0,
 		lastRivalTickAt = now,
 		loans = {},
+		event = nil,
+		nextEventAt = 0,
 	}
 end
 
@@ -63,6 +66,12 @@ local MIGRATIONS: { [number]: (any) -> any } = {
 		data.loans = data.loans or {}
 		data.stats.loansRepaid = data.stats.loansRepaid or 0
 		data.stats.latePayments = data.stats.latePayments or 0
+		return data
+	end,
+	-- v3 -> v4: wydarzenia rynkowe.
+	[3] = function(data)
+		data.nextEventAt = data.nextEventAt or 0
+		data.stats.eventsSeen = data.stats.eventsSeen or 0
 		return data
 	end,
 }

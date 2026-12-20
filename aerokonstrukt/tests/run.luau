@@ -5,6 +5,7 @@ local Catalog = require("../src/shared/Catalog")
 local Config = require("../src/shared/Config")
 local Contracts = require("../src/shared/Logic/Contracts")
 local Economy = require("../src/shared/Logic/Economy")
+local Events = require("../src/shared/Logic/Events")
 local Finance = require("../src/shared/Logic/Finance")
 local Format = require("../src/shared/Format")
 local Production = require("../src/shared/Logic/Production")
@@ -484,6 +485,120 @@ test("bank: wcześniejsza spłata i wartość firmy", function()
 	eq(found, loan)
 	eq(index, 1)
 	eq((Finance.find(profile, "x")), nil)
+end)
+
+test("schemat: migracja v3 -> v4 (wydarzenia)", function()
+	local old: any = Schema.newProfile(0)
+	old.version = 3
+	old.nextEventAt = nil
+	old.stats.eventsSeen = nil
+	local migrated = Schema.migrate(old)
+	eq(migrated.version, Schema.CURRENT_VERSION)
+	eq(migrated.nextEventAt, 0)
+	eq(migrated.stats.eventsSeen, 0)
+	eq(migrated.event, nil)
+end)
+
+test("wydarzenia: katalog", function()
+	local seen = {}
+	for _, event in Catalog.EventList do
+		assert(Validate.id(event.id), `id {event.id}`)
+		assert(not seen[event.id], `powtórzone id {event.id}`)
+		seen[event.id] = true
+		assert(event.duration > 0 and event.weight > 0, `parametry {event.id}`)
+		local effect = event.effect
+		assert(effect.price or effect.material or effect.speed, `brak efektu {event.id}`)
+	end
+end)
+
+test("wydarzenia: cykl startu i końca", function()
+	local rng = makeRng(7)
+	local profile = Schema.newProfile(0)
+	local result = Events.tick(profile, 0, rng)
+	eq(result, "none", "bez siedziby nic się nie dzieje")
+	profile.hq = "kowno"
+	Events.onLoad(profile, 100)
+	eq(profile.nextEventAt, 100 + Config.EVENT_FIRST_DELAY)
+	eq((Events.tick(profile, 101, rng)), "none")
+	local started, event = Events.tick(profile, profile.nextEventAt, rng)
+	eq(started, "started")
+	assert(event and profile.event, "wydarzenie trwa")
+	eq(profile.stats.eventsSeen, 1)
+	local endsAt = (profile.event :: any).endsAt
+	eq((Events.tick(profile, endsAt - 1, rng)), "none")
+	local ended, endedEvent = Events.tick(profile, endsAt, rng)
+	eq(ended, "ended")
+	eq(endedEvent, event)
+	eq(profile.event, nil)
+	eq(profile.lastEventId, (event :: any).id)
+	assert(profile.nextEventAt >= endsAt + Config.EVENT_GAP_MIN, "przerwa po wydarzeniu")
+	assert(profile.nextEventAt <= endsAt + Config.EVENT_GAP_MAX, "przerwa nie za długa")
+	-- Kolejne wydarzenie nie powtarza poprzedniego.
+	for seed = 1, 30 do
+		local picked = Events.pick(makeRng(seed), profile.lastEventId)
+		assert(picked.id ~= profile.lastEventId, "bez powtórki")
+	end
+end)
+
+test("wydarzenia: wydarzenie z poprzedniej sesji znika po wczytaniu", function()
+	for _, endsAt in { 50, 5000 } do
+		local profile = Schema.newProfile(0)
+		profile.hq = "kowno"
+		profile.event = { id = "strajk", endsAt = endsAt }
+		Events.onLoad(profile, 1000)
+		eq(profile.event, nil, "nie wpływa na produkcję offline")
+		eq(profile.lastEventId, "strajk")
+		eq(profile.nextEventAt, 1000 + Config.EVENT_FIRST_DELAY)
+	end
+end)
+
+test("wydarzenia: wpływ na ceny, materiały i tempo", function()
+	local profile = Schema.newProfile(0)
+	local location = Catalog.Locations.kowno
+	local drone = Products.spec(profile, "wrobel")
+	assert(drone, "model wrobel")
+	local plane = Products.spec(profile, "jaskolka")
+	assert(plane, "model jaskolka")
+	local basePrice = Economy.marketUnitPrice(profile, drone)
+	local baseCost = Production.materialCost(drone, location, 1, Research.bonuses(profile))
+	local baseTime = Production.buildSeconds(drone, location, Research.bonuses(profile))
+
+	profile.event = { id = "boom_dronow", endsAt = 999 }
+	assert(Economy.marketUnitPrice(profile, drone) > basePrice, "drony drożeją")
+	eq(Events.priceMult(profile, "samolot"), 1, "samoloty bez zmian")
+	eq(
+		Economy.marketUnitPrice(profile, plane),
+		math.floor(plane.basePrice * Config.MARKET_SELL_FACTOR)
+	)
+
+	profile.event = { id = "niedobor_aluminium", endsAt = 999 }
+	assert(
+		Production.materialCost(drone, location, 1, Research.bonuses(profile)) > baseCost,
+		"niedobór podnosi koszt"
+	)
+	profile.event = { id = "dotacje", endsAt = 999 }
+	assert(
+		Production.materialCost(drone, location, 1, Research.bonuses(profile)) < baseCost,
+		"dotacje obniżają koszt"
+	)
+	profile.event = { id = "strajk", endsAt = 999 }
+	assert(
+		Production.buildSeconds(drone, location, Research.bonuses(profile)) >= baseTime,
+		"strajk spowalnia"
+	)
+	profile.event = { id = "nowa_automatyka", endsAt = 999 }
+	assert(
+		Production.buildSeconds(drone, location, Research.bonuses(profile)) <= baseTime,
+		"automatyka przyspiesza"
+	)
+
+	local offer = Contracts.generateOffer(makeRng(3), 0, 0, "k1")
+	assert(offer, "oferta")
+	local price = offer.unitPrice
+	Contracts.scalePrice(offer, 1.25)
+	eq(offer.unitPrice, math.floor(price * 1.25))
+	eq(offer.advance, math.floor(offer.unitPrice * offer.quantity * Config.ADVANCE_SHARE))
+	eq(offer.penalty, math.floor(offer.unitPrice * offer.quantity * Config.PENALTY_SHARE))
 end)
 
 test("format", function()

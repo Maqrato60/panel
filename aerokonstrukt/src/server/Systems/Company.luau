@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Catalog = require(ReplicatedStorage.Shared.Catalog)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Economy = require(ReplicatedStorage.Shared.Logic.Economy)
+local Events = require(ReplicatedStorage.Shared.Logic.Events)
 local Finance = require(ReplicatedStorage.Shared.Logic.Finance)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Production = require(ReplicatedStorage.Shared.Logic.Production)
@@ -289,7 +290,7 @@ local function sellOnMarket(player: Player, rawModelId: unknown, rawQuantity: un
 	if not Company.removeInventory(profile, modelId, quantity) then
 		return fail("Nie masz tylu sztuk w magazynie.")
 	end
-	local net = Company.addRevenue(profile, Economy.marketUnitPrice(model) * quantity)
+	local net = Company.addRevenue(profile, Economy.marketUnitPrice(profile, model) * quantity)
 	return done(player, `Sprzedano {quantity} × {model.name} za {Format.money(net)} (po podatku).`)
 end
 
@@ -301,7 +302,9 @@ function Company.init()
 	Net.action("SellOnMarket", 3, 6, sellOnMarket)
 
 	PlayerData.onLoaded(function(_player, profile)
-		-- Nadrabianie produkcji z czasu nieobecności.
+		-- Najpierw usuń wydarzenie z poprzedniej sesji, żeby nie zmieniało tempa
+		-- nadrabianej produkcji, potem nadrób produkcję z czasu nieobecności.
+		Events.onLoad(profile, os.time())
 		Company.advance(profile, os.time())
 	end)
 	PlayerData.onReleasing(function(_player, profile)

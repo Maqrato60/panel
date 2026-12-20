@@ -3,6 +3,7 @@
 
 local Catalog = require("../Catalog")
 local Config = require("../Config")
+local Events = require("./Events")
 local Finance = require("./Finance")
 local Research = require("./Research")
 local Types = require("../Types")
@@ -32,8 +33,11 @@ function Economy.lineCost(location: Location, currentLines: number): number
 	return math.ceil(Config.LINE_COST_BASE * currentLines * location.laborMult)
 end
 
-function Economy.marketUnitPrice(spec: Spec): number
-	return math.floor(spec.basePrice * Config.MARKET_SELL_FACTOR)
+-- Cena na wolnym rynku; wydarzenie rynkowe może ją podbić lub obniżyć.
+function Economy.marketUnitPrice(profile: Profile, spec: Spec): number
+	return math.floor(
+		spec.basePrice * Config.MARKET_SELL_FACTOR * Events.priceMult(profile, spec.category)
+	)
 end
 
 -- Stawka podatku liczona według siedziby firmy.

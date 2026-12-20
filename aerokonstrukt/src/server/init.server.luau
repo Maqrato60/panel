@@ -11,6 +11,7 @@ local ORDER = {
 	"StateSync",
 	"Company",
 	"Bank",
+	"Market",
 	"ContractBoard",
 	"Lab",
 	"Competition",
