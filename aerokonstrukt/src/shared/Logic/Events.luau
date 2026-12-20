@@ -69,16 +69,15 @@ function Events.pick(rng: Rng, previousId: string?): MarketEvent
 	return pool[#pool]
 end
 
--- Po wczytaniu profilu: wydarzenia biegną tylko w trakcie gry, więc stare
--- wydarzenie znika po cichu, a następne pojawi się dopiero po chwili.
+-- Po wczytaniu profilu: wydarzenia biegną tylko w trakcie gry, więc wydarzenie
+-- z poprzedniej sesji znika (nie może wpływać na nadrabianą produkcję offline),
+-- a następne pojawi się dopiero po chwili.
 function Events.onLoad(profile: Profile, now: number)
-	if profile.event and profile.event.endsAt <= now then
+	if profile.event then
 		profile.lastEventId = profile.event.id
 		profile.event = nil
 	end
-	if profile.event == nil then
-		profile.nextEventAt = now + Config.EVENT_FIRST_DELAY
-	end
+	profile.nextEventAt = now + Config.EVENT_FIRST_DELAY
 end
 
 export type TickResult = "started" | "ended" | "none"

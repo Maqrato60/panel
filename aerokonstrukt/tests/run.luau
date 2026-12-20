@@ -540,14 +540,16 @@ test("wydarzenia: cykl startu i końca", function()
 	end
 end)
 
-test("wydarzenia: przeterminowane znika po wczytaniu", function()
-	local profile = Schema.newProfile(0)
-	profile.hq = "kowno"
-	profile.event = { id = "targi", endsAt = 50 }
-	Events.onLoad(profile, 1000)
-	eq(profile.event, nil)
-	eq(profile.lastEventId, "targi")
-	eq(profile.nextEventAt, 1000 + Config.EVENT_FIRST_DELAY)
+test("wydarzenia: wydarzenie z poprzedniej sesji znika po wczytaniu", function()
+	for _, endsAt in { 50, 5000 } do
+		local profile = Schema.newProfile(0)
+		profile.hq = "kowno"
+		profile.event = { id = "strajk", endsAt = endsAt }
+		Events.onLoad(profile, 1000)
+		eq(profile.event, nil, "nie wpływa na produkcję offline")
+		eq(profile.lastEventId, "strajk")
+		eq(profile.nextEventAt, 1000 + Config.EVENT_FIRST_DELAY)
+	end
 end)
 
 test("wydarzenia: wpływ na ceny, materiały i tempo", function()

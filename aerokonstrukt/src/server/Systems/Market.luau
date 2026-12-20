@@ -1,6 +1,7 @@
 --!strict
 -- Wydarzenia rynkowe: co kilka minut gry losuje wydarzenie, które na chwilę zmienia
 -- ceny, koszt materiałów albo tempo produkcji. Gracz nie ma tu żadnych akcji.
+-- Wydarzenie z poprzedniej sesji czyści Company przy wczytaniu (Events.onLoad).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -24,12 +25,6 @@ local rng: Rng = {
 		return random:NextNumber(min, max)
 	end,
 }
-
-function Market.init()
-	PlayerData.onLoaded(function(_player, profile)
-		Events.onLoad(profile, os.time())
-	end)
-end
 
 function Market.start()
 	while true do
