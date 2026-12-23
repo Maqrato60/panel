@@ -9,6 +9,7 @@ export const RACE_GOAL = 30;
 export const HEARTS = 3;
 const SURVIVAL_ROUNDS = 15;
 const LOBBY_GRACE_MS = 20_000;
+export const BLINK_MS = 4000; // tyle czekamy na powrót gracza, zanim pytanie zamknie się bez niego
 
 // Tryby. sync: wszyscy widzą to samo pytanie; pozostałe idą własnym tempem na czas.
 // reward: krok, do którego prowadzi dobra odpowiedź.
@@ -95,7 +96,7 @@ export class Room {
       name,
       avatar: Number.isInteger(avatar) && avatar >= 0 && avatar < AVATARS ? avatar : 0,
       score: 0, streak: 0, correct: 0, answered: 0,
-      connected: true, answer: null, last: null, notice: null, run: null, dropLater: null,
+      connected: true, goneAt: 0, answer: null, last: null, notice: null, run: null, dropLater: null,
       hearts: HEARTS, outAt: null, income: 0, paidAt: 0,
     };
     this.players.set(player.id, player);
@@ -118,12 +119,13 @@ export class Room {
     const p = this.players.get(id);
     if (!p) return;
     p.connected = false;
+    p.goneAt = this.now();
     if (this.phase === 'lobby') {
       p.dropLater = this.schedule(() => {
         if (this.phase === 'lobby' && !p.connected) this.remove(id);
       }, LOBBY_GRACE_MS);
     }
-    this.closeIfAllAnswered();
+    if (this.phase === 'question') this.schedule(() => this.closeIfAllAnswered(), BLINK_MS);
     this.notify('all');
   }
 
@@ -176,8 +178,10 @@ export class Room {
     }
   }
 
-  next() {
+  // `seen`: ekran, na którym prowadzący kliknął. Spóźnione lub podwójne kliknięcie nic nie robi.
+  next(seen) {
     if (!this.rules.sync) return;
+    if (seen && (seen.phase !== this.phase || seen.index !== this.index)) return;
     if (this.phase === 'question') this.closeQuestion();
     else if (this.phase === 'reveal') {
       if (this.index === this.order.length - 1 || this.decided()) this.finish();
@@ -252,7 +256,7 @@ export class Room {
 
   closeIfAllAnswered() {
     if (this.phase !== 'question') return;
-    const active = [...this.players.values()].filter((p) => p.connected && p.hearts);
+    const active = [...this.players.values()].filter((p) => p.hearts && (p.connected || this.now() - p.goneAt < BLINK_MS));
     if (active.length && active.every((p) => p.answer)) this.closeQuestion();
   }
 

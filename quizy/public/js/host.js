@@ -16,7 +16,9 @@ export default async function host() {
   });
 
   const nice = `${room.code.slice(0, 3)} ${room.code.slice(3)}`;
-  const btn = (text, t, cls = '') => h('button', { class: `btn ${cls}`, onclick: () => net.send(t) }, text);
+  const next = (s, text, cls = '') => h('button', { class: `btn ${cls}`, onclick: () => net.send('next', { phase: s.phase, index: s.index }) }, text);
+  const kick = (p) => { if (confirm(`Usunąć gracza „${p.name}”?`)) net.send('kick', { id: p.id }); };
+  const nameTag = (p) => h('button', { class: 'name-tag', title: 'Kliknij, żeby usunąć', 'aria-label': `Usuń gracza ${p.name}`, onclick: () => kick(p) }, p.name);
   const muteBtn = () => {
     const b = h('button', { class: 'btn btn-quiet', onclick: () => { sound.toggle(); label(); } });
     const label = () => { b.textContent = sound.on ? 'Wycisz' : 'Włącz dźwięk'; };
@@ -39,7 +41,7 @@ export default async function host() {
     if (s.phase === 'lobby') fresh ? lobby(s) : people(s);
     else if (s.phase === 'question' && !fresh) document.querySelector('.answered').textContent = `Odpowiedzi: ${s.answeredCount} z ${s.activeCount}`;
     else if (s.phase === 'running') running(s, fresh);
-    else if (fresh) ({ intro, question, reveal, ranking, podium })[s.phase](s);
+    else if (fresh || s.phase === 'ranking') ({ intro, question, reveal, ranking, podium })[s.phase](s);
   }
 
   // --- poczekalnia ---
@@ -58,7 +60,7 @@ export default async function host() {
     const list = document.querySelector('.people');
     const have = new Map([...list.children].map((li) => [li.dataset.id, li]));
     for (const p of s.players) {
-      const li = have.get(p.id) ?? list.appendChild(h('li', { 'data-id': p.id }, h('button', { title: 'Kliknij, żeby usunąć', 'aria-label': `Usuń gracza ${p.name}`, onclick: () => { if (confirm(`Usunąć gracza „${p.name}”?`)) net.send('kick', { id: p.id }); } }, bzik(p.avatar), h('span', null, p.name))));
+      const li = have.get(p.id) ?? list.appendChild(h('li', { 'data-id': p.id }, h('button', { title: 'Kliknij, żeby usunąć', 'aria-label': `Usuń gracza ${p.name}`, onclick: () => kick(p) }, bzik(p.avatar), h('span', null, p.name))));
       li.classList.toggle('away', !p.connected);
       have.delete(p.id);
     }
@@ -73,7 +75,7 @@ export default async function host() {
   }
   const tiles = (s) => h('div', { class: 'answers host-answers' }, s.question.answers.map((a, i) => h('div', { class: `answer a${i}${'correct' in a ? (a.correct ? ' right' : ' wrong') : ''}` }, shape(i), h('span', null, a.text), s.votes && h('b', { class: 'votes' }, s.votes[i]))));
   function question(s) {
-    show(bar(s, btn('Pomiń czas', 'next'), quit()),
+    show(bar(s, next(s, 'Pomiń czas'), quit()),
       h('section', { class: 'ask-host' }, count(s), h('h1', null, s.question.text)),
       clock(s.endsIn, s.question.time * 1000, { onSecond: (n) => { if (n && n <= 5) sound.tick(); } }),
       h('p', { class: 'answered' }, `Odpowiedzi: ${s.answeredCount} z ${s.activeCount}`), tiles(s));
@@ -81,14 +83,14 @@ export default async function host() {
   function reveal(s) {
     sound.reveal();
     const max = Math.max(1, ...s.votes);
-    show(bar(s, btn('Dalej', 'next', 'btn-main'), quit()),
+    show(bar(s, next(s, 'Dalej', 'btn-main'), quit()),
       h('section', { class: 'ask-host' }, count(s), h('h1', null, s.question.text)),
       h('div', { class: 'chart', 'aria-hidden': 'true' }, s.votes.map((n, i) => h('div', { class: 'chart-col' }, h('b', null, n), h('span', { class: `a${i}${s.question.answers[i].correct ? '' : ' dim'}`, vars: { v: n / max } })))), tiles(s));
   }
   function ranking(s) {
     const top = s.players.slice(0, 7);
-    show(bar(s, btn('Następne pytanie', 'next', 'btn-main'), quit()), h('h1', { class: 'page-title' }, s.mode === 'przetrwanie' ? 'Kto jeszcze żyje?' : 'Ranking'),
-      h('ol', { class: 'rank' }, top.map((p, i) => h('li', { class: s.mode === 'przetrwanie' && !p.hearts ? 'out' : '' }, h('b', null, i + 1), bzik(p.avatar), h('strong', null, p.name), s.mode === 'przetrwanie' ? hearts(p.hearts) : [p.points > 0 && h('span', { class: 'gain' }, `+${num(p.points)}`), h('span', { class: 'stat' }, num(p.score))]))));
+    show(bar(s, next(s, 'Następne pytanie', 'btn-main'), quit()), h('h1', { class: 'page-title' }, s.mode === 'przetrwanie' ? 'Kto jeszcze żyje?' : 'Ranking'),
+      h('ol', { class: 'rank' }, top.map((p, i) => h('li', { class: s.mode === 'przetrwanie' && !p.hearts ? 'out' : '' }, h('b', null, i + 1), bzik(p.avatar), h('strong', null, nameTag(p)), s.mode === 'przetrwanie' ? hearts(p.hearts) : [p.points > 0 && h('span', { class: 'gain' }, `+${num(p.points)}`), h('span', { class: 'stat' }, num(p.score))]))));
   }
 
   // --- gra na czas: skarbiec, wyścig, fabryka ---
@@ -104,8 +106,8 @@ export default async function host() {
       let li = have.get(p.id);
       if (!li) {
         li = h('li', { 'data-id': p.id }, s.mode === 'wyscig'
-          ? [h('strong', null, p.name), h('span', { class: 'lane' }, h('span', { class: 'runner' }, bzik(p.avatar)))]
-          : [h('b'), bzik(p.avatar), h('strong', null, p.name), h('span', { class: 'gain' }), h('span', { class: 'stat' }, coin(), h('span', { class: 'sum' }))]);
+          ? [h('strong', null, nameTag(p)), h('span', { class: 'lane' }, h('span', { class: 'runner' }, bzik(p.avatar)))]
+          : [h('b'), bzik(p.avatar), h('strong', null, nameTag(p)), h('span', { class: 'gain' }), h('span', { class: 'stat' }, coin(), h('span', { class: 'sum' }))]);
       }
       have.delete(p.id);
       if (list.children[i] !== li) list.insertBefore(li, list.children[i] ?? null);

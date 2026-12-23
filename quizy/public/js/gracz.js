@@ -6,6 +6,7 @@ export default async function gracz(params) {
   const code = (params.get('kod') ?? '').replace(/\D/g, '').slice(0, 6);
   if (code.length !== 6) { location.replace('/'); return; }
   const KEY = `bzik-gracz-${code}`;
+  const LAST = 'bzik-ostatnia'; // miejsce w ostatniej grze: przetrwa zamknięcie karty
   let seat = JSON.parse(sessionStorage.getItem(KEY) ?? 'null');
   let net, screen = null, noticeSeen = null, avatar = Math.floor(Math.random() * AVATARS);
 
@@ -19,9 +20,16 @@ export default async function gracz(params) {
     scene('');
     let mine;
     const name = h('input', { class: 'name-input', maxlength: '16', autocomplete: 'off', placeholder: 'Twój nick', 'aria-label': 'Twój nick', required: true });
+    const old = JSON.parse(localStorage.getItem(LAST) ?? 'null');
+    const back = old?.code === code && h('button', { type: 'button', class: 'btn btn-big', onclick: () => {
+      seat = { id: old.id, token: old.token };
+      sessionStorage.setItem(KEY, JSON.stringify(seat));
+      mine?.stop();
+      net = connect(() => ({ t: 'back', code, ...seat }), handlers);
+    } }, `Wróć jako ${old.name}`);
     const err = h('p', { class: 'error', role: 'alert' });
     const btn = h('button', { class: 'btn btn-big' }, 'Wchodzę');
-    const form = h('form', { class: 'slab join' }, h('h1', null, 'Wybierz bzika'),
+    const form = h('form', { class: 'slab join' }, back, h('h1', null, 'Wybierz bzika'),
       h('fieldset', { class: 'avatars' }, h('legend', { class: 'sr' }, 'Postać'),
         Array.from({ length: AVATARS }, (_, i) => h('label', null, h('input', { type: 'radio', name: 'bzik', checked: i === avatar, onchange: () => { avatar = i; } }), bzik(i, true)))),
       name, err, btn);
@@ -40,8 +48,12 @@ export default async function gracz(params) {
   }
 
   const handlers = {
-    joined(m) { seat = { id: m.id, token: m.token }; sessionStorage.setItem(KEY, JSON.stringify(seat)); },
-    gone() { seat = null; sessionStorage.removeItem(KEY); screen = null; joinForm(); },
+    joined(m) {
+      seat = { id: m.id, token: m.token };
+      sessionStorage.setItem(KEY, JSON.stringify(seat));
+      localStorage.setItem(LAST, JSON.stringify({ code, ...seat, name: m.name }));
+    },
+    gone() { seat = null; sessionStorage.removeItem(KEY); localStorage.removeItem(LAST); screen = null; joinForm(); },
     closed, error: (m) => toast(m.text), state: (m) => draw(m.s),
   };
 

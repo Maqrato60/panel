@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { classicPoints, cleanName, INTRO_MS, rollLoot, Room, WRONG_LOCK_MS } from '../server/game.js';
+import { BLINK_MS, classicPoints, cleanName, INTRO_MS, rollLoot, Room, WRONG_LOCK_MS } from '../server/game.js';
 import { SAMPLES } from '../server/samples.js';
 import { cleanQuiz } from '../server/store.js';
 
@@ -87,6 +87,8 @@ test('klasyk: rozłączony gracz nie blokuje pytania', () => {
   w.room.start(); w.tick(INTRO_MS);
   w.room.answer(a.id, 0);
   w.room.disconnect(b.id);
+  assert.equal(w.room.phase, 'question', 'chwila na powrót');
+  w.tick(BLINK_MS);
   assert.equal(w.room.phase, 'reveal');
   assert.equal(w.room.reconnect(b.id, 'zły'), null);
   assert.equal(w.room.reconnect(b.id, b.token), b);
@@ -265,4 +267,27 @@ test('skarbiec: przy zerze złota mnożenie i strata dają 50', () => {
     w.room.choose(a.id, 0);
     assert.equal(a.score, 50);
   }
+});
+
+test('gracz, który wrócił od razu, może jeszcze odpowiedzieć', () => {
+  const w = world('przetrwanie');
+  const a = w.room.join('A', 0), b = w.room.join('B', 0);
+  w.room.start(); w.tick(INTRO_MS);
+  w.room.disconnect(b.id);
+  w.room.answer(a.id, 0);
+  w.tick(1000);
+  w.room.reconnect(b.id, b.token);
+  w.tick(BLINK_MS);
+  assert.equal(w.room.phase, 'question');
+  w.room.answer(b.id, 0);
+  assert.equal(b.hearts, 3);
+});
+
+test('podwójne kliknięcie „dalej” nie pomija ekranu', () => {
+  const w = world('klasyk');
+  w.room.join('A', 0);
+  w.room.start(); w.tick(INTRO_MS);
+  const seen = { phase: 'question', index: 0 };
+  w.room.next(seen); w.room.next(seen);
+  assert.equal(w.room.phase, 'reveal');
 });

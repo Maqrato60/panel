@@ -43,10 +43,12 @@ function limiter(max, windowMs) {
       if (!h || h.until <= Date.now()) hits.set(key, { n: 1, until: Date.now() + windowMs });
       else h.n++;
     },
+    undo(key) { const h = hits.get(key); if (h?.n) h.n--; },
   };
 }
 const loginFails = limiter(10, 10 * 60_000);
 const signups = limiter(10, 3600_000);
+const signupTries = limiter(40, 3600_000);
 const roomsMade = limiter(60, 3600_000);
 const badCodes = limiter(40, 60_000);
 
@@ -86,21 +88,25 @@ async function api(req, res, url) {
   }
   if (route === 'POST /api/konto') {
     const body = await readBody(req);
-    if (signups.blocked(ip)) return json(res, 429, { error: 'Za dużo nowych kont. Spróbuj za godzinę.' });
-    const s = await store.register(body.login, body.password);
+    if (signups.blocked(ip) || signupTries.blocked(ip)) return json(res, 429, { error: 'Za dużo nowych kont. Spróbuj za godzinę.' });
+    // Liczymy przed haszowaniem, żeby równoległe żądania nie ominęły limitu.
+    signupTries.hit(ip);
     signups.hit(ip);
-    return json(res, 200, { login: s.user.login }, cookie(req, s.token, 30 * 86400));
+    try {
+      const s = await store.register(body.login, body.password);
+      return json(res, 200, { login: s.user.login }, cookie(req, s.token, 30 * 86400));
+    } catch (e) {
+      signups.undo(ip);
+      throw e;
+    }
   }
   if (route === 'POST /api/logowanie') {
     const body = await readBody(req);
     if (loginFails.blocked(ip)) return json(res, 429, { error: 'Za dużo prób. Spróbuj za 10 minut.' });
-    try {
-      const s = await store.login(body.login, body.password);
-      return json(res, 200, { login: s.user.login }, cookie(req, s.token, 30 * 86400));
-    } catch (e) {
-      loginFails.hit(ip);
-      throw e;
-    }
+    loginFails.hit(ip);
+    const s = await store.login(body.login, body.password);
+    loginFails.undo(ip);
+    return json(res, 200, { login: s.user.login }, cookie(req, s.token, 30 * 86400));
   }
   if (route === 'POST /api/wylogowanie') {
     await readBody(req);
@@ -231,6 +237,8 @@ setInterval(() => {
 const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
 
 server.on('upgrade', (req, socket, head) => {
+  // Bez tego reset połączenia przy odmowie zakończyłby cały proces.
+  socket.on('error', () => {});
   let origin;
   try { origin = new URL(req.headers.origin).host; } catch { /* brak lub zły nagłówek */ }
   if (req.url !== '/ws' || origin !== req.headers.host) return socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
@@ -263,7 +271,7 @@ function handle(ws, msg) {
     } else if (msg.t === 'join') {
       const p = room.join(msg.name, msg.avatar);
       attachPlayer(ws, entry, p);
-      send(ws, { t: 'joined', id: p.id, token: p.token });
+      send(ws, { t: 'joined', id: p.id, token: p.token, name: p.name });
     } else if (msg.t === 'back') {
       const p = room.reconnect(String(msg.id), msg.token);
       if (!p) return send(ws, { t: 'gone' });
@@ -275,7 +283,7 @@ function handle(ws, msg) {
   const { room } = ws.entry;
   if (ws.isHost) {
     if (msg.t === 'start') room.start();
-    else if (msg.t === 'next') room.next();
+    else if (msg.t === 'next') room.next({ phase: msg.phase, index: msg.index });
     else if (msg.t === 'finish') room.finish();
     else if (msg.t === 'close') closeRoom(ws.entry, 'Prowadzący zakończył grę.');
     else if (msg.t === 'kick') {
