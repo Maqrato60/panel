@@ -1,0 +1,79 @@
+import { api, demo } from "./api.js";
+import { editorPage, emptyForm } from "./edytor.js";
+import { answersCount, astronaut, h, icon, show, themeClass, toast, when } from "./ui.js";
+import { fillPage } from "./wypelnianie.js";
+
+const root = document.getElementById("app");
+let leave = null;
+let turn = 0;
+
+async function route() {
+  const mine = ++turn;
+  const [, view, id] = location.hash.match(/^#(f|edycja|wyniki|opcje|podglad)-([a-z0-9-]+)$/) || [];
+  document.querySelectorAll("dialog").forEach((d) => d.close());
+  if (leave) {
+    const saved = await leave.save();
+    if (mine !== turn) return;
+    if (!saved) return history.replaceState(null, "", leave.hash); // zostajemy, żeby nie zgubić zmian
+    leave.close();
+    leave = null;
+  }
+  try {
+    if (view === "f") {
+      const form = await api.get(id);
+      if (mine === turn) fillPage(root, form);
+    } else {
+      const me = await api.me();
+      if (mine !== turn) return;
+      if (!me.owner) return loginPage();
+      if (!view) await homePage(mine);
+      else {
+        const form = await api.get(id);
+        if (mine !== turn) return;
+        if (view === "podglad") fillPage(root, form, { preview: true, back: "#edycja-" + id });
+        else leave = editorPage(root, form, view, me);
+      }
+    }
+    if (mine === turn) scrollTo(0, 0);
+  } catch (err) {
+    if (mine !== turn) return;
+    show(root, h("main", { class: "empty" }, h("h1", {}, err.status === 404 ? "Nie ma takiego formularza" : "Nie udało się otworzyć strony"),
+      h("p", {}, err.status === 404 ? "Mógł zostać usunięty albo link jest niepełny. Poproś o niego jeszcze raz." : err.message),
+      h("button", { onclick: route }, "Spróbuj ponownie")));
+  }
+}
+
+function loginPage() {
+  document.title = "Formularze";
+  const key = h("input", { id: "key", type: "password", autocomplete: "current-password" });
+  show(root, h("main", { class: "empty" }, h("h1", {}, "Panel organizatora"),
+    h("p", {}, "Ta część jest dla osoby, która prowadzi formularze. Jeśli chcesz tylko coś wypełnić, otwórz link, który dostajesz od organizatora."),
+    h("form", { onsubmit: async (e) => {
+      e.preventDefault();
+      try { await api.login(key.value); route(); } catch (err) { toast(err.message); key.select(); }
+    } }, h("label", {}, "Klucz z pliku klucz.txt", key), h("button", { type: "submit" }, "Otwórz panel"))));
+}
+
+async function create() {
+  try {
+    const form = await api.create(emptyForm());
+    location.hash = "edycja-" + form.id;
+  } catch (err) { toast(err.message); }
+}
+
+async function homePage(mine) {
+  const forms = await api.list();
+  if (mine !== turn) return;
+  document.title = "Formularze";
+  show(root, h("header", { class: "home-head" }, h("div", {}, h("h1", {}, "Formularze"), h("button", { onclick: create }, icon("plus"), "Nowy formularz"))),
+    demo && h("p", { class: "preview-bar" }, "Wersja pokazowa z przykładowymi odpowiedziami. Twoje zmiany zostają w tej przeglądarce."),
+    h("main", { class: "home" }, forms.length ? h("ul", {}, forms.map((f) => h("li", {},
+      h("a", { href: "#edycja-" + f.id },
+        h("span", { class: "swatch " + themeClass(f.theme) }, f.theme === "statek" && astronaut("Czerwony")),
+        h("span", { class: "what" }, h("strong", {}, f.title || "Formularz bez tytułu"), h("span", {}, "Zmieniony " + when(f.updated) + (f.accepting ? "" : ", zamknięty")))),
+      h("a", { class: "count", href: "#wyniki-" + f.id }, answersCount(f.responses)))))
+      : h("div", { class: "empty" }, h("h2", {}, "Nie masz jeszcze formularzy"), h("p", {}, "Kliknij „Nowy formularz” i dodaj pierwsze pytanie."))));
+}
+
+addEventListener("hashchange", route);
+route();

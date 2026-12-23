@@ -1,0 +1,5 @@
+target/
+dane/
+.idea/
+*.iml
+/formularze.jar

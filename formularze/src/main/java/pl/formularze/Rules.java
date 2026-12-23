@@ -1,0 +1,163 @@
+package pl.formularze;
+
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** Zasady: jak wygląda poprawny formularz i poprawna odpowiedź. Serwer nie ufa przeglądarce. */
+final class Rules {
+    static final class Invalid extends RuntimeException {
+        final Map<String, Object> fields;
+
+        Invalid(String message) { this(message, Map.of()); }
+
+        Invalid(String message, Map<String, Object> fields) {
+            super(message);
+            this.fields = fields;
+        }
+    }
+
+    static final Set<String> TYPES = Set.of("short", "long", "single", "multi", "select", "color", "scale", "date", "time");
+    static final Set<String> CHOICES = Set.of("single", "multi", "select", "color");
+    static final int MAX_QUESTIONS = 100;
+    static final int MAX_OPTIONS = 30;
+    static final int MAX_OPTION = 200;
+
+    private Rules() { }
+
+    static Map<String, Object> cleanForm(Map<String, Object> in) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("title", text(in.get("title"), 200));
+        out.put("description", text(in.get("description"), 4000));
+        String theme = text(in.get("theme"), 20);
+        out.put("theme", theme.matches("[a-z]{1,20}") ? theme : "slonce");
+        out.put("accepting", !Boolean.FALSE.equals(in.get("accepting")));
+        out.put("confirmation", text(in.get("confirmation"), 1000));
+
+        List<Object> questions = new ArrayList<>();
+        Set<String> ids = new HashSet<>();
+        for (Object o : list(in.get("questions"))) {
+            if (!(o instanceof Map<?, ?> q)) throw new Invalid("Pytanie ma zły format.");
+            String id = text(q.get("id"), 40);
+            if (!id.matches("[a-z0-9-]{1,40}") || !ids.add(id)) throw new Invalid("Pytanie ma zły lub powtórzony identyfikator.");
+            questions.add(cleanQuestion(id, q));
+        }
+        if (questions.size() > MAX_QUESTIONS) throw new Invalid("Formularz może mieć najwyżej " + MAX_QUESTIONS + " pytań.");
+        out.put("questions", questions);
+        return out;
+    }
+
+    private static Map<String, Object> cleanQuestion(String id, Map<?, ?> q) {
+        String type = text(q.get("type"), 20);
+        if (!TYPES.contains(type)) throw new Invalid("Nieznany rodzaj pytania.");
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("id", id);
+        out.put("type", type);
+        out.put("title", text(q.get("title"), 500));
+        out.put("help", text(q.get("help"), 1000));
+        out.put("required", Boolean.TRUE.equals(q.get("required")));
+        if (CHOICES.contains(type)) {
+            Set<Object> options = new LinkedHashSet<>();
+            for (Object o : list(q.get("options"))) {
+                String option = text(o, MAX_OPTION).strip();
+                if (!option.isEmpty()) options.add(option);
+            }
+            if (options.size() > MAX_OPTIONS) throw new Invalid("Pytanie może mieć najwyżej " + MAX_OPTIONS + " odpowiedzi.");
+            // Bez żadnej opcji wymaganego pytania nie dałoby się wypełnić.
+            if (options.isEmpty()) options.add(type.equals("color") ? "Czerwony" : "Odpowiedź 1");
+            out.put("options", new ArrayList<>(options));
+            out.put("other", Boolean.TRUE.equals(q.get("other")) && (type.equals("single") || type.equals("multi")));
+        }
+        if (type.equals("scale")) {
+            out.put("min", q.get("min") instanceof Long n && n == 0 ? 0L : 1L);
+            out.put("max", q.get("max") instanceof Long n ? Math.max(2, Math.min(10, n)) : 5L);
+            out.put("minLabel", text(q.get("minLabel"), 60));
+            out.put("maxLabel", text(q.get("maxLabel"), 60));
+        }
+        return out;
+    }
+
+    /** Zwraca oczyszczone odpowiedzi albo rzuca Invalid z opisem błędu przy każdym pytaniu. */
+    static Map<String, Object> cleanAnswers(Map<String, Object> form, Map<?, ?> in) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        Map<String, Object> errors = new LinkedHashMap<>();
+        for (Object o : list(form.get("questions"))) {
+            Map<?, ?> q = (Map<?, ?>) o;
+            String id = (String) q.get("id");
+            try {
+                Object answer = cleanAnswer(q, in.get(id));
+                if (answer != null) out.put(id, answer);
+                else if (Boolean.TRUE.equals(q.get("required"))) errors.put(id, "To pytanie jest wymagane.");
+            } catch (Invalid e) {
+                errors.put(id, e.getMessage());
+            }
+        }
+        if (!errors.isEmpty()) throw new Invalid("Popraw zaznaczone pytania.", errors);
+        if (out.isEmpty()) throw new Invalid("Odpowiedz na co najmniej jedno pytanie.");
+        return out;
+    }
+
+    private static Object cleanAnswer(Map<?, ?> q, Object raw) {
+        String type = (String) q.get("type");
+        if (raw == null) return null;
+        switch (type) {
+            case "multi": {
+                Set<Object> picked = new LinkedHashSet<>();
+                for (Object o : list(raw)) {
+                    String option = option(q, o);
+                    if (option != null) picked.add(option);
+                }
+                long own = picked.stream().filter(p -> !list(q.get("options")).contains(p)).count();
+                if (own > 1) throw new Invalid("Wpisz tylko jedną własną odpowiedź.");
+                return picked.isEmpty() ? null : new ArrayList<>(picked);
+            }
+            case "single", "select", "color":
+                return option(q, raw);
+            case "scale": {
+                if (raw instanceof Long n && n >= (Long) q.get("min") && n <= (Long) q.get("max")) return n;
+                throw new Invalid("Wybierz liczbę ze skali.");
+            }
+            default: {
+                String value = limited(raw, type.equals("long") ? 5000 : 500);
+                if (value.isEmpty()) return null;
+                try {
+                    if (type.equals("date")) return LocalDate.parse(value).toString();
+                    if (type.equals("time")) return LocalTime.parse(value).toString();
+                } catch (DateTimeParseException e) {
+                    throw new Invalid(type.equals("date") ? "Podaj poprawną datę." : "Podaj poprawną godzinę.");
+                }
+                return value;
+            }
+        }
+    }
+
+    private static String option(Map<?, ?> q, Object raw) {
+        String value = limited(raw, MAX_OPTION);
+        if (value.isEmpty()) return null;
+        if (list(q.get("options")).contains(value) || Boolean.TRUE.equals(q.get("other"))) return value;
+        throw new Invalid("Tej odpowiedzi nie ma już na liście. Wybierz inną.");
+    }
+
+    private static String limited(Object raw, int max) {
+        if (!(raw instanceof String s)) throw new Invalid("Odpowiedź ma zły format.");
+        s = s.strip();
+        if (s.length() > max) throw new Invalid("Skróć odpowiedź do " + max + " znaków.");
+        return s;
+    }
+
+    static List<?> list(Object o) {
+        return o instanceof List<?> l ? l : List.of();
+    }
+
+    private static String text(Object o, int max) {
+        if (!(o instanceof String s)) return "";
+        return s.length() > max ? s.substring(0, max) : s;
+    }
+}

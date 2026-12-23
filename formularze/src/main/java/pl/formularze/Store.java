@@ -1,0 +1,203 @@
+package pl.formularze;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+
+/** Trzyma formularze i odpowiedzi w zwykłych plikach w folderze „dane”. */
+final class Store {
+    static final int MAX_RESPONSES = 10_000;
+    /** Zebrane odpowiedzi są też w pamięci, więc ich rozmiar musi mieć granicę. */
+    static final long MAX_RESPONSES_BYTES = 20L * 1024 * 1024;
+    private static final String ID = "[a-z0-9-]{3,40}";
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private final Path formsDir;
+    private final Path responsesDir;
+    private final Map<String, Map<String, Object>> forms = new LinkedHashMap<>();
+    private final Map<String, List<Map<String, Object>>> responses = new LinkedHashMap<>();
+
+    Store(Path root, Map<String, Object> starter) throws IOException {
+        formsDir = root.resolve("formularze");
+        responsesDir = root.resolve("odpowiedzi");
+        boolean firstRun = !Files.exists(formsDir);
+        Files.createDirectories(formsDir);
+        Files.createDirectories(responsesDir);
+        if (firstRun && starter != null) save((String) starter.get("id"), starter);
+        load();
+    }
+
+    private void load() throws IOException {
+        List<Path> files;
+        try (Stream<Path> s = Files.list(formsDir)) {
+            files = s.filter(p -> p.getFileName().toString().endsWith(".json")).toList();
+        }
+        for (Path file : files) {
+            String id = file.getFileName().toString().replaceFirst("\\.json$", "");
+            if (!id.matches(ID)) continue;
+            try {
+                Map<String, Object> form = Json.parseObject(read(file));
+                form.put("id", id);
+                forms.put(id, form);
+            } catch (Json.BadJson e) {
+                System.err.println("Pomijam uszkodzony plik " + file + ": " + e.getMessage());
+                continue;
+            }
+            List<Map<String, Object>> list = new ArrayList<>();
+            Path answers = responsesFile(id);
+            if (Files.exists(answers)) {
+                String text = read(answers);
+                // Urwany ostatni wiersz nie może skleić się z następną odpowiedzią.
+                if (!text.isEmpty() && !text.endsWith("\n")) Files.writeString(answers, "\n", StandardOpenOption.APPEND);
+                for (String line : text.split("\n")) {
+                    if (line.isBlank()) continue;
+                    try {
+                        list.add(Json.parseObject(line));
+                    } catch (Json.BadJson e) {
+                        System.err.println("Pomijam uszkodzoną odpowiedź w " + answers);
+                    }
+                }
+            }
+            responses.put(id, list);
+        }
+    }
+
+    /** Uszkodzone znaki zamienia na „�”, zamiast zatrzymywać cały program. */
+    private static String read(Path file) throws IOException {
+        return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+    }
+
+    synchronized List<Object> list() {
+        List<Object> out = new ArrayList<>();
+        forms.values().stream()
+                .sorted(Comparator.comparing((Map<String, Object> f) -> String.valueOf(f.get("updated"))).reversed())
+                .forEach(f -> {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    for (String key : List.of("id", "title", "theme", "accepting", "updated")) row.put(key, f.get(key));
+                    row.put("responses", (long) responses.get(f.get("id")).size());
+                    out.add(row);
+                });
+        return out;
+    }
+
+    synchronized Map<String, Object> get(String id) {
+        return forms.get(id);
+    }
+
+    synchronized Map<String, Object> create(Map<String, Object> input) {
+        String id = randomId(10);
+        Map<String, Object> form = stamped(id, Rules.cleanForm(input));
+        responses.put(id, new ArrayList<>());
+        save(id, form);
+        return form;
+    }
+
+    synchronized Map<String, Object> update(String id, Map<String, Object> input) {
+        if (!forms.containsKey(id)) return null;
+        Map<String, Object> form = stamped(id, Rules.cleanForm(input));
+        save(id, form);
+        return form;
+    }
+
+    synchronized boolean delete(String id) {
+        if (!forms.containsKey(id)) return false;
+        try {
+            Files.deleteIfExists(formFile(id));
+            Files.deleteIfExists(responsesFile(id));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        forms.remove(id);
+        responses.remove(id);
+        return true;
+    }
+
+    synchronized List<Object> responses(String id) {
+        return forms.containsKey(id) ? new ArrayList<>(responses.get(id)) : null;
+    }
+
+    /** Bilet to losowy numer nadany przez stronę: ponowna próba po zerwanym połączeniu nie zapisze się drugi raz. */
+    synchronized boolean respond(String id, Map<?, ?> answers, Object ticket) {
+        Map<String, Object> form = forms.get(id);
+        if (form == null) return false;
+        if (!Boolean.TRUE.equals(form.get("accepting"))) throw new Rules.Invalid("Ten formularz nie przyjmuje już odpowiedzi.");
+        List<Map<String, Object>> list = responses.get(id);
+        boolean hasTicket = ticket instanceof String t && t.matches("[a-z0-9-]{8,40}");
+        if (hasTicket && list.stream().anyMatch(r -> ticket.equals(r.get("ticket")))) return true;
+        if (list.size() >= MAX_RESPONSES || responsesFile(id).toFile().length() > MAX_RESPONSES_BYTES) throw new Rules.Invalid("Ten formularz zebrał już maksymalną liczbę odpowiedzi.");
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("id", randomId(12));
+        if (hasTicket) response.put("ticket", ticket);
+        response.put("sent", Instant.now().toString());
+        response.put("answers", Rules.cleanAnswers(form, answers));
+        try {
+            Files.writeString(responsesFile(id), Json.write(response) + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        list.add(response);
+        return true;
+    }
+
+    synchronized boolean deleteResponse(String id, String responseId) {
+        if (!forms.containsKey(id)) return false;
+        List<Map<String, Object>> left = new ArrayList<>(responses.get(id));
+        if (!left.removeIf(r -> responseId.equals(r.get("id")))) return false;
+        StringBuilder b = new StringBuilder();
+        for (Map<String, Object> r : left) b.append(Json.write(r)).append('\n');
+        replace(responsesFile(id), b.toString());
+        responses.put(id, left);
+        return true;
+    }
+
+    private static Map<String, Object> stamped(String id, Map<String, Object> clean) {
+        Map<String, Object> form = new LinkedHashMap<>();
+        form.put("id", id);
+        form.putAll(clean);
+        form.put("updated", Instant.now().toString());
+        return form;
+    }
+
+    private void save(String id, Map<String, Object> form) {
+        replace(formFile(id), Json.write(form));
+        forms.put(id, form);
+    }
+
+    /** Najpierw plik tymczasowy, potem podmiana, żeby przerwany zapis nie zniszczył danych. */
+    private static void replace(Path file, String content) {
+        try {
+            Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+            Files.writeString(tmp, content);
+            try {
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private Path formFile(String id) { return formsDir.resolve(id + ".json"); }
+
+    private Path responsesFile(String id) { return responsesDir.resolve(id + ".jsonl"); }
+
+    static String randomId(int length) {
+        StringBuilder b = new StringBuilder();
+        for (int k = 0; k < length; k++) b.append(Character.forDigit(RANDOM.nextInt(36), 36));
+        return b.toString();
+    }
+}

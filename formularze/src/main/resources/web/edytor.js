@@ -1,0 +1,226 @@
+import { api, demo } from "./api.js";
+import { COLORS, astronaut, confirmDialog, copy, dialog, h, icon, show, THEMES, themeClass, toast } from "./ui.js";
+import { resultsPanel } from "./wyniki.js";
+
+const TYPES = {
+  short: "Krótka odpowiedź", long: "Dłuższy tekst", single: "Jedna odpowiedź", multi: "Kilka odpowiedzi",
+  select: "Lista rozwijana", color: "Kolor postaci", scale: "Skala", date: "Data", time: "Godzina",
+};
+const newId = () => "p" + Math.random().toString(36).slice(2, 10);
+
+export const emptyForm = () => ({
+  title: "", description: "", theme: "slonce", accepting: true, confirmation: "Dzięki, Twoja odpowiedź została zapisana.",
+  questions: [{ id: newId(), type: "single", title: "", help: "", required: false, options: ["Odpowiedź 1"], other: false }],
+});
+
+function convert(q, type) {
+  const out = { id: q.id, type, title: q.title, help: q.help, required: q.required };
+  if (type === "color") out.options = Object.keys(COLORS).slice(0, 12);
+  else if (["single", "multi", "select"].includes(type)) {
+    out.options = q.options?.length && q.type !== "color" ? q.options : ["Odpowiedź 1"];
+    out.other = !!q.other && type !== "select";
+  }
+  if (type === "scale") Object.assign(out, { min: 1, max: 5, minLabel: "", maxLabel: "" });
+  return out;
+}
+
+export function editorPage(root, form, tab, me) {
+  let active = form.questions[0]?.id;
+  let timer, inflight = null, dirty = false;
+  const remembered = new Map();
+  const status = h("span", { class: "status", role: "status" }, "Zapisano");
+  const name = h("span", { class: "name" });
+  const body = h("main", { class: "editor" });
+
+  function changed() {
+    dirty = true;
+    status.textContent = "Zapisuję…";
+    name.textContent = form.title || "Formularz bez tytułu";
+    clearTimeout(timer);
+    timer = setTimeout(save, 500);
+  }
+
+  // Zwraca true dopiero wtedy, gdy na serwerze jest najnowsza wersja.
+  function save() {
+    clearTimeout(timer);
+    inflight ??= push().finally(() => { inflight = null; });
+    return inflight;
+  }
+
+  async function push() {
+    while (dirty) {
+      dirty = false;
+      try {
+        await api.update(form.id, form);
+      } catch (err) {
+        if (err.status === 404) { toast("Ten formularz został usunięty."); return true; }
+        dirty = true;
+        status.textContent = "Nie zapisano";
+        toast(err.message, "Spróbuj ponownie", save);
+        return false;
+      }
+    }
+    status.textContent = "Zapisano";
+    return true;
+  }
+
+  // Zmiana rodzaju pytania nie kasuje opcji: wracają po powrocie do poprzedniego rodzaju.
+  function changeType(q, type) {
+    const past = remembered.get(q.id) || {};
+    if (q.options) past[q.type === "color" ? "color" : "list"] = { options: q.options, other: q.other };
+    if (q.type === "scale") past.scale = { min: q.min, max: q.max, minLabel: q.minLabel, maxLabel: q.maxLabel };
+    remembered.set(q.id, past);
+    const next = convert(q, type);
+    const old = past[type === "color" || type === "scale" ? type : next.options ? "list" : ""];
+    if (old) Object.assign(next, structuredClone(old));
+    if (type === "select" || type === "color") next.other = false;
+    return next;
+  }
+
+  const warn = (e) => { if (dirty || inflight) { save(); e.preventDefault(); } };
+  addEventListener("beforeunload", warn);
+
+  const tabs = { edycja: "Pytania", wyniki: "Odpowiedzi", opcje: "Opcje" };
+  const nav = h("nav", { "aria-label": "Części formularza" }, Object.entries(tabs).map(([key, label]) =>
+    h("a", { href: `#${key}-${form.id}`, "aria-current": key === tab && "page" }, label)));
+
+  name.textContent = form.title || "Formularz bez tytułu";
+  document.title = `${form.title || "Formularz bez tytułu"} – Formularze`;
+  show(root, h("header", { class: "bar" },
+    h("a", { class: "square", href: "#start", "aria-label": "Wszystkie formularze" }, icon("back")), name, status, nav,
+    h("div", { class: "actions" }, h("a", { class: "button quiet", href: "#podglad-" + form.id }, "Podgląd"),
+      h("button", { onclick: () => shareDialog(form, me) }, "Udostępnij"))), body);
+
+  if (tab === "wyniki") resultsPanel(body, form);
+  else if (tab === "opcje") settings();
+  else questions();
+
+  return { hash: `#${tab}-${form.id}`, save, close: () => removeEventListener("beforeunload", warn) };
+
+  function questions(focus) {
+    show(body, h("section", { class: "head " + themeClass(form.theme) },
+      h("textarea", { class: "title", rows: 1, id: "form-title", "aria-label": "Tytuł formularza", placeholder: "Tytuł formularza", maxlength: 200, value: form.title, oninput: (e) => { form.title = e.target.value.replace(/\s*\n\s*/g, " "); if (form.title !== e.target.value) e.target.value = form.title; changed(); } }),
+      h("textarea", { id: "form-description", "aria-label": "Opis formularza", placeholder: "Opis: po co jest ten formularz i co stanie się z odpowiedziami", rows: 2, maxlength: 4000, value: form.description, oninput: (e) => { form.description = e.target.value; changed(); } })),
+    h("ol", { class: "questions" }, form.questions.map((q, k) => h("li", {}, q.id === active ? card(q, k) : closed(q)))),
+    h("button", { class: "add", onclick: () => insert(form.questions.length, convert({ id: newId(), title: "", help: "", required: false }, "single")) }, icon("plus"), "Dodaj pytanie"));
+    if (focus) body.querySelector(focus)?.focus();
+  }
+
+  function insert(at, q) {
+    if (form.questions.length >= 100) return toast("Formularz może mieć najwyżej 100 pytań.");
+    form.questions.splice(at, 0, q);
+    active = q.id;
+    changed();
+    questions("#title-" + q.id);
+    body.querySelector(".card")?.scrollIntoView({ block: "nearest" });
+  }
+
+  function closed(q) {
+    return h("button", { class: "closed-card", id: "open-" + q.id, onclick: () => { active = q.id; questions("#title-" + q.id); } },
+      h("strong", {}, q.title || "Pytanie bez treści"),
+      h("span", {}, TYPES[q.type] + (q.required ? ", wymagane" : "")),
+      q.options && h("span", { class: "peek" }, q.options.join(", ") + (q.other ? ", Inna" : "")));
+  }
+
+  function card(q, k) {
+    const bind = (key) => ({ value: q[key] || "", oninput: (e) => { q[key] = e.target.value; changed(); } });
+    const move = (to, button) => {
+      form.questions.splice(k, 1);
+      form.questions.splice(to, 0, q);
+      changed();
+      questions();
+      const target = body.querySelector(button);
+      (target?.disabled ? body.querySelector("#title-" + q.id) : target)?.focus();
+    };
+    return h("section", { class: "card" },
+      h("div", { class: "split" },
+        h("label", {}, "Pytanie", h("input", { id: "title-" + q.id, maxlength: 500, ...bind("title") })),
+        h("label", {}, "Rodzaj", h("select", { id: "type-" + q.id, onchange: (e) => { form.questions[k] = changeType(q, e.target.value); changed(); questions("#type-" + q.id); } },
+          Object.entries(TYPES).map(([key, label]) => h("option", { value: key, selected: key === q.type }, label))))),
+      h("label", {}, "Podpowiedź (niewymagana)", h("input", { id: "help-" + q.id, maxlength: 1000, ...bind("help") })),
+      q.type === "color" ? suits(q) : q.options ? options(q) : null,
+      q.type === "scale" && h("div", { class: "scale-setup" },
+        h("label", {}, "Od", h("select", { onchange: (e) => { q.min = +e.target.value; changed(); } }, [0, 1].map((n) => h("option", { value: n, selected: n === q.min }, n)))),
+        h("label", {}, "Do", h("select", { onchange: (e) => { q.max = +e.target.value; changed(); } }, [2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => h("option", { value: n, selected: n === q.max }, n)))),
+        h("label", {}, "Opis początku", h("input", { maxlength: 60, ...bind("minLabel") })),
+        h("label", {}, "Opis końca", h("input", { maxlength: 60, ...bind("maxLabel") }))),
+      h("footer", {},
+        h("label", { class: "check" }, h("input", { type: "checkbox", checked: q.required, onchange: (e) => { q.required = e.target.checked; changed(); } }), "Wymagane"),
+        h("div", { class: "tools" },
+          h("button", { class: "square up", "aria-label": "Przesuń wyżej", disabled: k === 0, onclick: () => move(k - 1, ".up") }, icon("up")),
+          h("button", { class: "square down", "aria-label": "Przesuń niżej", disabled: k === form.questions.length - 1, onclick: () => move(k + 1, ".down") }, icon("down")),
+          h("button", { class: "square", "aria-label": "Powiel pytanie", onclick: () => insert(k + 1, { ...structuredClone(q), id: newId() }) }, icon("copy")),
+          h("button", { class: "square", "aria-label": "Usuń pytanie", onclick: () => {
+            form.questions.splice(k, 1);
+            active = form.questions[Math.min(k, form.questions.length - 1)]?.id;
+            changed();
+            questions();
+            toast("Pytanie usunięte", "Cofnij", () => { if (body.isConnected && tab === "edycja") insert(Math.min(k, form.questions.length), q); });
+          } }, icon("trash")))));
+  }
+
+  function options(q) {
+    const box = h("div", { class: "options" });
+    const draw = (focus) => {
+      show(box, h("span", { class: "caption" }, "Odpowiedzi do wyboru"), q.options.map((o, k) => h("div", { class: "option" },
+        h("input", {
+          value: o, maxlength: 200, "aria-label": `Odpowiedź ${k + 1}`, oninput: (e) => { q.options[k] = e.target.value; changed(); },
+          onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); addOption(k + 1); } },
+        }),
+        h("button", { class: "square", "aria-label": `Usuń odpowiedź ${k + 1}`, disabled: q.options.length < 2, onclick: () => { q.options.splice(k, 1); changed(); draw(Math.max(0, k - 1)); } }, icon("close")))),
+      h("button", { class: "quiet small", disabled: q.options.length >= 30, onclick: () => addOption(q.options.length) }, "Dodaj odpowiedź"),
+      q.type !== "select" && h("label", { class: "check" }, h("input", { type: "checkbox", checked: q.other, onchange: (e) => { q.other = e.target.checked; changed(); } }), "Pozwól wpisać własną odpowiedź"));
+      if (focus != null) box.querySelectorAll(".option input")[focus]?.select();
+    };
+    const addOption = (at) => {
+      if (q.options.length >= 30) return;
+      let n = q.options.length + 1;
+      while (q.options.includes("Odpowiedź " + n)) n++;
+      q.options.splice(at, 0, "Odpowiedź " + n);
+      changed();
+      draw(at);
+    };
+    draw();
+    return box;
+  }
+
+  function suits(q) {
+    return h("fieldset", { class: "suits pick" }, h("legend", { class: "caption" }, "Kolory do wyboru"), Object.keys(COLORS).map((c) => h("label", {},
+      h("input", { type: "checkbox", checked: q.options.includes(c), onchange: (e) => {
+        const next = Object.keys(COLORS).filter((o) => (o === c ? e.target.checked : q.options.includes(o)));
+        if (!next.length) { e.target.checked = true; return toast("Zostaw co najmniej jeden kolor."); }
+        q.options = next;
+        changed();
+      } }), astronaut(c), h("span", {}, c))));
+  }
+
+  function settings() {
+    show(body, h("div", { class: "settings" },
+      h("fieldset", { class: "themes" }, h("legend", {}, "Wygląd"), Object.entries(THEMES).map(([key, label]) => h("label", { class: themeClass(key) },
+        h("input", { type: "radio", name: "theme", checked: form.theme === key, onchange: () => { form.theme = key; changed(); } }),
+        h("span", { class: "swatch" }, key === "statek" && astronaut("Czerwony")), h("span", {}, label)))),
+      h("section", {}, h("h2", {}, "Przyjmowanie odpowiedzi"),
+        h("label", { class: "check" }, h("input", { type: "checkbox", checked: form.accepting, onchange: (e) => { form.accepting = e.target.checked; changed(); } }), "Formularz przyjmuje odpowiedzi"),
+        h("p", { class: "help" }, "Po wyłączeniu osoby z linkiem zobaczą informację, że formularz jest zamknięty.")),
+      h("section", {}, h("h2", {}, "Po wysłaniu"),
+        h("label", {}, "Wiadomość dla osoby, która wypełniła formularz", h("textarea", { rows: 3, maxlength: 1000, value: form.confirmation, oninput: (e) => { form.confirmation = e.target.value; changed(); } }))),
+      h("section", {}, h("h2", {}, "Usuwanie"), h("p", { class: "help" }, "Znikną też wszystkie zebrane odpowiedzi. Tego nie da się cofnąć."),
+        h("button", { class: "danger", onclick: () => confirmDialog("Usunąć ten formularz?", "Znikną też wszystkie zebrane odpowiedzi. Tego nie da się cofnąć.", "Usuń formularz", async () => {
+          clearTimeout(timer);
+          dirty = false;
+          try { await api.remove(form.id); toast("Formularz usunięty"); location.hash = "start"; } catch (err) { toast(err.message); }
+        }) }, "Usuń formularz"))));
+  }
+}
+
+export function shareDialog(form, me) {
+  const isLocal = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+  const link = demo ? "" : `${isLocal ? me.lan : location.origin}/#f-${form.id}`;
+  if (demo) {
+    return dialog("Udostępnij", h("p", {}, "To wersja pokazowa, więc odpowiedzi innych osób nie trafią do Ciebie. Link do wysłania dostaniesz po uruchomieniu programu na komputerze."));
+  }
+  dialog("Udostępnij", !form.accepting && h("p", { class: "note" }, "Ten formularz jest teraz zamknięty. Włącz przyjmowanie odpowiedzi w Opcjach."),
+    h("label", {}, "Link do wypełnienia", h("input", { readonly: true, value: link, onfocus: (e) => e.target.select() })),
+    h("div", { class: "row" }, h("button", { onclick: () => copy(link, "Link skopiowany") }, "Kopiuj link")),
+    isLocal && h("p", { class: "help" }, "Link działa u osób w tej samej sieci Wi-Fi, dopóki program jest włączony na tym komputerze."));
+}

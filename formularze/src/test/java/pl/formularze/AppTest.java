@@ -1,0 +1,156 @@
+package pl.formularze;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class AppTest {
+    private static final String KEY = "tajnykluczdotestow123";
+    private static final String GOOD = "{\"answers\":{\"nick\":\"Zażółć 🚀\",\"kolor\":\"Zielony\",\"sprzet\":\"Komputer\","
+            + "\"dni\":[\"Sobota wieczorem\",\"Środa\"],\"poziom\":4,\"rozmowa\":\"Tylko czat w grze\",\"zasady\":[\"Gram według tych zasad\"]}}";
+
+    @TempDir Path dir;
+    private App app;
+    private final HttpClient http = HttpClient.newHttpClient();
+
+    private Store store() throws Exception {
+        try (InputStream in = App.class.getResourceAsStream("/web/among-us.json")) {
+            return new Store(dir, Json.parseObject(new String(in.readAllBytes(), StandardCharsets.UTF_8)));
+        }
+    }
+
+    @BeforeEach void start() throws Exception { app = new App(store(), KEY, "", 0, ""); }
+
+    @AfterEach void stop() { app.stop(); }
+
+    private HttpResponse<String> call(String method, String path, String body, boolean owner) throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://localhost:" + app.port() + path))
+                .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
+        if (body != null) b.header("Content-Type", "application/json");
+        if (owner) b.header("Cookie", "klucz=" + KEY);
+        return http.send(b.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test void jsonRoundTrip() {
+        String text = "{\"a\":[1,-2.5,true,null,\"\\\"\\n\\\\ ąę\"],\"b\":{}}";
+        assertEquals(text, Json.write(Json.parse(text)));
+        for (String bad : List.of("", "{", "[1,]", "{\"a\"}", "tru", "\"\\u12G4\"", "1 2", "-", "[".repeat(100))) {
+            assertThrows(Json.BadJson.class, () -> Json.parse(bad), bad);
+        }
+    }
+
+    @Test void strangerCanOnlyFillIn() throws Exception {
+        assertEquals(200, call("GET", "/api/forms/among-us", null, false).statusCode());
+        assertEquals(200, call("POST", "/api/forms/among-us/responses", GOOD, false).statusCode());
+        assertEquals(401, call("GET", "/api/forms", null, false).statusCode());
+        assertEquals(401, call("POST", "/api/forms", "{}", false).statusCode());
+        assertEquals(401, call("PUT", "/api/forms/among-us", "{}", false).statusCode());
+        assertEquals(401, call("DELETE", "/api/forms/among-us", null, false).statusCode());
+        assertEquals(401, call("GET", "/api/forms/among-us/responses", null, false).statusCode());
+        assertEquals(401, call("DELETE", "/api/forms/among-us/responses/x", null, false).statusCode());
+        assertEquals(401, call("POST", "/api/login", "{\"key\":\"zly\"}", false).statusCode());
+    }
+
+    @Test void answersSurviveRestartAndCanBeDeleted() throws Exception {
+        call("POST", "/api/forms/among-us/responses", GOOD, false);
+        List<Object> saved = store().responses("among-us");
+        assertEquals(1, saved.size());
+        Map<?, ?> response = (Map<?, ?>) saved.get(0);
+        assertEquals("Zażółć 🚀", ((Map<?, ?>) response.get("answers")).get("nick"));
+        assertEquals(200, call("DELETE", "/api/forms/among-us/responses/" + response.get("id"), null, true).statusCode());
+        assertEquals(0, store().responses("among-us").size());
+    }
+
+    @Test void badAnswersAreRejected() throws Exception {
+        String url = "/api/forms/among-us/responses";
+        HttpResponse<String> empty = call("POST", url, "{\"answers\":{}}", false);
+        assertEquals(400, empty.statusCode());
+        assertTrue(empty.body().contains("\"nick\":\"To pytanie jest wymagane.\""));
+        assertEquals(400, call("POST", url, GOOD.replace("Zielony", "Tęczowy"), false).statusCode());
+        assertEquals(400, call("POST", url, GOOD.replace(":4", ":9"), false).statusCode());
+        assertEquals(400, call("POST", url, GOOD.replace("[\"Sobota wieczorem\",\"Środa\"]", "[\"Wtorek\",\"Środa\"]"), false).statusCode());
+        assertEquals(400, call("POST", url, "{\"answers\":", false).statusCode());
+        assertEquals(413, call("POST", url, "\"" + "a".repeat(600_000) + "\"", false).statusCode());
+    }
+
+    @Test void ownerCreatesClosesAndDeletesForm() throws Exception {
+        HttpResponse<String> made = call("POST", "/api/forms", "{\"title\":\"Test\",\"questions\":[{\"id\":\"a\",\"type\":\"date\",\"required\":true}]}", true);
+        assertEquals(201, made.statusCode());
+        String id = (String) Json.parseObject(made.body()).get("id");
+        String url = "/api/forms/" + id;
+        assertEquals(400, call("POST", url + "/responses", "{\"answers\":{\"a\":\"2026-02-30\"}}", false).statusCode());
+        assertEquals(200, call("POST", url + "/responses", "{\"answers\":{\"a\":\"2026-02-28\"}}", false).statusCode());
+        assertEquals(200, call("PUT", url, "{\"title\":\"Test\",\"accepting\":false,\"questions\":[{\"id\":\"a\",\"type\":\"date\"}]}", true).statusCode());
+        assertEquals(400, call("POST", url + "/responses", "{\"answers\":{\"a\":\"2026-02-28\"}}", false).statusCode());
+        assertEquals(200, call("DELETE", url, null, true).statusCode());
+        assertNull(store().get(id));
+    }
+
+    @Test void behindHttpsProxy() throws Exception {
+        app.stop();
+        app = new App(store(), KEY, "127.0.0.1", 0, "https://formularze.example.com");
+        HttpResponse<String> login = call("POST", "/api/login", "{\"key\":\"" + KEY + "\"}", false);
+        assertTrue(login.headers().firstValue("Set-Cookie").orElse("").endsWith("; Secure"));
+        assertTrue(call("GET", "/api/me", null, true).body().contains("https://formularze.example.com"));
+        // Limit liczy się osobno dla każdego gościa; początek nagłówka może podrobić gość, więc liczy się tylko koniec.
+        for (int k = 0; k < 60; k++) assertEquals(401, loginFrom("9.9.9." + k + ", 203.0.113.1"));
+        assertEquals(429, loginFrom("8.8.8.8, 203.0.113.1"));
+        assertEquals(401, loginFrom("203.0.113.2"));
+    }
+
+    private int loginFrom(String forwarded) throws Exception {
+        return http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + app.port() + "/api/login"))
+                .header("Content-Type", "application/json").header("X-Forwarded-For", forwarded)
+                .POST(HttpRequest.BodyPublishers.ofString("{\"key\":\"zly\"}")).build(), HttpResponse.BodyHandlers.ofString()).statusCode();
+    }
+
+    @Test void retryIsNotCountedTwice() throws Exception {
+        String body = GOOD.substring(0, GOOD.length() - 1) + ",\"ticket\":\"abcd1234-x\"}";
+        assertEquals(200, call("POST", "/api/forms/among-us/responses", body, false).statusCode());
+        assertEquals(200, call("POST", "/api/forms/among-us/responses", body, false).statusCode());
+        assertEquals(1, store().responses("among-us").size());
+    }
+
+    @Test void damagedFilesDoNotStopTheProgram() throws Exception {
+        call("POST", "/api/forms/among-us/responses", GOOD, false);
+        Path answers = dir.resolve("odpowiedzi/among-us.jsonl");
+        Files.write(answers, new byte[] {'{', '"', (byte) 0xC5}, StandardOpenOption.APPEND);
+        Files.copy(dir.resolve("formularze/among-us.json"), dir.resolve("formularze/kopia.json"));
+        Files.write(dir.resolve("formularze/zepsuty.json"), new byte[] {(byte) 0xB3, 0});
+        Store again = store();
+        assertEquals(2, again.list().size());
+        assertTrue(again.respond("among-us", (Map<?, ?>) Json.parseObject(GOOD).get("answers"), null));
+        assertEquals(2, store().responses("among-us").size());
+    }
+
+    @Test void choiceWithoutOptionsCanStillBeAnswered() {
+        Map<String, Object> form = Rules.cleanForm(Json.parseObject(
+                "{\"questions\":[{\"id\":\"a\",\"type\":\"single\",\"required\":true,\"options\":[\"  \"]}]}"));
+        assertEquals("Odpowiedź 1", Rules.cleanAnswers(form, Map.of("a", "Odpowiedź 1")).get("a"));
+    }
+
+    @Test void onlyPublicFilesAreServed() throws Exception {
+        assertEquals(200, call("GET", "/", null, false).statusCode());
+        assertEquals(200, call("GET", "/silnik.wasm", null, false).statusCode());
+        assertEquals(404, call("GET", "/../pl/formularze/App.class", null, false).statusCode());
+        assertEquals(404, call("GET", "/%2e%2e/dane/klucz.txt", null, false).statusCode());
+    }
+}

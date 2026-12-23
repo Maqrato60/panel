@@ -1,0 +1,29 @@
+{
+  "id": "among-us",
+  "title": "Zorganizowana gra w Among Us",
+  "description": "Zbieramy załogę na wspólną partię. Wypełnij zgłoszenie, a organizator wybierze termin i poda kod pokoju.",
+  "theme": "statek",
+  "accepting": true,
+  "confirmation": "Zgłoszenie dotarło do organizatora. Czekaj na termin i kod pokoju.",
+  "updated": "2026-12-23T12:00:00Z",
+  "questions": [
+    {"id": "nick", "type": "short", "title": "Jaki masz nick w grze?", "help": "Taki, jaki będzie widać nad Twoją postacią.", "required": true},
+    {"id": "kolor", "type": "color", "title": "Jaki kolor chcesz mieć?", "help": "Jeśli ktoś w pokoju weźmie go pierwszy, wybierzesz inny.", "required": true,
+     "options": ["Czerwony", "Niebieski", "Zielony", "Różowy", "Pomarańczowy", "Żółty", "Czarny", "Biały", "Fioletowy", "Brązowy", "Błękitny", "Limonkowy"]},
+    {"id": "sprzet", "type": "single", "title": "Na czym grasz?", "help": "", "required": true, "options": ["Telefon lub tablet", "Komputer", "Konsola"], "other": false},
+    {"id": "dni", "type": "multi", "title": "Kiedy możesz grać?", "help": "Zaznacz wszystkie pasujące terminy.", "required": true,
+     "options": ["Piątek wieczorem", "Sobota po południu", "Sobota wieczorem", "Niedziela po południu", "Niedziela wieczorem"], "other": true},
+    {"id": "godzina", "type": "select", "title": "O której najlepiej zacząć?", "help": "", "required": false,
+     "options": ["15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00"]},
+    {"id": "poziom", "type": "scale", "title": "Jak dobrze znasz grę?", "help": "", "required": true, "min": 1, "max": 5, "minLabel": "Zagram pierwszy raz", "maxLabel": "Znam każdy kąt"},
+    {"id": "mapy", "type": "multi", "title": "Na których mapach chcesz zagrać?", "help": "", "required": false,
+     "options": ["The Skeld", "MIRA HQ", "Polus", "The Airship", "The Fungle"], "other": false},
+    {"id": "tryb", "type": "single", "title": "Który tryb wolisz?", "help": "", "required": false,
+     "options": ["Klasyczny, z naradami i głosowaniem", "Zabawa w chowanego", "Oba mi pasują"], "other": false},
+    {"id": "rozmowa", "type": "single", "title": "Jak chcesz rozmawiać podczas narad?", "help": "", "required": true,
+     "options": ["Mówię przez mikrofon", "Słucham, a piszę na czacie", "Tylko czat w grze"], "other": false},
+    {"id": "zasady", "type": "multi", "title": "Zasady gry", "help": "Po wyeliminowaniu nic nie zdradzasz, nie pokazujesz innym ekranu i nie wychodzisz w połowie partii.", "required": true,
+     "options": ["Gram według tych zasad"], "other": false},
+    {"id": "uwagi", "type": "long", "title": "Coś jeszcze dla organizatora?", "help": "Na przykład kogo zabierasz ze sobą albo o której musisz kończyć.", "required": false}
+  ]
+}
