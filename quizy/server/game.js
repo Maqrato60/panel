@@ -109,6 +109,11 @@ export class Room {
       hearts: HEARTS, outAt: null, income: 0, paidAt: 0,
       bet: null, wobble: 0, safe: 0, boost: false, team: this.smallerTeam(),
     };
+    // Lina liczy średnią, więc spóźniony dostaje średnią swojej drużyny i niczego nie przesuwa.
+    if (this.mode === 'lina' && this.phase === 'running') {
+      const mates = [...this.players.values()].filter((p) => p.team === player.team);
+      if (mates.length) player.score = mates.reduce((sum, p) => sum + p.score, 0) / mates.length;
+    }
     this.players.set(player.id, player);
     if (this.phase === 'running') this.enter(player);
     this.notify('all');
@@ -249,7 +254,7 @@ export class Room {
   // Stawka: obstawianie, gdy widać już pytanie, ale nie odpowiedzi.
   placeBet(id, i) {
     const p = this.players.get(id);
-    if (this.phase !== 'intro' || !p || p.bet !== null || BETS[i] === undefined) return;
+    if (this.phase !== 'intro' || !p || p.bet !== null || ![0, 1, 2].includes(i)) return;
     p.bet = i;
     if ([...this.players.values()].every((o) => o.bet !== null || !o.connected)) {
       this.clearTimer();

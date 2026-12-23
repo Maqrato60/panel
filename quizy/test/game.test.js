@@ -378,3 +378,21 @@ test('lina: równe drużyny, przewaga na osobę i koniec', () => {
   act(w, a, 0);
   assert.equal(w.room.phase, 'podium');
 });
+
+test('stawka: zakład musi być jednym z trzech', () => {
+  const w = world('stawka');
+  const a = w.room.join('A', 0);
+  w.room.start();
+  for (const bad of ['length', 'map', '1', 3, null]) w.room.choose(a.id, bad);
+  assert.equal(a.bet, null);
+});
+
+test('lina: spóźniony gracz nie przesuwa liny', () => {
+  const w = world('lina');
+  const [a, b, c, d] = ['A', 'B', 'C', 'D'].map((n) => w.room.join(n, 0));
+  w.room.start();
+  [a.score, b.score, c.score, d.score] = [16, 5, 15, 5];
+  const before = w.room.rope();
+  w.room.join('E', 0);
+  assert.equal(w.room.rope(), before);
+});
