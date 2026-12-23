@@ -9,9 +9,15 @@ const TYPES = {
 const newId = () => "p" + Math.random().toString(36).slice(2, 10);
 
 export const emptyForm = () => ({
-  title: "", description: "", theme: "slonce", accepting: true, confirmation: "Dzięki, Twoja odpowiedź została zapisana.",
+  title: "", description: "", theme: "slonce", accepting: true, limit: 0, closes: "", crew: "", confirmation: "Dzięki, Twoja odpowiedź została zapisana.",
   questions: [{ id: newId(), type: "single", title: "", help: "", required: false, options: ["Odpowiedź 1"], other: false }],
 });
+
+function toLocal(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
 
 function convert(q, type) {
   const out = { id: q.id, type, title: q.title, help: q.help, required: q.required };
@@ -205,13 +211,25 @@ export function editorPage(root, form, tab, me) {
   }
 
   function settings() {
+    const names = form.questions.filter((q) => q.type === "short");
     show(body, h("div", { class: "settings" },
       h("fieldset", { class: "themes" }, h("legend", {}, "Wygląd"), Object.entries(THEMES).map(([key, label]) => h("label", { class: themeClass(key) },
         h("input", { type: "radio", name: "theme", checked: form.theme === key, onchange: () => { form.theme = key; changed(); } }),
         h("span", { class: "swatch" }, key === "statek" && astronaut("Czerwony")), h("span", {}, label)))),
       h("section", {}, h("h2", {}, "Przyjmowanie odpowiedzi"),
         h("label", { class: "check" }, h("input", { type: "checkbox", checked: form.accepting, onchange: (e) => { form.accepting = e.target.checked; changed(); } }), "Formularz przyjmuje odpowiedzi"),
-        h("p", { class: "help" }, "Po wyłączeniu osoby z linkiem zobaczą informację, że formularz jest zamknięty.")),
+        h("p", { class: "help" }, "Po wyłączeniu osoby z linkiem zobaczą informację, że formularz jest zamknięty."),
+        h("div", { class: "pair" },
+          h("label", {}, "Limit zgłoszeń", h("input", { type: "number", min: 1, max: 10000, step: 1, inputmode: "numeric", placeholder: "Bez limitu", value: form.limit || "", oninput: (e) => { form.limit = Math.max(0, Math.min(10000, Math.floor(e.target.valueAsNumber) || 0)); changed(); } })),
+          h("label", {}, "Koniec zapisów", h("input", { type: "datetime-local", value: toLocal(form.closes), onchange: (e) => { form.closes = e.target.value ? new Date(e.target.value).toISOString() : ""; changed(); } }))),
+        h("p", { class: "help" }, "Osoby z linkiem zobaczą, ile miejsc zostało i ile czasu mają na zapis. Puste pole oznacza brak ograniczenia.")),
+      h("section", {}, h("h2", {}, "Lista zapisanych"),
+        h("label", {}, "Co pokazać osobom z linkiem", h("select", { onchange: (e) => { form.crew = e.target.value; changed(); } },
+          h("option", { value: "" }, "Nie pokazuj listy"),
+          names.map((q) => h("option", { value: q.id, selected: q.id === form.crew }, `Odpowiedzi na: ${q.title || "Pytanie bez treści"}`)))),
+        h("p", { class: "help" }, names.length
+          ? "Wybierz pytanie o nick. Na liście będą też osoby zapisane wcześniej, każda z kolorem postaci, jeśli o niego pytasz. Pozostałych odpowiedzi nikt nie zobaczy."
+          : "Najpierw dodaj pytanie „Krótka odpowiedź”, na przykład o nick.")),
       h("section", {}, h("h2", {}, "Po wysłaniu"),
         h("label", {}, "Wiadomość dla osoby, która wypełniła formularz", h("textarea", { rows: 3, maxlength: 1000, value: form.confirmation, oninput: (e) => { form.confirmation = e.target.value; changed(); } }))),
       h("section", {}, h("h2", {}, "Usuwanie"), h("p", { class: "help" }, "Znikną też wszystkie zebrane odpowiedzi. Tego nie da się cofnąć."),
@@ -230,6 +248,7 @@ export function shareDialog(form, me) {
     return dialog("Udostępnij", h("p", {}, "To wersja pokazowa, więc odpowiedzi innych osób nie trafią do Ciebie. Link do wysłania dostaniesz po uruchomieniu programu na komputerze."));
   }
   dialog("Udostępnij", !form.accepting && h("p", { class: "note" }, "Ten formularz jest teraz zamknięty. Włącz przyjmowanie odpowiedzi w Opcjach."),
+    form.accepting && form.closes && Date.parse(form.closes) <= Date.now() && h("p", { class: "note" }, "Termin zapisów już minął. Możesz go zmienić w Opcjach."),
     h("label", {}, "Link do wypełnienia", h("input", { readonly: true, value: link, onfocus: (e) => e.target.select() })),
     h("div", { class: "row" }, h("button", { onclick: () => copy(link, "Link skopiowany") }, "Kopiuj link")),
     isLocal && h("p", { class: "help" }, "Link działa u osób w tej samej sieci Wi-Fi, dopóki program jest włączony na tym komputerze."));

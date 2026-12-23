@@ -26,7 +26,7 @@ Zmienne środowiskowe opisuje [HOSTING.md](HOSTING.md).
 | Część | Język | Miejsce |
 |---|---|---|
 | Serwer, zapis i sprawdzanie danych | Java, bez bibliotek | `src/main/java` |
-| Silnik wyników (głosy, najlepsza para terminów, średnia, mediana) | C++ skompilowany do WebAssembly | `src/main/cpp` |
+| Silnik wyników (głosy, najlepsza para terminów, średnia, mediana, losowanie pokoi) | C++ skompilowany do WebAssembly | `src/main/cpp` |
 | Strona | HTML, CSS, JavaScript | `src/main/resources/web` |
 
 `mvn package` uruchamia testy i tworzy `target/formularze.jar`, który `start.bat` i `start.sh` znajdą same. W IntelliJ otwórz folder z `pom.xml`.

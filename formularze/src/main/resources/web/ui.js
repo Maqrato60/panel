@@ -121,4 +121,16 @@ export async function copy(text, done) {
 
 const FORMS = new Intl.PluralRules("pl");
 export const answersCount = (n) => `${n} ${{ one: "odpowiedź", few: "odpowiedzi" }[FORMS.select(n)] || "odpowiedzi"}`;
+export function placesLeft(n) {
+  const form = FORMS.select(n);
+  return form === "one" ? "Zostało 1 miejsce" : form === "few" ? `Zostały ${n} miejsca` : `Zostało ${n} miejsc`;
+}
+export function timeLeft(ms) {
+  const minutes = Math.max(1, Math.ceil(ms / 60000));
+  const d = Math.floor(minutes / 1440), g = Math.floor((minutes % 1440) / 60), m = minutes % 60;
+  if (d) return `${d} ${d === 1 ? "dzień" : "dni"}${g ? ` ${g} godz.` : ""}`;
+  return g ? `${g} godz.${m ? ` ${m} min` : ""}` : `${m} min`;
+}
+export const deadline = (iso) => new Date(iso).toLocaleString("pl", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+export const STATES = { closed: "zamknięty", ended: "po terminie", full: "komplet" };
 export const when = (iso) => new Date(iso).toLocaleString("pl", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });

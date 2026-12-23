@@ -1,6 +1,6 @@
 import { api, demo } from "./api.js";
 import { editorPage, emptyForm } from "./edytor.js";
-import { answersCount, astronaut, h, icon, show, themeClass, toast, when } from "./ui.js";
+import { answersCount, astronaut, h, icon, show, STATES, themeClass, toast, when } from "./ui.js";
 import { fillPage } from "./wypelnianie.js";
 
 const root = document.getElementById("app");
@@ -70,8 +70,8 @@ async function homePage(mine) {
     h("main", { class: "home" }, forms.length ? h("ul", {}, forms.map((f) => h("li", {},
       h("a", { href: "#edycja-" + f.id },
         h("span", { class: "swatch " + themeClass(f.theme) }, f.theme === "statek" && astronaut("Czerwony")),
-        h("span", { class: "what" }, h("strong", {}, f.title || "Formularz bez tytułu"), h("span", {}, "Zmieniony " + when(f.updated) + (f.accepting ? "" : ", zamknięty")))),
-      h("a", { class: "count", href: "#wyniki-" + f.id }, answersCount(f.responses)))))
+        h("span", { class: "what" }, h("strong", {}, f.title || "Formularz bez tytułu"), h("span", {}, "Zmieniony " + when(f.updated) + (STATES[f.state] ? ", " + STATES[f.state] : "")))),
+      h("a", { class: "count", href: "#wyniki-" + f.id }, f.limit ? `${f.responses} z ${f.limit} miejsc` : answersCount(f.responses)))))
       : h("div", { class: "empty" }, h("h2", {}, "Nie masz jeszcze formularzy"), h("p", {}, "Kliknij „Nowy formularz” i dodaj pierwsze pytanie."))));
 }
 

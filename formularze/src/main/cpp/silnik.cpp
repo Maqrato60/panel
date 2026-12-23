@@ -87,3 +87,23 @@ EXPORT(mediana) double median(const i32* values, i32 count) {
     }
     return (a + b) / 2.0;
 }
+
+// Tasuje osoby i rozdziela je równo do pokoi po najwyżej size osób.
+// rooms[k] to numer pokoju osoby k; zwraca liczbę pokoi.
+EXPORT(losuj_pokoje) i32 draw_rooms(i32* order, i32* rooms, i32 people, i32 size, u32 seed) {
+    if (people <= 0 || size <= 0) return 0;
+    u32 state = seed ? seed : 1u;
+    for (i32 k = 0; k < people; ++k) order[k] = k;
+    for (i32 k = people - 1; k > 0; --k) {
+        state ^= state << 13;   // xorshift32
+        state ^= state >> 17;
+        state ^= state << 5;
+        const i32 other = static_cast<i32>(state % static_cast<u32>(k + 1));
+        const i32 kept = order[k];
+        order[k] = order[other];
+        order[other] = kept;
+    }
+    const i32 count = (people + size - 1) / size;
+    for (i32 k = 0; k < people; ++k) rooms[order[k]] = k % count;
+    return count;
+}

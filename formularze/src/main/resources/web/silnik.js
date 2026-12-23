@@ -32,6 +32,13 @@ function wrap(cpp) {
       const covered = cpp.najlepsza_para(masks, picks.length, options, pair);
       return { votes: ints(votes, options), best, pair: ints(pair, 2), covered };
     },
+    rooms(people, size) {
+      cpp.wyczysc();
+      const order = room(people), rooms = room(people);
+      const [seed] = crypto.getRandomValues(new Uint32Array(1));
+      const count = cpp.losuj_pokoje(order, rooms, people, size, seed);
+      return { count, rooms: ints(rooms, people) };
+    },
     scale(values, max) {
       cpp.wyczysc();
       const at = put(values);

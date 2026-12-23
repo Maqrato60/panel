@@ -104,12 +104,51 @@ final class Store {
         return out;
     }
 
+    /** open, closed (wyłączony przez organizatora), ended (po terminie) albo full (brak miejsc). */
+    private String state(Map<String, Object> form) {
+        if (!Boolean.TRUE.equals(form.get("accepting"))) return "closed";
+        if (form.get("closes") instanceof String c && !c.isEmpty() && !Instant.now().isBefore(Instant.parse(c))) return "ended";
+        long limit = limit(form);
+        return limit > 0 && responses.get(form.get("id")).size() >= limit ? "full" : "open";
+    }
+
+    private static long limit(Map<String, Object> form) {
+        return form.get("limit") instanceof Long n ? n : 0;
+    }
+
+    /** Lista zapisanych dla osób z linkiem: tylko nick i kolor, nigdy inne odpowiedzi. */
+    private List<Object> crew(Map<String, Object> form) {
+        String name = (String) form.get("crew");
+        String color = firstColor(form);
+        List<Object> out = new ArrayList<>();
+        for (Map<String, Object> r : responses.get(form.get("id"))) {
+            Map<?, ?> answers = (Map<?, ?>) r.get("answers");
+            if (!(answers.get(name) instanceof String nick)) continue;
+            Map<String, Object> person = new LinkedHashMap<>();
+            person.put("name", nick.length() > 40 ? nick.substring(0, 40) : nick);
+            if (color != null && answers.get(color) instanceof String c) person.put("color", c);
+            out.add(person);
+        }
+        return out;
+    }
+
+    private static String firstColor(Map<String, Object> form) {
+        for (Object o : Rules.list(form.get("questions"))) {
+            if (o instanceof Map<?, ?> q && "color".equals(q.get("type"))) return (String) q.get("id");
+        }
+        return null;
+    }
+
     /** Formularz razem z zajętymi opcjami, tak jak widzi go osoba, która go wypełnia. */
     synchronized Map<String, Object> view(String id) {
         Map<String, Object> form = forms.get(id);
         if (form == null) return null;
         Map<String, Object> out = new LinkedHashMap<>(form);
         out.put("taken", taken(form));
+        out.put("state", state(form));
+        out.put("now", Instant.now().toString());
+        if (limit(form) > 0) out.put("left", Math.max(0, limit(form) - responses.get(id).size()));
+        if (form.get("crew") instanceof String c && !c.isEmpty()) out.put("people", crew(form));
         return out;
     }
 
@@ -125,6 +164,8 @@ final class Store {
                 .forEach(f -> {
                     Map<String, Object> row = new LinkedHashMap<>();
                     for (String key : List.of("id", "title", "theme", "accepting", "updated")) row.put(key, f.get(key));
+                    row.put("state", state(f));
+                    row.put("limit", limit(f));
                     row.put("responses", (long) responses.get(f.get("id")).size());
                     out.add(row);
                 });
@@ -171,10 +212,15 @@ final class Store {
     synchronized boolean respond(String id, Map<?, ?> answers, Object ticket) {
         Map<String, Object> form = forms.get(id);
         if (form == null) return false;
-        if (!Boolean.TRUE.equals(form.get("accepting"))) throw new Rules.Invalid("Ten formularz nie przyjmuje już odpowiedzi.");
         List<Map<String, Object>> list = responses.get(id);
         boolean hasTicket = ticket instanceof String t && t.matches("[a-z0-9-]{8,40}");
         if (hasTicket && list.stream().anyMatch(r -> ticket.equals(r.get("ticket")))) return true;
+        switch (state(form)) {
+            case "closed" -> throw new Rules.Invalid("Ten formularz nie przyjmuje już odpowiedzi.");
+            case "ended" -> throw new Rules.Invalid("Termin zapisów już minął.");
+            case "full" -> throw new Rules.Invalid("Wszystkie miejsca są już zajęte.");
+            default -> { }
+        }
         if (list.size() >= MAX_RESPONSES || responsesFile(id).toFile().length() > MAX_RESPONSES_BYTES) throw new Rules.Invalid("Ten formularz zebrał już maksymalną liczbę odpowiedzi.");
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("id", randomId(12));

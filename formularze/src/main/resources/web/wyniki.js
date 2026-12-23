@@ -28,6 +28,7 @@ export async function resultsPanel(root, form) {
         demo ? h("button", { class: "quiet", onclick: () => copy(csv(form, responses), "Tabela skopiowana") }, "Kopiuj tabelę")
           : h("button", { class: "quiet", onclick: () => download(form, responses) }, "Pobierz do Excela"))),
     form.questions.map((q) => summary(q, responses.map((r) => r.answers[q.id]).filter((a) => a != null), cpp)),
+    draw(form, responses, cpp),
     table(root, form, responses)));
 }
 
@@ -72,6 +73,33 @@ function scaleSummary(q, answers, cpp) {
   const top = Math.max(...votes);
   const rows = votes.map((v, n) => ({ label: String(n), votes: v, best: v > 0 && v === top, n })).filter((r) => (r.n >= q.min && r.n <= q.max) || r.votes);
   return [h("p", { class: "insight" }, `Średnia ${number(mean)}, mediana ${number(median)}. ${q.minLabel && q.maxLabel ? `${q.min} to „${q.minLabel}”, ${q.max} to „${q.maxLabel}”.` : ""}`), bars(rows, values.length)];
+}
+
+// Losuje równe pokoje z osób, które podały nick. Wynik znika po odświeżeniu, więc można go skopiować.
+function draw(form, responses, cpp) {
+  const nameQuestion = form.questions.find((q) => q.id === form.crew && q.type === "short") || form.questions.find((q) => q.type === "short");
+  const colorQuestion = form.questions.find((q) => q.type === "color");
+  const people = nameQuestion ? responses.filter((r) => typeof r.answers[nameQuestion.id] === "string") : [];
+  if (people.length < 2) return null;
+  const ship = form.theme === "statek";
+  const word = ship ? "Pokój" : "Grupa";
+  const size = h("input", { type: "number", id: "room-size", min: 2, max: 100, inputmode: "numeric", value: ship ? 10 : 4 });
+  const result = h("div", { class: "rooms", role: "status" });
+  function run() {
+    const max = Math.max(2, Math.min(100, Math.floor(size.valueAsNumber) || 2));
+    size.value = max;
+    const { count, rooms } = cpp.rooms(people.length, max);
+    const lists = Array.from({ length: count }, (_, k) => people.filter((_, p) => rooms[p] === k));
+    const nick = (r) => asText(r.answers[nameQuestion.id]);
+    const smallest = Math.min(...lists.map((l) => l.length));
+    show(result, ship && smallest < 4 && h("p", { class: "note" }, "Do partii Among Us potrzeba co najmniej 4 osób w pokoju. Zwiększ liczbę osób w pokoju albo poczekaj na kolejne zgłoszenia."),
+      h("div", { class: "room-list" }, lists.map((list, k) => h("section", {}, h("h3", {}, `${word} ${k + 1}`),
+        h("ul", {}, list.map((r) => h("li", {}, COLORS[r.answers[colorQuestion?.id]] && astronaut(r.answers[colorQuestion.id]), h("span", {}, nick(r)))))))),
+      h("button", { class: "quiet", onclick: () => copy(lists.map((list, k) => `${word} ${k + 1}: ${list.map(nick).join(", ")}`).join("\n"), "Składy skopiowane") }, "Kopiuj składy"));
+  }
+  return h("section", { class: "summary" }, h("h2", {}, ship ? "Losowanie pokoi" : "Losowanie grup"),
+    h("p", { class: "help" }, `Podzieli ${people.length === responses.length ? "wszystkich zapisanych" : "osoby, które podały nick,"} losowo i po równo.`),
+    h("div", { class: "row draw" }, h("label", { for: "room-size" }, ship ? "Najwięcej osób w pokoju" : "Najwięcej osób w grupie"), size, h("button", { onclick: run }, "Losuj składy")), result);
 }
 
 function table(root, form, responses) {

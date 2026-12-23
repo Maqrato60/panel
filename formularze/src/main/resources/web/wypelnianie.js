@@ -1,5 +1,5 @@
 import { api, demo } from "./api.js";
-import { astronaut, h, paint, show, stars, themeClass, toast } from "./ui.js";
+import { astronaut, deadline, h, paint, placesLeft, show, stars, themeClass, timeLeft, toast } from "./ui.js";
 
 const draftKey = (id) => "szkic-" + id;
 function readDraft(id) {
@@ -12,6 +12,12 @@ function writeDraft(id, answers) {
   } catch { /* szkic to tylko wygoda */ }
 }
 
+const CLOSED = {
+  closed: ["Ten formularz jest zamknięty", "Nie przyjmuje już odpowiedzi. Jeśli to pomyłka, napisz do osoby, która wysłała Ci link."],
+  ended: ["Zapisy już się skończyły", "Termin minął. Jeśli chcesz jeszcze dołączyć, napisz do osoby, która wysłała Ci link."],
+  full: ["Wszystkie miejsca są zajęte", "Jeśli ktoś zrezygnuje, miejsce się zwolni. Zajrzyj tu później albo napisz do osoby, która wysłała Ci link."],
+};
+
 const isEmpty = (a) => a == null || a === "" || (Array.isArray(a) && !a.length);
 
 export function fillPage(root, form, { preview = false, back, kept, errors } = {}) {
@@ -21,10 +27,11 @@ export function fillPage(root, form, { preview = false, back, kept, errors } = {
     h("span", {}, preview ? "Podgląd. Odpowiedzi stąd nie zostaną zapisane." : "Wersja pokazowa. Odpowiedzi zostają w tej przeglądarce."),
     back && h("a", { href: back }, "Wróć do edycji"));
 
-  if (!form.accepting && !preview) {
+  if (form.state !== "open" && !preview) {
+    const [heading, text] = CLOSED[form.state] || CLOSED.closed;
     show(root, banner, h("div", { class: "fill " + themeClass(form.theme) },
       scene(form, ship), h("main", { class: "sheet" }, h("div", { class: "closed" },
-        h("h2", {}, "Ten formularz jest zamknięty"), h("p", {}, "Nie przyjmuje już odpowiedzi. Jeśli to pomyłka, napisz do osoby, która wysłała Ci link.")))));
+        h("h2", {}, heading), h("p", {}, text)))));
     return;
   }
 
@@ -35,7 +42,7 @@ export function fillPage(root, form, { preview = false, back, kept, errors } = {
   for (const q of form.questions) if (!stillFits(q, answers[q.id]) || gone(q).includes(answers[q.id])) delete answers[q.id];
   const cards = new Map();
   const colorQuestion = form.questions.find((q) => q.type === "color");
-  const nameQuestion = form.questions.find((q) => q.type === "short");
+  const nameQuestion = form.questions.find((q) => q.id === form.crew && q.type === "short") || form.questions.find((q) => q.type === "short");
   const side = scene(form, ship);
   const hero = side.querySelector(".hero");
   const tag = side.querySelector(".nametag");
@@ -105,10 +112,15 @@ export function fillPage(root, form, { preview = false, back, kept, errors } = {
           again: () => api.get(form.id).then((fresh) => fillPage(root, fresh, { preview, back }), (err) => toast(err.message)),
         });
       } catch (err) {
-        if (Object.keys(err.fields || {}).length) {
+        if (err.status === 400) {
           const fresh = await api.get(form.id).catch(() => form);
-          if (JSON.stringify([fresh.questions, fresh.taken]) === JSON.stringify([form.questions, form.taken])) {
-            // Nic się nie zmieniło, więc błędy dotyczą samych odpowiedzi.
+          if (fresh.state !== "open") {
+            fillPage(root, fresh);
+            scrollTo(0, 0);
+            return toast(err.message);
+          }
+          if (!Object.keys(err.fields).length || JSON.stringify([fresh.questions, fresh.taken]) === JSON.stringify([form.questions, form.taken])) {
+            // Pytania są te same, więc błąd dotyczy samych odpowiedzi.
           } else if (JSON.stringify(fresh.questions) === JSON.stringify(form.questions)) {
             fillPage(root, fresh, { kept: answers, errors: err.fields });
             return toast("Ktoś był szybszy. Wybierz coś innego i wyślij jeszcze raz.");
@@ -126,7 +138,7 @@ export function fillPage(root, form, { preview = false, back, kept, errors } = {
     },
   }, form.questions.length > 0 && bar,
     form.questions.map((q) => {
-      const card = question(q, answers[q.id], (v) => set(q, v), gone(q), noneLeft(q));
+      const card = question(q, answers[q.id], (v) => set(q, v), gone(q), noneLeft(q), q.type === "short" && q.id === form.crew);
       cards.set(q.id, card);
       return card;
     }),
@@ -149,14 +161,43 @@ function stillFits(q, value) {
 
 function scene(form, ship) {
   const title = h("div", { class: "words" }, h("h1", {}, form.title || "Formularz bez tytułu"), form.description && h("p", {}, form.description));
+  title.append(...details(form));
   if (!ship) return h("header", { class: "side" }, title);
-  const crew = ["Fioletowy", "Żółty", "Zielony", "Błękitny"].map((c) => astronaut(c));
+  const mates = form.people ? form.people.slice(-4).map((p) => p.color) : ["Fioletowy", "Żółty", "Zielony", "Błękitny"];
+  const crew = mates.map((c) => astronaut(c));
   return h("header", { class: "side ship" }, h("div", { class: "window" }, stars(), title,
     h("div", { class: "deck", "aria-hidden": "true" }, h("div", { class: "crew" }, crew),
       h("div", { class: "you" }, h("span", { class: "nametag" }, "Ty"), astronaut("Czerwony", "hero")))));
 }
 
-function question(q, value, set, gone, noneLeft) {
+const MAX_SHOWN = 30;
+
+function details(form) {
+  const out = [];
+  if (form.state === "open" && form.left != null) out.push(h("p", { class: "fact" }, `${placesLeft(form.left)} z ${form.limit}`));
+  if (form.state === "open" && form.closes) {
+    const line = h("p", { class: "fact" });
+    const skew = Date.parse(form.now) - Date.now(); // zegar gościa może się spieszyć albo spóźniać
+    const tick = () => {
+      const ms = Date.parse(form.closes) - Date.now() - skew;
+      line.textContent = ms > 0 ? `Koniec zapisów: ${deadline(form.closes)} (jeszcze ${timeLeft(ms)})` : "Termin zapisów właśnie minął.";
+      return ms > 0;
+    };
+    if (tick()) {
+      const timer = setInterval(() => { if (!line.isConnected || !tick()) clearInterval(timer); }, 15000);
+    }
+    out.push(line);
+  }
+  if (form.people) {
+    const { people } = form;
+    out.push(h("section", { class: "roster" }, h("h2", {}, people.length ? `Zapisani: ${people.length}` : "Nikt się jeszcze nie zapisał"),
+      people.length > 0 && h("ul", {}, people.slice(0, MAX_SHOWN).map((p) => h("li", {}, p.color && astronaut(p.color), h("span", {}, p.name)))),
+      people.length > MAX_SHOWN && h("p", {}, `i jeszcze ${people.length - MAX_SHOWN}`)));
+  }
+  return out;
+}
+
+function question(q, value, set, gone, noneLeft, visible) {
   const id = "q-" + q.id;
   const group = ["single", "multi", "color", "scale"].includes(q.type);
   const heading = [q.title || "Pytanie bez treści", q.required && h("span", { class: "required" }, "wymagane")];
@@ -165,6 +206,7 @@ function question(q, value, set, gone, noneLeft) {
   return h(group ? "fieldset" : "div", { class: "question", "aria-describedby": group && described },
     group ? h("legend", {}, heading) : h("label", { class: "legend", for: id }, heading),
     q.help && h("p", { class: "help", id: id + "-help" }, q.help),
+    visible && h("p", { class: "help" }, "Tę odpowiedź zobaczą na liście zapisanych także inne osoby z linkiem."),
     noneLeft && h("p", { class: "note" }, "Wszystko jest już zajęte. Możesz pominąć to pytanie."),
     control,
     h("p", { class: "error", id: id + "-error", role: "alert" }));

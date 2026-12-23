@@ -187,6 +187,61 @@ class AppTest {
         assertTrue(old.respond("among-us", noColor, null));
     }
 
+    private void settings(String json) throws Exception {
+        Map<String, Object> form = Json.parseObject(call("GET", "/api/forms/among-us", null, true).body());
+        form.putAll(Json.parseObject(json));
+        assertEquals(200, call("PUT", "/api/forms/among-us", Json.write(form), true).statusCode());
+    }
+
+    @Test void limitHoldsWhenEveryoneSendsAtOnce() throws Exception {
+        String url = "/api/forms/among-us/responses";
+        settings("{\"limit\":3}");
+        List<String> colors = List.of("Czerwony", "Niebieski", "Zielony", "Żółty", "Czarny", "Biały", "Fioletowy", "Brązowy");
+        List<CompletableFuture<Integer>> all = new ArrayList<>();
+        for (String color : colors) {
+            all.add(CompletableFuture.supplyAsync(() -> {
+                try {
+                    return call("POST", url, GOOD.replace("Zielony", color), false).statusCode();
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }));
+        }
+        assertEquals(3, all.stream().filter(f -> f.join() == 200).count());
+        Map<String, Object> form = Json.parseObject(call("GET", "/api/forms/among-us", null, false).body());
+        assertEquals("full", form.get("state"));
+        assertEquals(0L, form.get("left"));
+    }
+
+    @Test void lastSeatRetryStillSucceeds() throws Exception {
+        settings("{\"limit\":1}");
+        String body = GOOD.substring(0, GOOD.length() - 1) + ",\"ticket\":\"abcd1234-x\"}";
+        assertEquals(200, call("POST", "/api/forms/among-us/responses", body, false).statusCode());
+        assertEquals(200, call("POST", "/api/forms/among-us/responses", body, false).statusCode());
+    }
+
+    @Test void deadlineClosesForm() throws Exception {
+        settings("{\"closes\":\"2020-01-01T10:00:00.000Z\"}");
+        HttpResponse<String> late = call("POST", "/api/forms/among-us/responses", GOOD, false);
+        assertEquals(400, late.statusCode());
+        assertTrue(late.body().contains("Termin"));
+        settings("{\"closes\":\"2999-01-01T10:00:00.000Z\"}");
+        assertEquals(200, call("POST", "/api/forms/among-us/responses", GOOD, false).statusCode());
+        assertEquals(400, call("PUT", "/api/forms/among-us", "{\"closes\":\"jutro\"}", true).statusCode());
+    }
+
+    @Test void crewListIsOffByDefaultAndShowsOnlyNickAndColor() throws Exception {
+        call("POST", "/api/forms/among-us/responses", GOOD, false);
+        assertTrue(!call("GET", "/api/forms/among-us", null, false).body().contains("Zażółć"));
+        settings("{\"crew\":\"nick\"}");
+        String body = call("GET", "/api/forms/among-us", null, false).body();
+        assertEquals("[{\"name\":\"Zażółć 🚀\",\"color\":\"Zielony\"}]", Json.write(Json.parseObject(body).get("people")).replace("\\ud83d\\ude80", "🚀"));
+        assertTrue(!body.contains("Środa"));
+        // Po usunięciu pytania o nick lista znika, zamiast pokazać inną krótką odpowiedź.
+        settings("{\"questions\":[{\"id\":\"telefon\",\"type\":\"short\"}]}");
+        assertTrue(!call("GET", "/api/forms/among-us", null, false).body().contains("people"));
+    }
+
     @Test void onlyPublicFilesAreServed() throws Exception {
         assertEquals(200, call("GET", "/", null, false).statusCode());
         assertEquals(200, call("GET", "/silnik.wasm", null, false).statusCode());

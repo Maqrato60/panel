@@ -1,5 +1,6 @@
 package pl.formularze;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
@@ -40,6 +41,8 @@ final class Rules {
         out.put("theme", theme.matches("[a-z]{1,20}") ? theme : "slonce");
         out.put("accepting", !Boolean.FALSE.equals(in.get("accepting")));
         out.put("confirmation", text(in.get("confirmation"), 1000));
+        out.put("limit", in.get("limit") instanceof Long n ? Math.max(0, Math.min(Store.MAX_RESPONSES, n)) : 0L);
+        out.put("closes", closes(in.get("closes")));
 
         List<Object> questions = new ArrayList<>();
         Set<String> ids = new HashSet<>();
@@ -51,7 +54,21 @@ final class Rules {
         }
         if (questions.size() > MAX_QUESTIONS) throw new Invalid("Formularz może mieć najwyżej " + MAX_QUESTIONS + " pytań.");
         out.put("questions", questions);
+        // Identyfikator pytania o nick, a nie samo „tak”: inna krótka odpowiedź nigdy nie trafi na publiczną listę przypadkiem.
+        String crew = text(in.get("crew"), 40);
+        boolean known = questions.stream().anyMatch(o -> o instanceof Map<?, ?> q && crew.equals(q.get("id")) && "short".equals(q.get("type")));
+        out.put("crew", known ? crew : "");
         return out;
+    }
+
+    private static String closes(Object raw) {
+        String value = text(raw, 40);
+        if (value.isEmpty()) return "";
+        try {
+            return Instant.parse(value).toString();
+        } catch (DateTimeParseException e) {
+            throw new Invalid("Podaj poprawną datę końca zapisów.");
+        }
     }
 
     private static Map<String, Object> cleanQuestion(String id, Map<?, ?> q) {

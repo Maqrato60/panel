@@ -245,3 +245,23 @@ th:last-child,td:last-child{min-width:44px;padding:4px 0}
 .fill label:has(:disabled) :is(input,.astronaut){cursor:not-allowed}
 .fill label:has(:disabled) .astronaut{opacity:.28}
 .question .note{margin-top:14px;max-width:560px}
+
+/* Miejsca, termin, lista zapisanych */
+.side .fact{font-weight:600}
+.roster{display:grid;gap:12px;margin-top:6px}
+.roster h2{font-size:22px}
+.roster ul{display:flex;flex-wrap:wrap;gap:8px 18px}
+.roster li{display:flex;align-items:center;gap:8px;max-width:100%}
+.roster .astronaut,.room-list .astronaut{width:24px;flex:none}
+.roster span,.room-list span{overflow-wrap:anywhere}
+.settings .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:12px;margin:14px 0 10px}
+@media(max-width:560px){.settings .pair{grid-template-columns:minmax(0,1fr)}}
+.draw{align-items:center}
+.draw label{font-weight:600}
+.draw #room-size{width:90px}
+.rooms{display:grid;gap:16px;justify-items:start}
+.room-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px;width:100%}
+.room-list section{padding:16px;border:3px solid var(--ink);border-radius:14px}
+.room-list h3{font-size:20px;margin-bottom:10px}
+.room-list ul{display:grid;gap:8px}
+.room-list li{display:flex;align-items:center;gap:10px}
