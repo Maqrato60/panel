@@ -25,7 +25,7 @@ final class Rules {
         }
     }
 
-    static final Set<String> TYPES = Set.of("short", "long", "single", "multi", "select", "color", "scale", "date", "time");
+    static final Set<String> TYPES = Set.of("short", "long", "single", "multi", "select", "color", "scale", "date", "time", "number", "info");
     static final Set<String> CHOICES = Set.of("single", "multi", "select", "color");
     static final int MAX_QUESTIONS = 100;
     static final int MAX_OPTIONS = 30;
@@ -42,7 +42,10 @@ final class Rules {
         out.put("accepting", !Boolean.FALSE.equals(in.get("accepting")));
         out.put("confirmation", text(in.get("confirmation"), 1000));
         out.put("limit", in.get("limit") instanceof Long n ? Math.max(0, Math.min(Store.MAX_RESPONSES, n)) : 0L);
-        out.put("closes", closes(in.get("closes")));
+        out.put("closes", instant(in.get("closes"), "Podaj poprawną datę końca zapisów."));
+        out.put("event", instant(in.get("event"), "Podaj poprawny termin spotkania."));
+        out.put("reserve", Boolean.TRUE.equals(in.get("reserve")));
+        out.put("message", text(in.get("message"), 2000));
 
         List<Object> questions = new ArrayList<>();
         Set<String> ids = new HashSet<>();
@@ -50,7 +53,10 @@ final class Rules {
             if (!(o instanceof Map<?, ?> q)) throw new Invalid("Pytanie ma zły format.");
             String id = text(q.get("id"), 40);
             if (!id.matches("[a-z0-9-]{1,40}") || !ids.add(id)) throw new Invalid("Pytanie ma zły lub powtórzony identyfikator.");
-            questions.add(cleanQuestion(id, q));
+            Map<String, Object> clean = cleanQuestion(id, q);
+            Map<String, Object> when = condition(q.get("when"), questions);
+            if (when != null) clean.put("when", when);
+            questions.add(clean);
         }
         if (questions.size() > MAX_QUESTIONS) throw new Invalid("Formularz może mieć najwyżej " + MAX_QUESTIONS + " pytań.");
         out.put("questions", questions);
@@ -61,14 +67,36 @@ final class Rules {
         return out;
     }
 
-    private static String closes(Object raw) {
+    private static String instant(Object raw, String error) {
         String value = text(raw, 40);
         if (value.isEmpty()) return "";
         try {
             return Instant.parse(value).toString();
         } catch (DateTimeParseException e) {
-            throw new Invalid("Podaj poprawną datę końca zapisów.");
+            throw new Invalid(error);
         }
+    }
+
+    /** Warunek „pokaż, gdy w pytaniu id wybrano value”. Może wskazywać tylko wcześniejsze pytanie z opcjami. */
+    private static Map<String, Object> condition(Object raw, List<Object> earlier) {
+        if (!(raw instanceof Map<?, ?> when)) return null;
+        String value = text(when.get("value"), MAX_OPTION).strip();
+        for (Object o : earlier) {
+            Map<?, ?> q = (Map<?, ?>) o;
+            if (q.get("id").equals(when.get("id")) && list(q.get("options")).contains(value)) {
+                Map<String, Object> out = new LinkedHashMap<>();
+                out.put("id", q.get("id"));
+                out.put("value", value);
+                return out;
+            }
+        }
+        return null;
+    }
+
+    private static boolean visible(Map<?, ?> q, Map<String, Object> answers) {
+        if (!(q.get("when") instanceof Map<?, ?> when)) return true;
+        Object answer = answers.get((String) when.get("id"));
+        return answer instanceof List<?> l ? l.contains(when.get("value")) : when.get("value").equals(answer);
     }
 
     private static Map<String, Object> cleanQuestion(String id, Map<?, ?> q) {
@@ -79,7 +107,7 @@ final class Rules {
         out.put("type", type);
         out.put("title", text(q.get("title"), 500));
         out.put("help", text(q.get("help"), 1000));
-        out.put("required", Boolean.TRUE.equals(q.get("required")));
+        out.put("required", Boolean.TRUE.equals(q.get("required")) && !type.equals("info"));
         if (CHOICES.contains(type)) {
             Set<Object> options = new LinkedHashSet<>();
             for (Object o : list(q.get("options"))) {
@@ -92,6 +120,14 @@ final class Rules {
             out.put("options", new ArrayList<>(options));
             out.put("other", Boolean.TRUE.equals(q.get("other")) && (type.equals("single") || type.equals("multi")));
             out.put("unique", unique(type, q.get("unique")));
+        }
+        if (type.equals("number")) {
+            Number min = q.get("min") instanceof Number n ? n : null;
+            Number max = q.get("max") instanceof Number n ? n : null;
+            // Przy odwróconych granicach żadna liczba by nie pasowała.
+            boolean swapped = min != null && max != null && min.doubleValue() > max.doubleValue();
+            out.put("min", swapped ? max : min);
+            out.put("max", swapped ? min : max);
         }
         if (type.equals("scale")) {
             out.put("min", q.get("min") instanceof Long n && n == 0 ? 0L : 1L);
@@ -115,6 +151,8 @@ final class Rules {
         for (Object o : list(form.get("questions"))) {
             Map<?, ?> q = (Map<?, ?>) o;
             String id = (String) q.get("id");
+            // Ukryte pytanie nie jest wymagane, a jego odpowiedź przepada.
+            if ("info".equals(q.get("type")) || !visible(q, out)) continue;
             try {
                 Object answer = cleanAnswer(q, in.get(id));
                 List<?> gone = taken.getOrDefault(id, List.of());
@@ -155,6 +193,12 @@ final class Rules {
             case "scale": {
                 if (raw instanceof Long n && n >= (Long) q.get("min") && n <= (Long) q.get("max")) return n;
                 throw new Invalid("Wybierz liczbę ze skali.");
+            }
+            case "number": {
+                if (!(raw instanceof Number n) || Math.abs(n.doubleValue()) > 1e12) throw new Invalid("Wpisz liczbę.");
+                if (q.get("min") instanceof Number min && n.doubleValue() < min.doubleValue()) throw new Invalid("Najmniejsza możliwa liczba to " + min + ".");
+                if (q.get("max") instanceof Number max && n.doubleValue() > max.doubleValue()) throw new Invalid("Największa możliwa liczba to " + max + ".");
+                return n;
             }
             default: {
                 String value = limited(raw, type.equals("long") ? 5000 : 500);

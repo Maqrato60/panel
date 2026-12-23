@@ -265,3 +265,30 @@ th:last-child,td:last-child{min-width:44px;padding:4px 0}
 .room-list h3{font-size:20px;margin-bottom:10px}
 .room-list ul{display:grid;gap:8px}
 .room-list li{display:flex;align-items:center;gap:10px}
+
+/* Moje zgłoszenie, szablony, kod QR i reszta */
+[hidden]{display:none!important}
+.question.info h2{font-size:28px}
+.question.info p{margin-top:8px;max-width:62ch;white-space:pre-line}
+.mine{display:grid;gap:14px}
+.mine h2{font-size:32px}
+.mine .place{font-weight:600;font-size:18px}
+.message{display:grid;gap:10px;justify-items:start}
+.message h3{font-size:19px}
+.message p{white-space:pre-line;font-size:18px}
+.sent .row{justify-content:center}
+.templates{display:grid;gap:10px}
+.templates button{display:grid;justify-content:stretch;justify-items:start;gap:4px;padding:14px 16px;text-align:left;font-weight:400}
+.templates strong{font:800 19px/1.2 Grandstander,cursive}
+.templates span{color:var(--soft);font-size:15px}
+.qr-box{display:grid;justify-items:center}
+.qr{width:min(220px,100%);height:auto}
+.fresh{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;font-weight:600}
+.numbers{display:flex;flex-wrap:wrap;gap:14px 36px;margin:0}
+.numbers dt{color:var(--soft);font-size:15px}
+.numbers dd{margin:0;font:800 30px/1.2 Grandstander,cursive}
+.card .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.settings section>label:not(.check)+label{margin-top:14px}
+.settings .short{max-width:320px}
+.settings textarea+.help,.settings label+.help{margin-top:8px}
+@media(max-width:979px){.fill:has(.mine){display:grid;grid-template-columns:minmax(0,1fr)}.fill:has(.mine) .sheet{order:-1}}

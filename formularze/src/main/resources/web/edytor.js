@@ -1,15 +1,16 @@
 import { api, demo } from "./api.js";
-import { COLORS, astronaut, confirmDialog, copy, dialog, h, icon, show, THEMES, themeClass, toast } from "./ui.js";
+import { COLORS, astronaut, confirmDialog, copy, dialog, h, icon, qrPicture, show, THEMES, themeClass, toast } from "./ui.js";
+import { engine } from "./silnik.js";
 import { resultsPanel } from "./wyniki.js";
 
 const TYPES = {
   short: "Krótka odpowiedź", long: "Dłuższy tekst", single: "Jedna odpowiedź", multi: "Kilka odpowiedzi",
-  select: "Lista rozwijana", color: "Kolor postaci", scale: "Skala", date: "Data", time: "Godzina",
+  select: "Lista rozwijana", color: "Kolor postaci", scale: "Skala", number: "Liczba", date: "Data", time: "Godzina", info: "Tekst bez odpowiedzi",
 };
 const newId = () => "p" + Math.random().toString(36).slice(2, 10);
 
 export const emptyForm = () => ({
-  title: "", description: "", theme: "slonce", accepting: true, limit: 0, closes: "", crew: "", confirmation: "Dzięki, Twoja odpowiedź została zapisana.",
+  title: "", description: "", theme: "slonce", accepting: true, limit: 0, closes: "", crew: "", reserve: false, event: "", message: "", confirmation: "Dzięki, Twoja odpowiedź została zapisana.",
   questions: [{ id: newId(), type: "single", title: "", help: "", required: false, options: ["Odpowiedź 1"], other: false }],
 });
 
@@ -20,12 +21,13 @@ function toLocal(iso) {
 }
 
 function convert(q, type) {
-  const out = { id: q.id, type, title: q.title, help: q.help, required: q.required };
+  const out = { id: q.id, type, title: q.title, help: q.help, required: q.required && type !== "info", ...(q.when && { when: q.when }) };
   if (type === "color") Object.assign(out, { options: Object.keys(COLORS).slice(0, 12), unique: true });
   else if (["single", "multi", "select"].includes(type)) {
     out.options = q.options?.length && q.type !== "color" ? q.options : ["Odpowiedź 1"];
     out.other = !!q.other && type !== "select";
   }
+  if (type === "number") Object.assign(out, { min: null, max: null });
   if (type === "scale") Object.assign(out, { min: 1, max: 5, minLabel: "", maxLabel: "" });
   return out;
 }
@@ -125,8 +127,25 @@ export function editorPage(root, form, tab, me) {
   function closed(q) {
     return h("button", { class: "closed-card", id: "open-" + q.id, onclick: () => { active = q.id; questions("#title-" + q.id); } },
       h("strong", {}, q.title || "Pytanie bez treści"),
-      h("span", {}, TYPES[q.type] + (q.required ? ", wymagane" : "")),
+      h("span", {}, TYPES[q.type] + (q.required ? ", wymagane" : "") + (validWhen(q, form.questions.indexOf(q)) ? `, tylko gdy wybrano „${q.when.value}”` : "")),
       q.options && h("span", { class: "peek" }, q.options.join(", ") + (q.other ? ", Inna" : "")));
+  }
+
+  function validWhen(q, k) {
+    return !!q.when && form.questions.slice(0, k).some((p) => p.id === q.when.id && p.options?.includes(q.when.value));
+  }
+
+  function condition(q, k) {
+    const sources = form.questions.slice(0, k).filter((p) => p.options?.some(Boolean));
+    if (!sources.length) return null;
+    const choices = sources.flatMap((p) => p.options.filter(Boolean).map((value) => ({ id: p.id, value })));
+    const current = validWhen(q, k) ? choices.findIndex((c) => c.id === q.when.id && c.value === q.when.value) : -1;
+    return h("label", {}, "Kiedy pokazać", h("select", { id: "when-" + q.id, onchange: (e) => {
+      if (e.target.value === "") delete q.when;
+      else q.when = choices[+e.target.value];
+      changed();
+    } }, h("option", { value: "" }, "Zawsze"), sources.map((p) => h("optgroup", { label: `Gdy w „${p.title || "Pytanie bez treści"}” wybrano` },
+      choices.map((c, i) => c.id === p.id && h("option", { value: i, selected: i === current }, c.value))))));
   }
 
   function card(q, k) {
@@ -141,18 +160,28 @@ export function editorPage(root, form, tab, me) {
     };
     return h("section", { class: "card" },
       h("div", { class: "split" },
-        h("label", {}, "Pytanie", h("input", { id: "title-" + q.id, maxlength: 500, ...bind("title") })),
+        h("label", {}, q.type === "info" ? "Nagłówek" : "Pytanie", h("input", { id: "title-" + q.id, maxlength: 500, ...bind("title") })),
         h("label", {}, "Rodzaj", h("select", { id: "type-" + q.id, onchange: (e) => { form.questions[k] = changeType(q, e.target.value); changed(); questions("#type-" + q.id); } },
           Object.entries(TYPES).map(([key, label]) => h("option", { value: key, selected: key === q.type }, label))))),
-      h("label", {}, "Podpowiedź (niewymagana)", h("input", { id: "help-" + q.id, maxlength: 1000, ...bind("help") })),
+      q.type === "info" ? h("label", {}, "Tekst", h("textarea", { id: "help-" + q.id, rows: 3, maxlength: 1000, ...bind("help") }))
+        : h("label", {}, "Podpowiedź (niewymagana)", h("input", { id: "help-" + q.id, maxlength: 1000, ...bind("help") })),
+      q.type === "number" && h("div", { class: "pair" }, [["min", "Najmniejsza liczba"], ["max", "Największa liczba"]].map(([key, label]) =>
+        h("label", {}, label, h("input", { type: "number", step: "any", placeholder: "Bez ograniczenia", value: q[key] ?? "", oninput: (e) => { q[key] = Number.isFinite(e.target.valueAsNumber) ? e.target.valueAsNumber : null; changed(); }, onchange: (e) => {
+          if (q.min == null || q.max == null || q.min <= q.max) return;
+          [q.min, q.max] = [q.max, q.min];
+          e.target.closest(".pair").querySelectorAll("input").forEach((input, i) => { input.value = i ? q.max : q.min; });
+          changed();
+          toast("Najmniejsza liczba była większa od największej. Zamieniono je miejscami.");
+        } })))),
       q.type === "color" ? suits(q) : q.options ? options(q) : null,
       q.type === "scale" && h("div", { class: "scale-setup" },
         h("label", {}, "Od", h("select", { onchange: (e) => { q.min = +e.target.value; changed(); } }, [0, 1].map((n) => h("option", { value: n, selected: n === q.min }, n)))),
         h("label", {}, "Do", h("select", { onchange: (e) => { q.max = +e.target.value; changed(); } }, [2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => h("option", { value: n, selected: n === q.max }, n)))),
         h("label", {}, "Opis początku", h("input", { maxlength: 60, ...bind("minLabel") })),
         h("label", {}, "Opis końca", h("input", { maxlength: 60, ...bind("maxLabel") }))),
+      condition(q, k),
       h("footer", {},
-        h("label", { class: "check" }, h("input", { type: "checkbox", checked: q.required, onchange: (e) => { q.required = e.target.checked; changed(); } }), "Wymagane"),
+        q.type === "info" ? h("span", {}) : h("label", { class: "check" }, h("input", { type: "checkbox", checked: q.required, onchange: (e) => { q.required = e.target.checked; changed(); } }), "Wymagane"),
         h("div", { class: "tools" },
           h("button", { class: "square up", "aria-label": "Przesuń wyżej", disabled: k === 0, onclick: () => move(k - 1, ".up") }, icon("up")),
           h("button", { class: "square down", "aria-label": "Przesuń niżej", disabled: k === form.questions.length - 1, onclick: () => move(k + 1, ".down") }, icon("down")),
@@ -168,10 +197,18 @@ export function editorPage(root, form, tab, me) {
 
   function options(q) {
     const box = h("div", { class: "options" });
+    let dependent = [];
     const draw = (focus) => {
       show(box, h("span", { class: "caption" }, "Odpowiedzi do wyboru"), q.options.map((o, k) => h("div", { class: "option" },
         h("input", {
-          value: o, maxlength: 200, "aria-label": `Odpowiedź ${k + 1}`, oninput: (e) => { q.options[k] = e.target.value; changed(); },
+          value: o, maxlength: 200, "aria-label": `Odpowiedź ${k + 1}`, 
+          // Zależne pytania ustalamy przed pisaniem: w trakcie nazwa może na chwilę zrównać się z inną opcją.
+          onfocus: () => { dependent = q.options.indexOf(q.options[k]) === k ? form.questions.filter((p) => p.when?.id === q.id && p.when.value === q.options[k]) : []; },
+          oninput: (e) => {
+            for (const p of dependent) p.when = { id: q.id, value: e.target.value };
+            q.options[k] = e.target.value;
+            changed();
+          },
           onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); addOption(k + 1); } },
         }),
         h("button", { class: "square", "aria-label": `Usuń odpowiedź ${k + 1}`, disabled: q.options.length < 2, onclick: () => { q.options.splice(k, 1); changed(); draw(Math.max(0, k - 1)); } }, icon("close")))),
@@ -222,7 +259,13 @@ export function editorPage(root, form, tab, me) {
         h("div", { class: "pair" },
           h("label", {}, "Limit zgłoszeń", h("input", { type: "number", min: 1, max: 10000, step: 1, inputmode: "numeric", placeholder: "Bez limitu", value: form.limit || "", oninput: (e) => { form.limit = Math.max(0, Math.min(10000, Math.floor(e.target.valueAsNumber) || 0)); changed(); } })),
           h("label", {}, "Koniec zapisów", h("input", { type: "datetime-local", value: toLocal(form.closes), onchange: (e) => { form.closes = e.target.value ? new Date(e.target.value).toISOString() : ""; changed(); } }))),
-        h("p", { class: "help" }, "Osoby z linkiem zobaczą, ile miejsc zostało i ile czasu mają na zapis. Puste pole oznacza brak ograniczenia.")),
+        h("p", { class: "help" }, "Osoby z linkiem zobaczą, ile miejsc zostało i ile czasu mają na zapis. Puste pole oznacza brak ograniczenia."),
+        h("label", { class: "check" }, h("input", { type: "checkbox", checked: form.reserve, onchange: (e) => { form.reserve = e.target.checked; changed(); } }), "Po zajęciu wszystkich miejsc zapisuj na listę rezerwową"),
+        h("p", { class: "help" }, "Gdy ktoś zrezygnuje, pierwsza osoba z rezerwy sama wskakuje na jego miejsce.")),
+      h("section", {}, h("h2", {}, "Dla zapisanych"),
+        h("label", {}, "Termin spotkania", h("input", { type: "datetime-local", class: "short", value: toLocal(form.event), onchange: (e) => { form.event = e.target.value ? new Date(e.target.value).toISOString() : ""; changed(); } })),
+        h("label", {}, "Wiadomość, na przykład kod pokoju", h("textarea", { rows: 3, maxlength: 2000, value: form.message || "", oninput: (e) => { form.message = e.target.value; changed(); } })),
+        h("p", { class: "help" }, "Termin widzi każdy z linkiem. Wiadomość widzą tylko osoby, które mają miejsce: wystarczy, że otworzą link jeszcze raz na tym samym urządzeniu.")),
       h("section", {}, h("h2", {}, "Lista zapisanych"),
         h("label", {}, "Co pokazać osobom z linkiem", h("select", { onchange: (e) => { form.crew = e.target.value; changed(); } },
           h("option", { value: "" }, "Nie pokazuj listy"),
@@ -247,9 +290,12 @@ export function shareDialog(form, me) {
   if (demo) {
     return dialog("Udostępnij", h("p", {}, "To wersja pokazowa, więc odpowiedzi innych osób nie trafią do Ciebie. Link do wysłania dostaniesz po uruchomieniu programu na komputerze."));
   }
+  const code = h("div", { class: "qr-box" });
+  engine().then((cpp) => { const rows = cpp.qr(link); if (rows) code.append(qrPicture(rows)); }).catch(() => { /* link wystarczy */ });
   dialog("Udostępnij", !form.accepting && h("p", { class: "note" }, "Ten formularz jest teraz zamknięty. Włącz przyjmowanie odpowiedzi w Opcjach."),
     form.accepting && form.closes && Date.parse(form.closes) <= Date.now() && h("p", { class: "note" }, "Termin zapisów już minął. Możesz go zmienić w Opcjach."),
     h("label", {}, "Link do wypełnienia", h("input", { readonly: true, value: link, onfocus: (e) => e.target.select() })),
     h("div", { class: "row" }, h("button", { onclick: () => copy(link, "Link skopiowany") }, "Kopiuj link")),
+    code,
     isLocal && h("p", { class: "help" }, "Link działa u osób w tej samej sieci Wi-Fi, dopóki program jest włączony na tym komputerze."));
 }

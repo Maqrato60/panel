@@ -1,7 +1,8 @@
 import { api, demo } from "./api.js";
-import { editorPage, emptyForm } from "./edytor.js";
-import { answersCount, astronaut, h, icon, show, STATES, themeClass, toast, when } from "./ui.js";
-import { fillPage } from "./wypelnianie.js";
+import { editorPage } from "./edytor.js";
+import { TEMPLATES } from "./szablony.js";
+import { answersCount, astronaut, dialog, h, icon, show, STATES, themeClass, toast, when } from "./ui.js";
+import { fillPage, openForm } from "./wypelnianie.js";
 
 const root = document.getElementById("app");
 let leave = null;
@@ -21,7 +22,7 @@ async function route() {
   try {
     if (view === "f") {
       const form = await api.get(id);
-      if (mine === turn) fillPage(root, form);
+      if (mine === turn) await openForm(root, form, () => mine === turn);
     } else {
       const me = await api.me();
       if (mine !== turn) return;
@@ -54,12 +55,23 @@ function loginPage() {
     } }, h("label", {}, "Klucz z pliku klucz.txt", key), h("button", { type: "submit" }, "Otwórz panel"))));
 }
 
-async function create() {
-  try {
-    const form = await api.create(emptyForm());
-    location.hash = "edycja-" + form.id;
-  } catch (err) { toast(err.message); }
+function create() {
+  const box = dialog("Nowy formularz", h("div", { class: "templates" }, TEMPLATES.map((t) =>
+    h("button", { class: "quiet", onclick: () => { box.close(); add(t.make); } }, h("strong", {}, t.name), h("span", {}, t.about)))));
 }
+
+async function add(make) {
+  try {
+    const form = await api.create(await make());
+    location.hash = "edycja-" + form.id;
+  } catch (err) { toast(err.message || "Nie udało się utworzyć formularza."); }
+}
+
+// Kopia ma te same pytania i ustawienia, ale bez odpowiedzi, dat i wiadomości z poprzedniego razu.
+const duplicate = (id) => add(async () => {
+  const form = await api.get(id);
+  return { ...form, title: `${form.title || "Formularz"} (kopia)`.slice(0, 200), accepting: true, closes: "", event: "", message: "" };
+});
 
 async function homePage(mine) {
   const forms = await api.list();
@@ -71,7 +83,8 @@ async function homePage(mine) {
       h("a", { href: "#edycja-" + f.id },
         h("span", { class: "swatch " + themeClass(f.theme) }, f.theme === "statek" && astronaut("Czerwony")),
         h("span", { class: "what" }, h("strong", {}, f.title || "Formularz bez tytułu"), h("span", {}, "Zmieniony " + when(f.updated) + (STATES[f.state] ? ", " + STATES[f.state] : "")))),
-      h("a", { class: "count", href: "#wyniki-" + f.id }, f.limit ? `${f.responses} z ${f.limit} miejsc` : answersCount(f.responses)))))
+      h("a", { class: "count", href: "#wyniki-" + f.id }, f.limit ? `${f.responses} z ${f.limit} miejsc` : answersCount(f.responses)),
+      h("button", { class: "square", title: "Powiel", "aria-label": `Powiel formularz ${f.title}`, onclick: () => duplicate(f.id) }, icon("copy")))))
       : h("div", { class: "empty" }, h("h2", {}, "Nie masz jeszcze formularzy"), h("p", {}, "Kliknij „Nowy formularz” i dodaj pierwsze pytanie."))));
 }
 

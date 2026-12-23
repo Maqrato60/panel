@@ -34,7 +34,7 @@ public final class App {
     private static final int SUBMITS_PER_MINUTE = 60;
     private static final Map<String, String> MIME = Map.of(
             "html", "text/html; charset=utf-8", "css", "text/css; charset=utf-8", "js", "text/javascript; charset=utf-8",
-            "woff2", "font/woff2", "wasm", "application/wasm", "svg", "image/svg+xml");
+            "woff2", "font/woff2", "wasm", "application/wasm", "json", "application/json; charset=utf-8", "svg", "image/svg+xml");
 
     private final Store store;
     private final String key;
@@ -240,14 +240,24 @@ public final class App {
             }
             case "GET forms/1" -> { ownerOnly(x); json(x, 200, store.list()); }
             case "POST forms/1" -> { ownerOnly(x); json(x, 201, store.create(body(x))); }
-            case "GET forms/2" -> json(x, 200, found(store.view(p[1])));
+            case "GET forms/2" -> json(x, 200, found(store.view(p[1], isOwner(x))));
             case "PUT forms/2" -> { ownerOnly(x); json(x, 200, found(store.update(p[1], body(x)))); }
             case "DELETE forms/2" -> { ownerOnly(x); done(x, store.delete(p[1])); }
             case "GET forms/3" -> { ownerOnly(x); responsesOnly(p); json(x, 200, found(store.responses(p[1]))); }
             case "POST forms/3" -> {
-                responsesOnly(p);
-                limit(x, "submit");
+                // Bilet trudno zgadnąć (128 bitów), a kilka osób za jednym adresem może często odświeżać, więc tu nie ma limitu prób.
+                if (p[2].equals("mine")) {
+                    json(x, 200, found(store.mine(p[1], Rules.list(body(x, MAX_ANSWERS).get("tickets")))));
+                    return;
+                }
+                boolean withdraw = p[2].equals("withdraw");
+                if (!withdraw) responsesOnly(p);
+                limit(x, p[2]);
                 Map<String, Object> sent = body(x, MAX_ANSWERS);
+                if (withdraw) {
+                    done(x, store.withdraw(p[1], sent.get("ticket")));
+                    return;
+                }
                 if (!(sent.get("answers") instanceof Map<?, ?> answers)) throw new HttpError(400, "Brakuje odpowiedzi.");
                 done(x, store.respond(p[1], answers, sent.get("ticket")));
             }

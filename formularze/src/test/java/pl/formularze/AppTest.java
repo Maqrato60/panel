@@ -242,6 +242,67 @@ class AppTest {
         assertTrue(!call("GET", "/api/forms/among-us", null, false).body().contains("people"));
     }
 
+    private HttpResponse<String> signUp(String color, String ticket) throws Exception {
+        String body = GOOD.replace("Zielony", color);
+        return call("POST", "/api/forms/among-us/responses", body.substring(0, body.length() - 1) + ",\"ticket\":\"" + ticket + "\"}", false);
+    }
+
+    private HttpResponse<String> withTicket(String action, String ticket) throws Exception {
+        return call("POST", "/api/forms/among-us/" + action, "{\"ticket\":\"" + ticket + "\",\"tickets\":[\"" + ticket + "\"]}", false);
+    }
+
+    @Test void reserveMovesUpWhenSomeoneWithdraws() throws Exception {
+        settings("{\"limit\":1,\"reserve\":true,\"message\":\"Kod ABCDEF\",\"event\":\"2999-01-01T19:00:00.000Z\"}");
+        assertEquals(200, signUp("Zielony", "bilet-pierwszy").statusCode());
+        assertEquals(200, signUp("Czarny", "bilet-drugi").statusCode());
+
+        assertTrue(withTicket("mine", "bilet-pierwszy").body().contains("Kod ABCDEF"));
+        String second = withTicket("mine", "bilet-drugi").body();
+        assertTrue(second.contains("\"reserve\":true") && second.contains("\"queue\":1") && !second.contains("ABCDEF"));
+
+        assertEquals(404, withTicket("withdraw", "bilet-cudzy").statusCode());
+        assertEquals(404, call("POST", "/api/forms/among-us/withdraw", "{}", false).statusCode());
+        assertEquals(200, withTicket("withdraw", "bilet-pierwszy").statusCode());
+        assertEquals("[]", withTicket("mine", "bilet-pierwszy").body());
+        assertEquals(404, call("POST", "/api/forms/among-us/cokolwiek", "{}", false).statusCode());
+        assertTrue(withTicket("mine", "bilet-drugi").body().contains("Kod ABCDEF"));
+    }
+
+    @Test void loweringTheLimitKeepsPlacesWithoutReserveList() throws Exception {
+        assertEquals(200, signUp("Zielony", "bilet-pierwszy").statusCode());
+        assertEquals(200, signUp("Czarny", "bilet-drugi").statusCode());
+        settings("{\"limit\":1,\"message\":\"Kod ABCDEF\"}");
+        assertTrue(withTicket("mine", "bilet-drugi").body().contains("Kod ABCDEF"));
+        // Kto zapisał się na rezerwę, czeka na niej także po wyłączeniu listy rezerwowej.
+        settings("{\"limit\":2,\"reserve\":true}");
+        assertEquals(200, signUp("Żółty", "bilet-trzeci").statusCode());
+        settings("{\"reserve\":false,\"message\":\"Kod ABCDEF\"}");
+        String third = withTicket("mine", "bilet-trzeci").body();
+        assertTrue(third.contains("\"queue\":1") && !third.contains("ABCDEF"));
+    }
+
+    @Test void messageIsHiddenFromStrangers() throws Exception {
+        settings("{\"message\":\"Kod ABCDEF\"}");
+        assertTrue(!call("GET", "/api/forms/among-us", null, false).body().contains("ABCDEF"));
+        assertTrue(call("GET", "/api/forms/among-us", null, true).body().contains("ABCDEF"));
+    }
+
+    @Test void conditionalNumberAndTextQuestions() {
+        Map<String, Object> form = Rules.cleanForm(Json.parseObject("{\"questions\":["
+                + "{\"id\":\"t\",\"type\":\"info\",\"title\":\"Witaj\",\"required\":true},"
+                + "{\"id\":\"a\",\"type\":\"single\",\"options\":[\"Tak\",\"Nie\"]},"
+                + "{\"id\":\"b\",\"type\":\"number\",\"required\":true,\"min\":1,\"max\":5,\"when\":{\"id\":\"a\",\"value\":\"Tak\"}},"
+                + "{\"id\":\"c\",\"type\":\"short\",\"when\":{\"id\":\"d\",\"value\":\"x\"}}]}"));
+        assertTrue(!Json.write(form).contains("\"d\""));
+        assertEquals(Map.of("a", "Nie"), Rules.cleanAnswers(form, Map.of("a", "Nie", "b", 3L, "t", "x"), Map.of()));
+        assertEquals(2.5, Rules.cleanAnswers(form, Map.of("a", "Tak", "b", 2.5), Map.of()).get("b"));
+        assertThrows(Rules.Invalid.class, () -> Rules.cleanAnswers(form, Map.of("a", "Tak"), Map.of()));
+        assertThrows(Rules.Invalid.class, () -> Rules.cleanAnswers(form, Map.of("a", "Tak", "b", 9L), Map.of()));
+        assertThrows(Rules.Invalid.class, () -> Rules.cleanAnswers(form, Map.of("a", "Tak", "b", "3"), Map.of()));
+        Map<String, Object> swapped = Rules.cleanForm(Json.parseObject("{\"questions\":[{\"id\":\"n\",\"type\":\"number\",\"min\":10,\"max\":5}]}"));
+        assertEquals(Map.of("n", 7L), Rules.cleanAnswers(swapped, Map.of("n", 7L), Map.of()));
+    }
+
     @Test void onlyPublicFilesAreServed() throws Exception {
         assertEquals(200, call("GET", "/", null, false).statusCode());
         assertEquals(200, call("GET", "/silnik.wasm", null, false).statusCode());

@@ -104,16 +104,25 @@ final class Store {
         return out;
     }
 
-    /** open, closed (wyłączony przez organizatora), ended (po terminie) albo full (brak miejsc). */
+    /** open, closed (wyłączony przez organizatora), ended (po terminie), full (brak miejsc) albo reserve (zapisy na rezerwę). */
     private String state(Map<String, Object> form) {
         if (!Boolean.TRUE.equals(form.get("accepting"))) return "closed";
         if (form.get("closes") instanceof String c && !c.isEmpty() && !Instant.now().isBefore(Instant.parse(c))) return "ended";
         long limit = limit(form);
-        return limit > 0 && responses.get(form.get("id")).size() >= limit ? "full" : "open";
+        return limit > 0 && responses.get(form.get("id")).size() >= limit ? (Boolean.TRUE.equals(form.get("reserve")) ? "reserve" : "full") : "open";
     }
 
     private static long limit(Map<String, Object> form) {
         return form.get("limit") instanceof Long n ? n : 0;
+    }
+
+    /**
+     * Czy zgłoszenie o tym numerze (od zera) czeka na rezerwie. Kto zapisał się na zwykłe miejsce, zachowuje je po zmniejszeniu
+     * limitu, chyba że organizator prowadzi listę rezerwową.
+     */
+    private static boolean isReserve(Map<String, Object> form, Map<String, Object> response, int at) {
+        long limit = limit(form);
+        return limit > 0 && at >= limit && (Boolean.TRUE.equals(form.get("reserve")) || Boolean.TRUE.equals(response.get("reserve")));
     }
 
     /** Lista zapisanych dla osób z linkiem: tylko nick i kolor, nigdy inne odpowiedzi. */
@@ -121,12 +130,15 @@ final class Store {
         String name = (String) form.get("crew");
         String color = firstColor(form);
         List<Object> out = new ArrayList<>();
+        int place = 0;
         for (Map<String, Object> r : responses.get(form.get("id"))) {
+            place++;
             Map<?, ?> answers = (Map<?, ?>) r.get("answers");
             if (!(answers.get(name) instanceof String nick)) continue;
             Map<String, Object> person = new LinkedHashMap<>();
             person.put("name", nick.length() > 40 ? nick.substring(0, 40) : nick);
             if (color != null && answers.get(color) instanceof String c) person.put("color", c);
+            if (isReserve(form, r, place - 1)) person.put("reserve", true);
             out.add(person);
         }
         return out;
@@ -140,10 +152,12 @@ final class Store {
     }
 
     /** Formularz razem z zajętymi opcjami, tak jak widzi go osoba, która go wypełnia. */
-    synchronized Map<String, Object> view(String id) {
+    synchronized Map<String, Object> view(String id, boolean owner) {
         Map<String, Object> form = forms.get(id);
         if (form == null) return null;
         Map<String, Object> out = new LinkedHashMap<>(form);
+        // Wiadomość (np. kod pokoju) dostają tylko zapisani, przez mine().
+        if (!owner) out.remove("message");
         out.put("taken", taken(form));
         out.put("state", state(form));
         out.put("now", Instant.now().toString());
@@ -225,6 +239,7 @@ final class Store {
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("id", randomId(12));
         if (hasTicket) response.put("ticket", ticket);
+        if (state(form).equals("reserve")) response.put("reserve", true);
         response.put("sent", Instant.now().toString());
         response.put("answers", Rules.cleanAnswers(form, answers, taken(form)));
         try {
@@ -234,6 +249,42 @@ final class Store {
         }
         list.add(response);
         return true;
+    }
+
+    /** Zgłoszenia osoby, która zna swoje bilety: miejsce w kolejce i wiadomość od organizatora. Nieznane bilety pomija. */
+    synchronized List<Object> mine(String id, List<?> tickets) {
+        Map<String, Object> form = forms.get(id);
+        if (form == null) return null;
+        Set<Object> wanted = new HashSet<>(tickets);
+        List<Object> found = new ArrayList<>();
+        int at = 0;
+        long queue = 0;
+        for (Map<String, Object> r : responses.get(id)) {
+            boolean reserve = isReserve(form, r, at++);
+            if (reserve) queue++;
+            if (!(r.get("ticket") instanceof String ticket) || !wanted.contains(ticket)) continue;
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("ticket", ticket);
+            out.put("place", (long) at);
+            out.put("reserve", reserve);
+            if (reserve) out.put("queue", queue);
+            else out.put("message", form.get("message"));
+            out.put("answers", r.get("answers"));
+            found.add(out);
+        }
+        return found;
+    }
+
+    synchronized boolean withdraw(String id, Object ticket) {
+        int at = indexOf(id, ticket);
+        return at >= 0 && deleteResponse(id, (String) responses.get(id).get(at).get("id"));
+    }
+
+    private int indexOf(String id, Object ticket) {
+        if (!forms.containsKey(id) || !(ticket instanceof String)) return -1;
+        List<Map<String, Object>> list = responses.get(id);
+        for (int k = 0; k < list.size(); k++) if (ticket.equals(list.get(k).get("ticket"))) return k;
+        return -1;
     }
 
     synchronized boolean deleteResponse(String id, String responseId) {

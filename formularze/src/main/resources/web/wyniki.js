@@ -1,9 +1,23 @@
 import { api, demo } from "./api.js";
 import { engine } from "./silnik.js";
-import { answersCount, astronaut, COLORS, confirmDialog, copy, h, icon, show, toast, when } from "./ui.js";
+import { answersCount, astronaut, COLORS, confirmDialog, copy, h, icon, saveFile, show, toast, when } from "./ui.js";
 
 const number = (n) => n.toLocaleString("pl", { maximumFractionDigits: 1 });
 const asText = (a) => (a == null ? "" : Array.isArray(a) ? a.join(", ") : String(a));
+
+// Co 20 s sprawdza, czy przybyło zgłoszeń. Nie odświeża sama, żeby nie zgubić wylosowanych pokoi ani wyszukiwania.
+function watch(root, form, known) {
+  const mark = root.firstElementChild;
+  const timer = setInterval(async () => {
+    if (!mark.isConnected) return clearInterval(timer);
+    if (document.hidden) return;
+    const row = (await api.list().catch(() => [])).find((f) => f.id === form.id);
+    if (!row || !mark.isConnected || row.responses === known) return;
+    clearInterval(timer);
+    mark.prepend(h("div", { class: "note fresh", role: "status" }, h("span", {}, row.responses > known ? `Nowe zgłoszenia: ${row.responses - known}` : "Lista zgłoszeń się zmieniła"),
+      h("button", { onclick: () => resultsPanel(root, form) }, "Pokaż")));
+  }, 20000);
+}
 
 export async function resultsPanel(root, form) {
   show(root, h("p", { class: "loading" }, "Wczytuję odpowiedzi…"));
@@ -19,6 +33,7 @@ export async function resultsPanel(root, form) {
     show(root, h("div", { class: "empty" }, h("h2", {}, "Nie ma jeszcze odpowiedzi"),
       h("p", {}, "Kliknij „Udostępnij” i wyślij link. Gdy ktoś wypełni formularz, zobaczysz tu podsumowanie."),
       h("button", { onclick: () => resultsPanel(root, form) }, "Sprawdź teraz")));
+    watch(root, form, 0);
     return;
   }
   show(root, h("div", { class: "results" },
@@ -27,14 +42,19 @@ export async function resultsPanel(root, form) {
         h("button", { class: "quiet", onclick: () => resultsPanel(root, form) }, "Odśwież"),
         demo ? h("button", { class: "quiet", onclick: () => copy(csv(form, responses), "Tabela skopiowana") }, "Kopiuj tabelę")
           : h("button", { class: "quiet", onclick: () => download(form, responses) }, "Pobierz do Excela"))),
-    form.questions.map((q) => summary(q, responses.map((r) => r.answers[q.id]).filter((a) => a != null), cpp)),
+    asked(form).map((q) => summary(q, responses.map((r) => r.answers[q.id]).filter((a) => a != null), cpp)),
     draw(form, responses, cpp),
     table(root, form, responses)));
+  watch(root, form, responses.length);
 }
+
+const asked = (form) => form.questions.filter((q) => q.type !== "info");
+const isReserve = (form, r, k) => form.limit > 0 && k >= form.limit && !!(form.reserve || r.reserve);
 
 function summary(q, answers, cpp) {
   const content = !answers.length ? h("p", { class: "help" }, "Nikt jeszcze nie odpowiedział na to pytanie.")
     : q.options ? choiceSummary(q, answers, cpp)
+    : q.type === "number" ? numberSummary(answers, cpp)
     : q.type === "scale" ? scaleSummary(q, answers, cpp)
     : h("ul", { class: "texts" }, answers.map((a) => h("li", {}, asText(a))));
   return h("section", { class: "summary" }, h("h2", {}, q.title || "Pytanie bez treści"), content);
@@ -66,6 +86,14 @@ function choiceSummary(q, answers, cpp) {
     extra.length > 0 && h("p", { class: "help" }, (q.other ? "Inne odpowiedzi: " : "Odpowiedzi, których nie ma już na liście: ") + grouped(extra))];
 }
 
+function numberSummary(answers, cpp) {
+  const values = answers.filter((v) => typeof v === "number");
+  if (!values.length) return h("p", { class: "help" }, "Wcześniejsze odpowiedzi nie były liczbami, więc nie ma czego podsumować.");
+  const s = cpp.numbers(values);
+  return h("dl", { class: "numbers" }, [["Średnia", s.mean], ["Mediana", s.median], ["Najmniej", s.min], ["Najwięcej", s.max], ["Suma", s.sum]]
+    .map(([label, value]) => h("div", {}, h("dt", {}, label), h("dd", {}, number(value)))));
+}
+
 function scaleSummary(q, answers, cpp) {
   const values = answers.filter((v) => Number.isInteger(v) && v >= 0 && v <= 10);
   if (!values.length) return h("p", { class: "help" }, "Wcześniejsze odpowiedzi nie były liczbami, więc nie ma czego podsumować.");
@@ -79,7 +107,7 @@ function scaleSummary(q, answers, cpp) {
 function draw(form, responses, cpp) {
   const nameQuestion = form.questions.find((q) => q.id === form.crew && q.type === "short") || form.questions.find((q) => q.type === "short");
   const colorQuestion = form.questions.find((q) => q.type === "color");
-  const people = nameQuestion ? responses.filter((r) => typeof r.answers[nameQuestion.id] === "string") : [];
+  const people = nameQuestion ? responses.filter((r, k) => !isReserve(form, r, k) && typeof r.answers[nameQuestion.id] === "string") : [];
   if (people.length < 2) return null;
   const ship = form.theme === "statek";
   const word = ship ? "Pokój" : "Grupa";
@@ -98,34 +126,48 @@ function draw(form, responses, cpp) {
       h("button", { class: "quiet", onclick: () => copy(lists.map((list, k) => `${word} ${k + 1}: ${list.map(nick).join(", ")}`).join("\n"), "Składy skopiowane") }, "Kopiuj składy"));
   }
   return h("section", { class: "summary" }, h("h2", {}, ship ? "Losowanie pokoi" : "Losowanie grup"),
-    h("p", { class: "help" }, `Podzieli ${people.length === responses.length ? "wszystkich zapisanych" : "osoby, które podały nick,"} losowo i po równo.`),
+    h("p", { class: "help" }, `Podzieli ${people.length === responses.length ? "wszystkich zapisanych" : "osoby z nickiem i miejscem na liście głównej"} losowo i po równo.`),
     h("div", { class: "row draw" }, h("label", { for: "room-size" }, ship ? "Najwięcej osób w pokoju" : "Najwięcej osób w grupie"), size, h("button", { onclick: run }, "Losuj składy")), result);
 }
 
 function table(root, form, responses) {
-  return h("section", { class: "summary" }, h("h2", {}, "Wszystkie zgłoszenia"), h("div", { class: "scroll", tabindex: "0", role: "region", "aria-label": "Tabela zgłoszeń" }, h("table", {},
-    h("thead", {}, h("tr", {}, h("th", {}, "Wysłano"), form.questions.map((q) => h("th", {}, q.title || "Pytanie bez treści")), h("th", {}, h("span", { class: "offscreen" }, "Usuwanie")))),
-    h("tbody", {}, [...responses].reverse().map((r) => h("tr", {}, h("td", {}, when(r.sent)), form.questions.map((q) => h("td", {}, asText(r.answers[q.id]))),
+  const search = h("input", { type: "search", id: "search", placeholder: "Szukaj, np. nick lub kolor", "aria-label": "Szukaj w zgłoszeniach", autocomplete: "off", oninput: filter });
+  const found = h("p", { class: "help", role: "status" });
+  function filter() {
+    const words = search.value.toLocaleLowerCase("pl").split(/\s+/).filter(Boolean);
+    let count = 0;
+    section.querySelectorAll("tbody tr").forEach((row) => {
+      const text = row.textContent.toLocaleLowerCase("pl");
+      row.hidden = !words.every((w) => text.includes(w));
+      if (!row.hidden) count++;
+    });
+    found.textContent = words.length ? `Pasuje: ${count} z ${responses.length}` : "";
+  }
+  const rows = responses.map((r, k) => ({ r, reserve: isReserve(form, r, k) })).reverse();
+  const section = h("section", { class: "summary" }, h("h2", {}, "Wszystkie zgłoszenia"), search, found, h("div", { class: "scroll", tabindex: "0", role: "region", "aria-label": "Tabela zgłoszeń" }, h("table", {},
+    h("thead", {}, h("tr", {}, h("th", {}, "Wysłano"), asked(form).map((q) => h("th", {}, q.title || "Pytanie bez treści")), h("th", {}, h("span", { class: "offscreen" }, "Usuwanie")))),
+    h("tbody", {}, rows.map(({ r, reserve }) => h("tr", {}, h("td", {}, when(r.sent), reserve && h("div", { class: "help" }, "rezerwa")), asked(form).map((q) => h("td", {}, asText(r.answers[q.id]))),
       h("td", {}, h("button", { class: "square", "aria-label": "Usuń zgłoszenie z " + when(r.sent), onclick: () =>
         confirmDialog("Usunąć to zgłoszenie?", "Tego nie da się cofnąć.", "Usuń zgłoszenie", async () => {
           try { await api.removeResponse(form.id, r.id); toast("Zgłoszenie usunięte"); } catch (err) { toast(err.message); }
           resultsPanel(root, form);
         }) }, icon("trash")))))))));
+  return section;
 }
 
 function csv(form, responses) {
   // Średnik, bo tak polski Excel dzieli kolumny. Apostrof chroni przed formułami wpisanymi przez kogoś obcego.
   const cell = (v) => {
+    if (typeof v === "number") return `"${String(v).replace(".", ",")}"`;
     let s = asText(v);
     if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
     return `"${s.replaceAll('"', '""')}"`;
   };
-  return [["Wysłano", ...form.questions.map((q) => q.title)], ...responses.map((r) => [when(r.sent), ...form.questions.map((q) => r.answers[q.id])])]
+  return [["Wysłano", ...(form.limit > 0 ? ["Miejsce"] : []), ...asked(form).map((q) => q.title)],
+    ...responses.map((r, k) => [when(r.sent), ...(form.limit > 0 ? [isReserve(form, r, k) ? "rezerwa" : String(k + 1)] : []), ...asked(form).map((q) => r.answers[q.id])])]
     .map((row) => row.map(cell).join(";")).join("\r\n");
 }
 
 function download(form, responses) {
-  const url = URL.createObjectURL(new Blob(["\ufeff" + csv(form, responses)], { type: "text/csv;charset=utf-8" }));
-  h("a", { href: url, download: (form.title.replace(/[\\/:*?"<>|]/g, "").trim() || "odpowiedzi") + ".csv" }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  saveFile("\ufeff" + csv(form, responses), "text/csv;charset=utf-8", (form.title || "odpowiedzi") + ".csv");
 }

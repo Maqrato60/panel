@@ -67,6 +67,12 @@ const PATHS = {
 };
 export const icon = (name) => drawing(`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"><path d="${PATHS[name]}"/></svg>`);
 
+export function qrPicture(rows) {
+  const size = rows.length + 8; // margines 4 pól, wymagany przez skanery
+  const path = rows.flatMap((row, y) => row.map((dark, x) => (dark ? `M${x + 4} ${y + 4}h1v1h-1z` : ""))).join("");
+  return drawing(`<svg class="qr" viewBox="0 0 ${size} ${size}" role="img" aria-label="Kod QR z linkiem do formularza" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h${size}v${size}H0z"/><path fill="#000" d="${path}"/></svg>`);
+}
+
 export function stars(count = 90) {
   let seed = 7;
   const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -97,6 +103,12 @@ export function dialog(title, ...content) {
   return box;
 }
 
+export function saveFile(content, type, name) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  h("a", { href: url, download: name.replace(/[\\/:*?"<>|]/g, "").trim() || "plik" }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
 export function confirmDialog(title, text, action, run) {
   const box = dialog(title, h("p", {}, text), h("div", { class: "row" },
     h("button", { class: "danger", onclick: () => { box.close(); run(); } }, action),
@@ -120,6 +132,16 @@ export async function copy(text, done) {
 }
 
 const FORMS = new Intl.PluralRules("pl");
+// Pytanie warunkowe widać tylko wtedy, gdy we wcześniejszym (też widocznym) pytaniu wybrano daną opcję.
+export function visibleQuestions(questions, answers) {
+  const shown = new Set();
+  return questions.filter((q) => {
+    const answer = q.when && shown.has(q.when.id) ? answers[q.when.id] : null;
+    const ok = !q.when || (Array.isArray(answer) ? answer.includes(q.when.value) : answer === q.when.value);
+    if (ok) shown.add(q.id);
+    return ok;
+  });
+}
 export const answersCount = (n) => `${n} ${{ one: "odpowiedź", few: "odpowiedzi" }[FORMS.select(n)] || "odpowiedzi"}`;
 export function placesLeft(n) {
   const form = FORMS.select(n);
@@ -132,5 +154,5 @@ export function timeLeft(ms) {
   return g ? `${g} godz.${m ? ` ${m} min` : ""}` : `${m} min`;
 }
 export const deadline = (iso) => new Date(iso).toLocaleString("pl", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
-export const STATES = { closed: "zamknięty", ended: "po terminie", full: "komplet" };
+export const STATES = { closed: "zamknięty", ended: "po terminie", full: "komplet", reserve: "lista rezerwowa" };
 export const when = (iso) => new Date(iso).toLocaleString("pl", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });

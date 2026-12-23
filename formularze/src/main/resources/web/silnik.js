@@ -32,6 +32,25 @@ function wrap(cpp) {
       const covered = cpp.najlepsza_para(masks, picks.length, options, pair);
       return { votes: ints(votes, options), best, pair: ints(pair, 2), covered };
     },
+    numbers(values) {
+      cpp.wyczysc();
+      const at = room(values.length * 2), out = room(10);
+      new Float64Array(cpp.memory.buffer, at, values.length).set(values);
+      cpp.podsumuj_liczby(at, values.length, out);
+      const [mean, median, min, max, sum] = new Float64Array(cpp.memory.buffer, out, 5);
+      return { mean, median, min, max, sum };
+    },
+    // Zwraca wiersze kodu QR (true = ciemne pole) albo null, gdy tekst jest za długi.
+    qr(text) {
+      cpp.wyczysc();
+      const bytes = new TextEncoder().encode(text);
+      const at = cpp.rezerwuj(bytes.length), out = cpp.rezerwuj(57 * 57);
+      new Uint8Array(cpp.memory.buffer, at, bytes.length).set(bytes);
+      const size = cpp.kod_qr(at, bytes.length, out);
+      if (!size) return null;
+      const cells = new Uint8Array(cpp.memory.buffer, out, size * size);
+      return Array.from({ length: size }, (_, y) => Array.from({ length: size }, (_, x) => cells[y * size + x] === 1));
+    },
     rooms(people, size) {
       cpp.wyczysc();
       const order = room(people), rooms = room(people);
