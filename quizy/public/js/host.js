@@ -1,9 +1,9 @@
-import { modeArt, bzik, clock, coin, connect, h, hearts, MODES, num, plural, scene, shape, show, sound, toast } from './wspolne.js';
+import { bzik, clock, countTo, modeArt, reorder, coin, connect, h, hearts, MODES, num, plural, scene, shape, show, sound, toast } from './wspolne.js';
 
 export default async function host() {
   const room = JSON.parse(sessionStorage.getItem('bzik-host') ?? 'null');
   if (!room) { location.replace('/'); return; }
-  let screen = null, players = 0;
+  let screen = null, players = 0, lastRank = new Map();
 
   const net = connect(() => ({ t: 'host', code: room.code, token: room.token }), {
     state: (m) => draw(m.s),
@@ -73,7 +73,7 @@ export default async function host() {
   function intro(s) {
     show(bar(s, quit()), h('section', { class: 'intro' }, count(s), h('h1', null, s.question.text)), h('div', { class: 'intro-bar' }, s.mode === 'stawka' && h('p', { class: 'answered' }, 'Obstawiajcie na telefonach'), clock(s.endsIn, s.introMs)));
   }
-  const tiles = (s) => h('div', { class: 'answers host-answers' }, s.question.answers.map((a, i) => h('div', { class: `answer a${i}${'correct' in a ? (a.correct ? ' right' : ' wrong') : ''}` }, shape(i), h('span', null, a.text), s.votes && h('b', { class: 'votes' }, s.votes[i]))));
+  const tiles = (s) => h('div', { class: 'answers host-answers' }, s.question.answers.map((a, i) => h('div', { class: `answer a${i}${'correct' in a ? (a.correct ? ' right' : ' wrong') : ''}`, vars: { n: i } }, shape(i), h('span', null, a.text), s.votes && h('b', { class: 'votes' }, s.votes[i]))));
   function question(s) {
     show(bar(s, next(s, 'Pomiń czas'), quit()),
       h('section', { class: 'ask-host' }, count(s), h('h1', null, s.question.text)),
@@ -90,7 +90,8 @@ export default async function host() {
   function ranking(s) {
     const top = s.players.slice(0, 7);
     show(bar(s, next(s, 'Następne pytanie', 'btn-main'), quit()), h('h1', { class: 'page-title' }, s.mode === 'przetrwanie' ? 'Kto jeszcze żyje?' : 'Ranking'),
-      h('ol', { class: 'rank' }, top.map((p, i) => h('li', { class: s.mode === 'przetrwanie' && !p.hearts ? 'out' : '' }, h('b', null, i + 1), bzik(p.avatar), h('strong', null, nameTag(p)), s.mode === 'przetrwanie' ? hearts(p.hearts) : [p.points !== 0 && h('span', { class: `gain${p.points < 0 ? ' loss' : ''}` }, `${p.points > 0 ? '+' : '−'}${num(Math.abs(p.points))}`), h('span', { class: 'stat' }, num(p.score))]))));
+      h('ol', { class: 'rank' }, top.map((p, i) => h('li', { vars: { from: Math.max(-7, Math.min(7, (lastRank.get(p.id) ?? i) - i)) }, class: s.mode === 'przetrwanie' && !p.hearts ? 'out' : '' }, h('b', null, i + 1), bzik(p.avatar), h('strong', null, nameTag(p)), s.mode === 'przetrwanie' ? hearts(p.hearts) : [p.points !== 0 && h('span', { class: `gain${p.points < 0 ? ' loss' : ''}` }, `${p.points > 0 ? '+' : '−'}${num(Math.abs(p.points))}`), h('span', { class: 'stat' }, num(p.score))]))));
+    lastRank = new Map(s.players.map((p, i) => [p.id, i]));
   }
 
   // --- gra na czas ---
@@ -117,7 +118,7 @@ export default async function host() {
     const top = Math.max(10, ...s.players.map((p) => p.score));
     const list = document.querySelector('.board ol');
     const have = new Map([...list.children].map((li) => [li.dataset.id, li]));
-    s.players.slice(0, 10).forEach((p, i) => {
+    reorder(list, () => s.players.slice(0, 10).forEach((p, i) => {
       let li = have.get(p.id);
       if (!li) {
         li = h('li', { 'data-id': p.id }, s.mode === 'wyscig'
@@ -130,13 +131,13 @@ export default async function host() {
       if (s.mode === 'wyscig') li.style.setProperty('--at', p.score / s.goal);
       else if (s.mode === 'wieza') {
         li.style.setProperty('--floors', p.score / top);
-        li.querySelector('.sum').textContent = p.score;
+        countTo(li.querySelector('.sum'), p.score);
       } else {
         li.querySelector('b').textContent = i + 1;
-        li.querySelector('.sum').textContent = num(p.score);
+        countTo(li.querySelector('.sum'), p.score);
         li.querySelector('.gain').textContent = s.mode === 'fabryka' && p.income ? `+${num(p.income)} / s` : '';
       }
-    });
+    }));
     for (const li of have.values()) li.remove();
     const feed = document.querySelector('.feed ul');
     feed.replaceChildren(...(s.feed.length ? s.feed.map((f) => h('li', null, f.text)) : [h('li', null, s.mode === 'fabryka' ? 'Maszyny pracują. Patrzcie na ranking.' : 'Jeszcze spokój.')]));

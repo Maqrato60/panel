@@ -14,7 +14,7 @@ export default async function start() {
         h('h1', null, 'Wpisz kod i\u00a0graj'),
         h('form', { action: '/gra', class: 'code-form' }, input, h('button', { class: 'btn btn-big' }, 'Dołącz')),
         h('p', null, 'Kod widać na ekranie osoby, która prowadzi grę.')),
-      h('div', { class: 'crowd', 'aria-hidden': 'true' }, [4, 1, 6, 0, 3, 5].map((i) => bzik(i)))),
+      h('div', { class: 'comb', 'aria-hidden': 'true' }, [1, 6, 7, 0, 5, 9, 2].map((i) => bzik(i)))),
     h('section', { class: 'slab' },
       h('h2', null, 'Poprowadź grę'),
       h('p', null, 'Wybierz quiz, a potem jeden z dziesięciu trybów. W gotowe zagrasz bez konta.'),

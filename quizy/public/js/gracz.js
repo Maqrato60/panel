@@ -1,4 +1,4 @@
-import { AVATARS, bzik, chestArt, clock, coin, connect, h, hearts, modeArt, MODES, num, scene, shape, shapeName, show, toast } from './wspolne.js';
+import { AVATARS, bzik, clock, coin, connect, h, hearts, modeArt, MODES, num, scene, shape, shapeName, show, toast } from './wspolne.js';
 
 const OTHER = { gold: (l) => `+${l.amount}`, multiply: (l) => `×${l.factor}`, lose: (l) => `−${l.percent}%`, nothing: () => 'pusto', steal: () => 'kradzież', swap: () => 'zamiana' };
 
@@ -29,7 +29,7 @@ export default async function gracz(params) {
     } }, `Wróć jako ${old.name}`);
     const err = h('p', { class: 'error', role: 'alert' });
     const btn = h('button', { class: 'btn btn-big' }, 'Wchodzę');
-    const form = h('form', { class: 'slab join' }, back, h('h1', null, 'Wybierz bzika'),
+    const form = h('form', { class: 'slab join' }, back, h('h1', null, 'Wybierz emblemat'),
       h('fieldset', { class: 'avatars' }, h('legend', { class: 'sr' }, 'Postać'),
         Array.from({ length: AVATARS }, (_, i) => h('label', null, h('input', { type: 'radio', name: 'bzik', checked: i === avatar, onchange: () => { avatar = i; } }), bzik(i, true)))),
       name, err, btn);
@@ -62,7 +62,7 @@ export default async function gracz(params) {
     return h('div', { class: 'answers' }, s.question.answers.map((a, i) => h('button', {
       class: `answer a${i}${s.choice === i ? ' mine' : ''}${reveal ? (a.correct ? ' right' : ' wrong') : ''}`,
       disabled: !onPick || s.choice != null, 'aria-label': `${shapeName(i)}: ${a.text}`, onclick: () => onPick(i),
-    }, shape(i), h('span', null, a.text))));
+    vars: { n: i } }, shape(i), h('span', null, a.text))));
   }
   const msg = (kind, big, ...rest) => h('section', { class: `say ${kind}`, 'aria-live': 'polite' }, h('h1', null, big), ...rest);
 
@@ -147,7 +147,7 @@ export default async function gracz(params) {
       setTimeout(() => { go.disabled = false; }, s.lockedFor + 60);
       return [h('h1', { class: 'ask' }, s.question.text), answers(s), h('div', { class: 'wrong-foot' }, h('p', null, 'Pudło. Zapamiętaj dobrą odpowiedź.'), go)];
     }
-    if (s.step === 'chest') return msg('', 'Wybierz skrzynię', h('div', { class: 'chests' }, [0, 1, 2].map((i) => h('button', { 'aria-label': `Skrzynia ${i + 1}`, onclick: () => net.send('choose', { i }) }, chestArt()))));
+    if (s.step === 'chest') return msg('', 'Wybierz skrzynię', h('div', { class: 'chests' }, [0, 1, 2].map((i) => h('button', { 'aria-label': `Skrzynia ${i + 1}`, onclick: () => net.send('choose', { i }) }, modeArt('skarbiec')))));
     if (s.step === 'act') {
       const { ask, options } = MODES[s.mode];
       return msg('', ask, choices(options),
