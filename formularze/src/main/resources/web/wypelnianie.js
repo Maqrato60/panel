@@ -1,4 +1,5 @@
 import { api, demo } from "./api.js";
+import { scenery } from "./sceny.js";
 import { asks, astronaut, confirmDialog, copy, saveFile, deadline, h, paint, placeLink, placesLeft, show, stars, themeClass, timeLeft, toast, visibleQuestions } from "./ui.js";
 
 const draftKey = (id) => "szkic-" + id;
@@ -292,7 +293,7 @@ function stillFits(q, value) {
 function scene(form, ship) {
   const title = h("div", { class: "words" }, h("h1", {}, form.title || "Formularz bez tytułu"), form.description && h("p", {}, form.description));
   title.append(...details(form));
-  if (!ship) return h("header", { class: "side" }, title);
+  if (!ship) return h("header", { class: "side" }, title, scenery(form.theme));
   const mates = form.people ? form.people.slice(-4).map((p) => p.color) : ["Fioletowy", "Żółty", "Zielony", "Błękitny"];
   const crew = mates.map((c) => astronaut(c));
   return h("header", { class: "side ship" }, h("div", { class: "window" }, stars(), title,
@@ -500,7 +501,7 @@ function sent(root, form, { name, color, again, mine, details }) {
       h("div", { class: "drift" }, astronaut(color || "Czerwony")),
       h("div", { class: "words" }, h("p", { class: "verdict" }, line), title, h("p", {}, message), more)));
   } else {
-    show(root, h("main", { class: "sent " + themeClass(form.theme) }, h("div", { class: "words" }, title, h("p", {}, message), more)));
+    show(root, h("main", { class: "sent " + themeClass(form.theme) }, h("div", { class: "words" }, title, h("p", {}, message), more), scenery(form.theme)));
   }
   scrollTo(0, 0);
   title.focus({ preventScroll: true });

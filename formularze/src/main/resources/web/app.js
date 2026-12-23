@@ -1,7 +1,8 @@
 import { api, demo } from "./api.js";
 import { editorPage, emptyForm } from "./edytor.js";
+import { thumbnail } from "./sceny.js";
 import { TEMPLATES } from "./szablony.js";
-import { answersCount, astronaut, dialog, h, icon, show, STATES, themeClass, toast, when } from "./ui.js";
+import { answersCount, dialog, h, icon, show, STATES, themeClass, toast, when } from "./ui.js";
 import { fillPage, openForm } from "./wypelnianie.js";
 
 const root = document.getElementById("app");
@@ -57,12 +58,14 @@ function loginPage() {
 
 function create() {
   const box = dialog("Nowy formularz", h("div", { class: "templates" }, TEMPLATES.map((t) =>
-    h("button", { class: "quiet", onclick: () => { box.close(); add(t.make); } }, h("strong", {}, t.name), h("span", {}, t.about)))),
+    h("button", { class: "quiet", onclick: () => { box.close(); add(t.make); } },
+      h("span", { class: "swatch " + themeClass(t.theme) }, thumbnail(t.theme)), h("span", { class: "what" }, h("strong", {}, t.name), h("span", {}, t.about))))),
     h("label", {}, "Albo wczytaj z pliku", h("input", { type: "file", accept: ".json,application/json", onchange: async (e) => {
       const file = e.target.files[0];
       box.close();
       if (file) add(() => fromFile(file));
     } })));
+  box.classList.add("wide");
 }
 
 async function fromFile(file) {
@@ -93,7 +96,7 @@ async function homePage(mine) {
     demo && h("p", { class: "preview-bar" }, "Wersja pokazowa z przykładowymi odpowiedziami. Twoje zmiany zostają w tej przeglądarce."),
     h("main", { class: "home" }, forms.length ? h("ul", {}, forms.map((f) => h("li", {},
       h("a", { href: "#edycja-" + f.id },
-        h("span", { class: "swatch " + themeClass(f.theme) }, f.theme === "statek" && astronaut("Czerwony")),
+        h("span", { class: "swatch " + themeClass(f.theme) }, thumbnail(f.theme)),
         h("span", { class: "what" }, h("strong", {}, f.title || "Formularz bez tytułu"), h("span", {}, "Zmieniony " + when(f.updated) + (STATES[f.state] ? ", " + STATES[f.state] : "")))),
       h("a", { class: "count", href: "#wyniki-" + f.id }, f.limit ? `${f.responses} z ${f.limit} miejsc` : answersCount(f.responses)),
       h("button", { class: "square", title: "Powiel", "aria-label": `Powiel formularz ${f.title}`, onclick: () => duplicate(f.id) }, icon("copy")))))

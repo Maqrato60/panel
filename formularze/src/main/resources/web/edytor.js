@@ -1,5 +1,6 @@
 import { api, demo } from "./api.js";
 import { asks, canLead, COLORS, astronaut, deadline, confirmDialog, copy, dialog, h, icon, qrPicture, saveFile, show, THEMES, themeClass, toast } from "./ui.js";
+import { thumbnail } from "./sceny.js";
 import { engine } from "./silnik.js";
 import { resultsPanel } from "./wyniki.js";
 
@@ -291,7 +292,7 @@ export function editorPage(root, form, tab, me) {
     show(body, h("div", { class: "settings" },
       h("fieldset", { class: "themes" }, h("legend", {}, "Wygląd"), Object.entries(THEMES).map(([key, label]) => h("label", { class: themeClass(key) },
         h("input", { type: "radio", name: "theme", checked: form.theme === key, onchange: () => { form.theme = key; changed(); } }),
-        h("span", { class: "swatch" }, key === "statek" && astronaut("Czerwony")), h("span", {}, label)))),
+        h("span", { class: "swatch" }, thumbnail(key)), h("span", {}, label)))),
       h("section", {}, h("h2", {}, "Przyjmowanie odpowiedzi"),
         h("label", { class: "check" }, h("input", { type: "checkbox", checked: form.accepting, onchange: (e) => { form.accepting = e.target.checked; changed(); } }), "Formularz przyjmuje odpowiedzi"),
         h("p", { class: "help" }, "Po wyłączeniu osoby z linkiem zobaczą informację, że formularz jest zamknięty."),

@@ -19,6 +19,18 @@ a{color:inherit}
 .theme-sliwka{--accent:#5a2a72;--on:#fff}
 .theme-malina{--accent:#b81f56;--on:#fff}
 .theme-mieta{--accent:#9be0c4;--on:#17202b}
+.theme-klocki{--accent:#8fd0f5;--on:#17202b}
+.theme-tor{--accent:#f5b04c;--on:#17202b}
+.theme-arena{--accent:#23265c;--on:#fff}
+.theme-plansza{--accent:#2a6656;--on:#fff}
+.theme-impreza{--accent:#ff9ac1;--on:#17202b}
+.theme-kino{--accent:#3d0f1e;--on:#fff}
+.theme-boisko{--accent:#28743c;--on:#fff}
+.theme-biwak{--accent:#1f3f5f;--on:#fff}
+.theme-zamek{--accent:#3f2d63;--on:#fff}
+.theme-pizza{--accent:#f7bd48;--on:#17202b}
+.theme-czat{--accent:#484fc2;--on:#fff}
+.theme-ksiazki{--accent:#1f6f70;--on:#fff}
 .theme-statek{--accent:#151a3a;--on:#fff}
 .offscreen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .icon{width:20px;height:20px;flex:none}
@@ -281,9 +293,10 @@ th:last-child,td:last-child{min-width:44px;padding:4px 0}
 .message p{white-space:pre-line;font-size:18px}
 .sent .row{justify-content:center}
 .templates{display:grid;gap:10px}
-.templates button{display:grid;justify-content:stretch;justify-items:start;gap:4px;padding:14px 16px;text-align:left;font-weight:400}
+.templates button{justify-content:flex-start;gap:14px;padding:10px 12px;text-align:left;font-weight:400}
+.templates .what{display:grid;gap:3px}
 .templates strong{font:800 19px/1.2 Grandstander,cursive}
-.templates span{color:var(--soft);font-size:15px}
+.templates .what span{color:var(--soft);font-size:15px}
 .qr-box{display:grid;justify-items:center}
 .qr{width:min(220px,100%);height:auto}
 .fresh{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;font-weight:600}
@@ -331,3 +344,13 @@ th:first-child,td:first-child{min-width:62px}
   table{width:100%;font-size:11px}th,td{min-width:0;padding-right:6px}table .jot{min-width:0;border:0;padding:0;font-size:11px}
   .rail,.rail span{print-color-adjust:exact}
 }
+
+/* Rysunki wyglądów */
+.scenery{display:block;width:100%}
+.swatch .scenery{height:100%}
+.side:has(.scenery){display:flex;flex-direction:column;justify-content:space-between}
+.side .scenery{flex:none;height:auto}
+.sent .scenery{order:-1;width:min(440px,calc(100% - 40px));height:auto;margin:20px auto 0;border:4px solid var(--ink);border-radius:20px}
+.wide{width:min(860px,calc(100vw - 32px))}
+@media(min-width:720px){.templates{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:979px){.side:has(.scenery) .words{padding-bottom:20px}}

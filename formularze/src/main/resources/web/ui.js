@@ -24,7 +24,7 @@ export function show(root, ...children) {
 }
 
 // Tylko dla stałych rysunków zapisanych w tym kodzie.
-function drawing(markup) {
+export function drawing(markup) {
   const box = document.createElement("template");
   box.innerHTML = markup.trim();
   return box.content.firstElementChild;
@@ -81,7 +81,8 @@ export function stars(count = 90) {
   return drawing(`<svg class="stars" viewBox="0 0 800 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" fill="#fff">${dots.join("")}</svg>`);
 }
 
-export const THEMES = { statek: "Statek kosmiczny", slonce: "Słońce", koral: "Koral", las: "Las", woda: "Woda", sliwka: "Śliwka", malina: "Malina", mieta: "Mięta" };
+export const THEMES = { statek: "Statek kosmiczny", slonce: "Słońce", koral: "Koral", las: "Las", woda: "Woda", sliwka: "Śliwka", malina: "Malina", mieta: "Mięta",
+  klocki: "Klocki", tor: "Tor przeszkód", arena: "Arena", plansza: "Planszówki", impreza: "Przyjęcie", kino: "Kino", boisko: "Boisko", biwak: "Biwak", zamek: "Zamek", pizza: "Pizza", czat: "Czat", ksiazki: "Książki" };
 export const themeClass = (theme) => "theme-" + (THEMES[theme] ? theme : "slonce");
 
 let toastTimer;

@@ -28,7 +28,7 @@ Zmienne środowiskowe opisuje [HOSTING.md](HOSTING.md).
 - Zapisy: limit miejsc, początek i koniec, hasło, lista rezerwowa, jedno zgłoszenie z urządzenia, lista zapisanych, termin i miejsce spotkania z plikiem do kalendarza.
 - Po zapisaniu: ten sam link pokazuje na tym samym urządzeniu własne zgłoszenie, wiadomość od organizatora oraz przyciski „Popraw odpowiedzi” i „Zrezygnuj”.
 - Odpowiedzi: podsumowania, wykres dni, wyszukiwarka, sortowanie, obecność, notatki, losowanie pokoi i osoby, drukowanie, plik do Excela.
-- Formularze: gotowe wzory, powielanie, zapis do pliku i wczytanie z pliku, kod QR i gotowe zaproszenie na czat.
+- Formularze: 16 gotowych wzorów (między innymi Among Us, Minecraft, Roblox, turniej, urodziny), wyglądy z własnymi rysunkami, powielanie, zapis do pliku i wczytanie z pliku, kod QR i gotowe zaproszenie na czat.
 
 ## Budowa
 
@@ -42,4 +42,4 @@ Zmienne środowiskowe opisuje [HOSTING.md](HOSTING.md).
 Po zmianie `silnik.cpp` uruchom `src/main/cpp/zbuduj.sh` (wymaga clang i lld).
 
 Czcionki Grandstander i Onest są na licencji SIL Open Font License.
-To projekt fanowski, niezwiązany z firmą Innersloth. Postacie są narysowane od zera.
+To projekt fanowski, niezwiązany z firmami Innersloth, Mojang, Microsoft ani Roblox. Wszystkie postacie i rysunki powstały od zera.
