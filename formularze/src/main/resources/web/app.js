@@ -28,7 +28,7 @@ async function route() {
       const me = await api.me();
       if (mine !== turn) return;
       if (!me.owner) return loginPage();
-      if (!view) await homePage(mine);
+      if (!view) await homePage(mine, me);
       else {
         const form = await api.get(id);
         if (mine !== turn) return;
@@ -88,7 +88,7 @@ const duplicate = (id) => add(async () => {
   return { ...form, title: `${form.title || "Formularz"} (kopia)`.slice(0, 200), accepting: true, opens: "", closes: "", event: "", message: "" };
 });
 
-async function homePage(mine) {
+async function homePage(mine, me) {
   const forms = await api.list();
   if (mine !== turn) return;
   document.title = "Formularze";
@@ -100,7 +100,8 @@ async function homePage(mine) {
         h("span", { class: "what" }, h("strong", {}, f.title || "Formularz bez tytułu"), h("span", {}, "Zmieniony " + when(f.updated) + (STATES[f.state] ? ", " + STATES[f.state] : "")))),
       h("a", { class: "count", href: "#wyniki-" + f.id }, f.limit ? `${f.responses} z ${f.limit} miejsc` : answersCount(f.responses)),
       h("button", { class: "square", title: "Powiel", "aria-label": `Powiel formularz ${f.title}`, onclick: () => duplicate(f.id) }, icon("copy")))))
-      : h("div", { class: "empty" }, h("h2", {}, "Nie masz jeszcze formularzy"), h("p", {}, "Kliknij „Nowy formularz” i dodaj pierwsze pytanie."))));
+      : h("div", { class: "empty" }, h("h2", {}, "Nie masz jeszcze formularzy"), h("p", {}, "Kliknij „Nowy formularz” i dodaj pierwsze pytanie.")),
+      me.version && h("p", { class: "version" }, `Wersja programu: ${me.version}`)));
 }
 
 addEventListener("hashchange", route);

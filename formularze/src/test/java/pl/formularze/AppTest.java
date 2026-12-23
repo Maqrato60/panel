@@ -1,5 +1,10 @@
 package pl.formularze;
 
+import java.io.ByteArrayInputStream;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.ZipFile;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -360,6 +365,35 @@ class AppTest {
         assertThrows(Rules.Invalid.class, () -> Rules.cleanAnswers(form, Map.of("a", "Tak", "b", "3"), Map.of()));
         Map<String, Object> swapped = Rules.cleanForm(Json.parseObject("{\"questions\":[{\"id\":\"n\",\"type\":\"number\",\"min\":10,\"max\":5}]}"));
         assertEquals(Map.of("n", 7L), Rules.cleanAnswers(swapped, Map.of("n", 7L), Map.of()));
+    }
+
+    @Test void pageFilesAreCompressedAndNotSentTwice() throws Exception {
+        HttpClient http = HttpClient.newHttpClient();
+        URI uri = URI.create("http://localhost:" + app.port() + "/style.css");
+        HttpResponse<byte[]> plain = http.send(HttpRequest.newBuilder(uri).build(), HttpResponse.BodyHandlers.ofByteArray());
+        HttpResponse<byte[]> packed = http.send(HttpRequest.newBuilder(uri).header("Accept-Encoding", "gzip, br").build(), HttpResponse.BodyHandlers.ofByteArray());
+        assertEquals("gzip", packed.headers().firstValue("Content-Encoding").orElse(""));
+        assertTrue(packed.body().length < plain.body().length / 2);
+        assertArrayEquals(plain.body(), new GZIPInputStream(new ByteArrayInputStream(packed.body())).readAllBytes());
+        String tag = plain.headers().firstValue("ETag").orElseThrow();
+        HttpResponse<byte[]> again = http.send(HttpRequest.newBuilder(uri).header("If-None-Match", tag).build(), HttpResponse.BodyHandlers.ofByteArray());
+        assertEquals(304, again.statusCode());
+    }
+
+    @Test void newVersionKeepsCopyOfData(@TempDir Path data) throws Exception {
+        assertNull(Backup.beforeUpdate(data, "1"));
+        new Store(data, Json.parseObject("{\"id\":\"abc\",\"title\":\"T\",\"questions\":[]}"));
+        Files.writeString(data.resolve("klucz.txt"), "tajny");
+        assertNull(Backup.beforeUpdate(data, "1"));
+        Path copy = Backup.beforeUpdate(data, "2");
+        try (ZipFile zip = new ZipFile(copy.toFile())) {
+            assertNotNull(zip.getEntry("formularze/abc.json"));
+            assertNull(zip.getEntry("klucz.txt"));
+        }
+        assertNull(Backup.beforeUpdate(data, "2"));
+        for (int k = 0; k < 8; k++) Files.writeString(data.resolve("kopie/2020-01-0" + (k + 1) + "_00-00-00.zip"), "");
+        Backup.beforeUpdate(data, "3");
+        try (var files = Files.list(data.resolve("kopie"))) { assertEquals(5, files.count()); }
     }
 
     @Test void onlyPublicFilesAreServed() throws Exception {

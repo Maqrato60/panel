@@ -1,5 +1,5 @@
 import { api, demo } from "./api.js";
-import { asks, canLead, COLORS, astronaut, deadline, confirmDialog, copy, dialog, h, icon, qrPicture, saveFile, show, THEMES, themeClass, toast } from "./ui.js";
+import { asks, canLead, COLORS, astronaut, deadline, confirmDialog, copy, dialog, h, icon, qrPicture, saveFile, show, THEMES, themeClass, toast, when } from "./ui.js";
 import { thumbnail } from "./sceny.js";
 import { engine } from "./silnik.js";
 import { resultsPanel } from "./wyniki.js";
@@ -10,6 +10,8 @@ const TYPES = {
   scale: "Skala", stars: "Ocena gwiazdkami", number: "Liczba", email: "Adres e-mail", date: "Data", time: "Godzina",
   info: "Tekst bez odpowiedzi", page: "Nowa strona",
 };
+// Które grupy w Opcjach są rozwinięte. Pamiętamy to do odświeżenia strony.
+const openGroups = new Set(["zapisy"]);
 const newId = () => "p" + Math.random().toString(36).slice(2, 10);
 
 export const emptyForm = () => ({
@@ -102,8 +104,8 @@ export function editorPage(root, form, tab, me) {
   document.title = `${form.title || "Formularz bez tytułu"} – Formularze`;
   show(root, h("header", { class: "bar" },
     h("a", { class: "square", href: "#start", "aria-label": "Wszystkie formularze" }, icon("back")), name, status, nav,
-    h("div", { class: "actions" }, h("a", { class: "button quiet", href: "#podglad-" + form.id }, "Podgląd"),
-      h("button", { onclick: () => shareDialog(form, me) }, "Udostępnij"))), body);
+    h("div", { class: "actions" }, h("a", { class: "button quiet", href: "#podglad-" + form.id }, icon("eye"), h("span", {}, "Podgląd")),
+      h("button", { onclick: () => shareDialog(form, me) }, icon("share"), h("span", {}, "Udostępnij")))), body);
 
   if (tab === "wyniki") resultsPanel(body, form);
   else if (tab === "opcje") settings();
@@ -289,11 +291,20 @@ export function editorPage(root, form, tab, me) {
     const names = form.questions.filter((q) => q.type === "short");
     const date = (key) => h("input", { type: "datetime-local", value: toLocal(form[key]), onchange: (e) => { form[key] = e.target.value ? new Date(e.target.value).toISOString() : ""; changed(); } });
     const text = (key, max, placeholder) => h("input", { maxlength: max, placeholder, autocomplete: "off", value: form[key] || "", oninput: (e) => { form[key] = e.target.value; changed(); } });
-    show(body, h("div", { class: "settings" },
-      h("fieldset", { class: "themes" }, h("legend", {}, "Wygląd"), Object.entries(THEMES).map(([key, label]) => h("label", { class: themeClass(key) },
-        h("input", { type: "radio", name: "theme", checked: form.theme === key, onchange: () => { form.theme = key; changed(); } }),
-        h("span", { class: "swatch" }, thumbnail(key)), h("span", {}, label)))),
-      h("section", {}, h("h2", {}, "Przyjmowanie odpowiedzi"),
+    // Każda grupa jest zwinięta i pokazuje pod nazwą, co jest w niej ustawione.
+    const group = (key, title, now, ...content) => {
+      const line = h("span", { class: "now" });
+      if (now) updates.push(() => { line.textContent = now(); });
+      return h("details", { class: "group", open: openGroups.has(key), ontoggle: (e) => { openGroups[e.target.open ? "add" : "delete"](key); } },
+        h("summary", {}, h("h2", {}, title), now && line), h("div", { class: "inside" }, content));
+    };
+    const updates = [];
+    const refresh = () => updates.forEach((run) => run());
+    const signUps = () => (!form.accepting ? "Zamknięte" : [form.limit > 0 && `limit: ${form.limit}`, form.password && "hasło", form.opens && `od ${when(form.opens)}`, form.closes && `do ${when(form.closes)}`,
+      form.reserve && "lista rezerwowa", form.once && "jedno z urządzenia"].filter(Boolean).join(", ") || "Otwarte, bez ograniczeń");
+    const meeting = () => [form.event && when(form.event), form.place, form.message && "wiadomość dla zapisanych"].filter(Boolean).join(", ") || "Nic nie ustawiono";
+    const box = h("div", { class: "settings", oninput: refresh, onchange: refresh },
+      group("zapisy", "Zapisy", signUps, h("section", {},
         h("label", { class: "check" }, h("input", { type: "checkbox", checked: form.accepting, onchange: (e) => { form.accepting = e.target.checked; changed(); } }), "Formularz przyjmuje odpowiedzi"),
         h("p", { class: "help" }, "Po wyłączeniu osoby z linkiem zobaczą informację, że formularz jest zamknięty."),
         h("div", { class: "pair" },
@@ -305,28 +316,31 @@ export function editorPage(root, form, tab, me) {
         h("label", { class: "check" }, h("input", { type: "checkbox", checked: form.reserve, onchange: (e) => { form.reserve = e.target.checked; changed(); } }), "Po zajęciu wszystkich miejsc zapisuj na listę rezerwową"),
         h("p", { class: "help" }, "Gdy ktoś zrezygnuje, pierwsza osoba z rezerwy sama wskakuje na jego miejsce."),
         h("label", { class: "check" }, h("input", { type: "checkbox", checked: form.once, onchange: (e) => { form.once = e.target.checked; changed(); } }), "Jedno zgłoszenie z jednego urządzenia"),
-        h("p", { class: "help" }, "Strona nie zaproponuje kolejnego zgłoszenia w tej samej przeglądarce. Z innej przeglądarki nadal da się wysłać następne.")),
-      h("section", {}, h("h2", {}, "Dla zapisanych"),
+        h("p", { class: "help" }, "Strona nie zaproponuje kolejnego zgłoszenia w tej samej przeglądarce. Z innej przeglądarki nadal da się wysłać następne."))),
+      group("spotkanie", "Spotkanie", meeting, h("section", {},
         h("label", {}, "Termin spotkania", h("input", { type: "datetime-local", class: "short", value: toLocal(form.event), onchange: (e) => { form.event = e.target.value ? new Date(e.target.value).toISOString() : ""; changed(); } })),
         h("label", {}, "Miejsce albo link do spotkania", text("place", 300, "Na przykład Discord albo adres")),
         h("label", {}, "Wiadomość, na przykład kod pokoju", h("textarea", { rows: 3, maxlength: 2000, value: form.message || "", oninput: (e) => { form.message = e.target.value; changed(); } })),
-        h("p", { class: "help" }, "Termin i miejsce widzi każdy z linkiem. Wiadomość widzą tylko osoby, które mają miejsce: wystarczy, że otworzą link jeszcze raz na tym samym urządzeniu.")),
-      h("section", {}, h("h2", {}, "Lista zapisanych"),
+        h("p", { class: "help" }, "Termin i miejsce widzi każdy z linkiem. Wiadomość widzą tylko osoby, które mają miejsce: wystarczy, że otworzą link jeszcze raz na tym samym urządzeniu."))),
+      group("wyglad", "Wygląd", () => THEMES[form.theme] || THEMES.slonce, h("fieldset", { class: "themes" }, h("legend", { class: "offscreen" }, "Wygląd"), Object.entries(THEMES).map(([key, label]) => h("label", { class: themeClass(key) },
+        h("input", { type: "radio", name: "theme", checked: form.theme === key, onchange: () => { form.theme = key; changed(); } }),
+        h("span", { class: "swatch" }, thumbnail(key)), h("span", {}, label))))),
+      group("lista", "Lista zapisanych", () => (names.some((q) => q.id === form.crew) ? "Widoczna dla osób z linkiem" : "Ukryta"), h("section", {},
         h("label", {}, "Co pokazać osobom z linkiem", h("select", { onchange: (e) => { form.crew = e.target.value; changed(); } },
           h("option", { value: "" }, "Nie pokazuj listy"),
           names.map((q) => h("option", { value: q.id, selected: q.id === form.crew }, `Odpowiedzi na: ${q.title || "Pytanie bez treści"}`)))),
         h("p", { class: "help" }, names.length
           ? "Wybierz pytanie o nick. Na liście będą też osoby zapisane wcześniej, każda z kolorem postaci, jeśli o niego pytasz. Pozostałych odpowiedzi nikt nie zobaczy."
-          : "Najpierw dodaj pytanie „Krótka odpowiedź”, na przykład o nick.")),
-      h("section", {}, h("h2", {}, "Wysyłanie"),
+          : "Najpierw dodaj pytanie „Krótka odpowiedź”, na przykład o nick."))),
+      group("wysylanie", "Przycisk i podziękowanie", () => `„${form.button || "Wyślij zgłoszenie"}”`, h("section", {},
         h("label", {}, "Napis na przycisku", text("button", 40, "Wyślij zgłoszenie")),
-        h("label", {}, "Wiadomość dla osoby, która wypełniła formularz", h("textarea", { rows: 3, maxlength: 1000, value: form.confirmation, oninput: (e) => { form.confirmation = e.target.value; changed(); } }))),
-      !demo && h("section", {}, h("h2", {}, "Kopia w pliku"), h("p", { class: "help" }, "Plik zawiera pytania i ustawienia, także hasło i wiadomość dla zapisanych, ale nie zebrane odpowiedzi. Wczytasz go przyciskiem „Nowy formularz”."),
+        h("label", {}, "Wiadomość dla osoby, która wypełniła formularz", h("textarea", { rows: 3, maxlength: 1000, value: form.confirmation, oninput: (e) => { form.confirmation = e.target.value; changed(); } })))),
+      group("pliki", "Kopia i usuwanie", null, !demo && h("section", {}, h("p", { class: "help" }, "Plik zawiera pytania i ustawienia, także hasło i wiadomość dla zapisanych, ale nie zebrane odpowiedzi. Wczytasz go przyciskiem „Nowy formularz”."),
         h("button", { class: "quiet", onclick: () => {
           const { id, updated, taken, state, now, left, people, locked, ...content } = form;
           saveFile(JSON.stringify(content, null, 2), "application/json", (form.title || "formularz") + ".json");
         } }, "Zapisz formularz do pliku")),
-      h("section", {}, h("h2", {}, "Usuwanie"), h("p", { class: "help" }, "Usunięcie formularza kasuje też odpowiedzi. Żadnej z tych czynności nie da się cofnąć."),
+      h("section", {}, h("p", { class: "help" }, "Usunięcie formularza kasuje też odpowiedzi. Żadnej z tych czynności nie da się cofnąć."),
         h("div", { class: "row" }, h("button", { class: "danger", onclick: () => confirmDialog("Usunąć wszystkie odpowiedzi?", "Formularz zostanie, ale znikną wszystkie zgłoszenia. Tego nie da się cofnąć.", "Usuń odpowiedzi", async () => {
           try { await api.clear(form.id); toast("Odpowiedzi usunięte"); } catch (err) { toast(err.message); }
         }) }, "Usuń wszystkie odpowiedzi"),
@@ -335,6 +349,8 @@ export function editorPage(root, form, tab, me) {
           dirty = false;
           try { await api.remove(form.id); toast("Formularz usunięty"); location.hash = "start"; } catch (err) { toast(err.message); }
         }) }, "Usuń formularz")))));
+    refresh();
+    show(body, box);
   }
 }
 

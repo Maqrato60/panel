@@ -2,8 +2,8 @@ package pl.formularze;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-
 import java.awt.Desktop;
+import java.io.ByteArrayOutputStream;
 import java.io.FileDescriptor;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -21,11 +21,14 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.zip.GZIPOutputStream;
 
 /** Serwer: podaje stronę i obsługuje jej zapytania. Formularz widzi każdy z linkiem, resztę tylko organizator. */
 public final class App {
@@ -70,6 +73,13 @@ public final class App {
         if (lockFile.tryLock() == null) {
             out.println("Formularze już działają w innym oknie. Użyj tamtego okna albo najpierw je zamknij.");
             System.exit(1);
+        }
+        String version = version();
+        try {
+            Path copy = Backup.beforeUpdate(data, version);
+            if (copy != null) out.println("Nowa wersja programu. Kopia danych sprzed aktualizacji: " + copy.toAbsolutePath());
+        } catch (IOException e) {
+            out.println("Nie udało się zrobić kopii danych przed aktualizacją: " + e.getMessage());
         }
         Store store = new Store(data, starter());
         String key = loadKey(data.resolve("klucz.txt"));
@@ -122,6 +132,12 @@ public final class App {
     private static String env(String name, String fallback) {
         String v = System.getenv(name);
         return v == null || v.isBlank() ? fallback : v;
+    }
+
+    static String version() throws IOException {
+        try (InputStream in = App.class.getResourceAsStream("/wersja.txt")) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8).strip();
+        }
     }
 
     private static Map<String, Object> starter() throws IOException {
@@ -231,7 +247,7 @@ public final class App {
     private void api(HttpExchange x, String[] p) throws IOException {
         String route = x.getRequestMethod() + " " + p[0] + "/" + p.length;
         switch (route) {
-            case "GET me/1" -> json(x, 200, isOwner(x) ? Map.of("owner", true, "lan", publicUrl.isEmpty() ? lanAddress(port) : publicUrl) : Map.of("owner", false));
+            case "GET me/1" -> json(x, 200, isOwner(x) ? Map.of("owner", true, "version", version(), "lan", publicUrl.isEmpty() ? lanAddress(port) : publicUrl) : Map.of("owner", false));
             case "POST login/1" -> {
                 limit(x, "login");
                 if (!(body(x).get("key") instanceof String given) || !isKey(given.strip())) throw new HttpError(401, "Ten klucz nie pasuje.");
@@ -331,10 +347,47 @@ public final class App {
         if (path.equals("/")) path = "/index.html";
         String type = MIME.get(path.substring(path.lastIndexOf('.') + 1));
         if (type == null || !path.matches("(/[a-z0-9-]+)+\\.[a-z0-9]+")) throw new HttpError(404, "Nie ma takiej strony.");
-        try (InputStream in = App.class.getResourceAsStream("/web" + path)) {
-            if (in == null) throw new HttpError(404, "Nie ma takiej strony.");
-            x.getResponseHeaders().set("Cache-Control", path.endsWith(".woff2") ? "max-age=31536000" : "no-cache");
-            send(x, 200, type, in.readAllBytes());
+        Asset asset = ASSETS.get(path);
+        if (asset == null) {
+            try (InputStream in = App.class.getResourceAsStream("/web" + path)) {
+                if (in == null) throw new HttpError(404, "Nie ma takiej strony.");
+                asset = Asset.of(in.readAllBytes(), type);
+            }
+            ASSETS.put(path, asset);
+        }
+        var h = x.getResponseHeaders();
+        // Przeglądarka pyta przy każdym wejściu, więc aktualizację widać od razu, ale bez zmian dostaje tylko krótkie „304”.
+        h.set("Cache-Control", path.endsWith(".woff2") ? "max-age=31536000" : "no-cache");
+        h.set("ETag", asset.tag);
+        h.set("Vary", "Accept-Encoding");
+        String known = x.getRequestHeaders().getFirst("If-None-Match");
+        if (known != null && known.contains(asset.tag)) {
+            x.sendResponseHeaders(304, -1);
+            return;
+        }
+        String accepts = x.getRequestHeaders().getFirst("Accept-Encoding");
+        boolean packed = asset.packed != null && accepts != null && accepts.matches("(?i).*\\bgzip\\b(?!\\s*;\\s*q=0(\\.0*)?\\s*(,|$)).*");
+        if (packed) h.set("Content-Encoding", "gzip");
+        send(x, 200, type, packed ? asset.packed : asset.plain);
+    }
+
+    /** Pliki strony są wbudowane w program, więc wystarczy raz je wczytać i skompresować. */
+    private static final Map<String, Asset> ASSETS = new ConcurrentHashMap<>();
+
+    private record Asset(byte[] plain, byte[] packed, String tag) {
+        static Asset of(byte[] plain, String type) throws IOException {
+            byte[] packed = null;
+            if (!type.startsWith("font/")) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                try (GZIPOutputStream gzip = new GZIPOutputStream(out)) { gzip.write(plain); }
+                packed = out.toByteArray();
+            }
+            try {
+                byte[] hash = MessageDigest.getInstance("SHA-256").digest(plain);
+                return new Asset(plain, packed, "W/\"" + HexFormat.of().formatHex(hash, 0, 12) + "\"");
+            } catch (NoSuchAlgorithmException e) {
+                throw new IllegalStateException(e);
+            }
         }
     }
 

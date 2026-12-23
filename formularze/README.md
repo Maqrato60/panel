@@ -18,6 +18,16 @@ Gdy Windows zapyta o dostęp do sieci, zezwól na sieci prywatne. Inaczej link n
 - Edycja i odpowiedzi wymagają klucza z `dane/klucz.txt`. Nie wysyłaj nikomu tego pliku ani adresu z `klucz=`.
 - Link działa w tej samej sieci Wi-Fi, dopóki program jest włączony. Żeby działał w całym internecie, postaw program na serwerze: [HOSTING.md](HOSTING.md).
 
+## Aktualizacja na komputerze
+
+1. Zamknij okno programu.
+2. Rozpakuj nowy `Formularze.zip` w to samo miejsce co poprzednio i zgódź się na zamianę plików. Folderu `dane` nie ma w paczce, więc Twoje dane zostaną.
+3. Uruchom `start.bat`. Program sam zrobi kopię danych sprzed aktualizacji w `dane/kopie`.
+
+Numer wersji widać na dole listy formularzy. Na serwerze wystarczy `sudo formularze-aktualizuj`.
+
+## Dane
+
 Wszystko zapisuje się w folderze `dane`. Kopia tego folderu to pełna kopia zapasowa.
 Zmienne środowiskowe opisuje [HOSTING.md](HOSTING.md).
 

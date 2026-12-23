@@ -31,16 +31,27 @@ Jedyny sekret to klucz organizatora. Program tworzy go przy pierwszym starcie w 
 ## Instalacja obok planera
 
 1. Ustaw domenę lub subdomenę (np. z duckdns.org) na IP serwera.
-2. Skopiuj folder `formularze` na serwer i uruchom w nim:
+2. Na serwerze wklej te dwa polecenia, ze swoją domeną w drugim:
    ```
-   sudo bash deploy/install.sh formularze.twojadomena.pl
+   curl -fsSLo aktualizuj.sh https://raw.githubusercontent.com/Maqrato60/panel/claude/confident-bardeen-w7qaxx/formularze/deploy/aktualizuj.sh
+   sudo bash aktualizuj.sh formularze.twojadomena.pl
    ```
+   Skrypt sam pobierze folder `formularze` z GitHuba. Możesz też skopiować ten folder ręcznie i uruchomić w nim `sudo bash deploy/install.sh formularze.twojadomena.pl`.
    Gdy port 8080 jest zajęty, dopisz inny na końcu, np. `... formularze.twojadomena.pl 8085`.
    Skrypt instaluje Javę 17 (jeśli jej brakuje), buduje program i zakłada usługę `formularze` z osobnym użytkownikiem. Nie zmienia planera ani konfiguracji Caddy.
 3. W planerze otwórz zakładkę **Strony** i dodaj tę samą domenę jako **Aplikacja na porcie** z portem `8080`. Caddy sam pobierze certyfikat HTTPS.
 4. Odczytaj klucz poleceniem `sudo cat /var/lib/formularze/klucz.txt`, otwórz domenę i wpisz go. Formularz Among Us będzie już na liście.
 
-Aktualizacja: skopiuj nowy folder i uruchom `install.sh` jeszcze raz. Dane zostają.
+## Aktualizacja
+
+```
+sudo formularze-aktualizuj
+```
+
+Polecenie pobiera najnowszą wersję, buduje ją i uruchamia. Domena, port i dane zostają. Gdy nowa wersja nie wystartuje, wraca poprzednia.
+Jeśli instalacja powstała przed wersją 8, tego polecenia jeszcze nie ma. Wtedy raz wykonaj punkt 2 z instalacji.
+
+Przy pierwszym starcie nowej wersji program sam robi kopię formularzy i odpowiedzi w `DANE/kopie` (zostaje 5 ostatnich). Numer wersji widać na dole listy formularzy.
 
 ## Dane i kopia zapasowa
 
@@ -49,6 +60,8 @@ W folderze `DANE`:
 - `formularze/<id>.json`: pytania i ustawienia,
 - `odpowiedzi/<id>.jsonl`: odpowiedzi, po jednej w wierszu,
 - `klucz.txt`: klucz organizatora. Aby go zmienić, usuń plik i uruchom usługę ponownie.
+- `kopie/`: kopie zrobione przed aktualizacjami, bez klucza,
+- `wersja.txt`: wersja programu, która ostatnio używała tych danych,
 - `blokada`: pilnuje, żeby na tych samych danych działał tylko jeden program.
 
 Kopia tego folderu to pełna kopia zapasowa. Jeden formularz przyjmuje do 10 000 odpowiedzi i około 20 MB danych.

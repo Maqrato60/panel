@@ -43,19 +43,39 @@ export async function resultsPanel(root, form) {
         !demo && h("button", { class: "quiet", onclick: () => print() }, "Drukuj"),
         demo ? h("button", { class: "quiet", onclick: () => copy(csv(form, responses), "Tabela skopiowana") }, "Kopiuj tabelę")
           : h("button", { class: "quiet", onclick: () => download(form, responses) }, "Pobierz do Excela"))),
-    asked(form).map((q) => summary(q, responses.map((r) => r.answers[q.id]).filter((a) => a != null), cpp)),
-    daily(responses),
-    draw(form, responses, cpp),
-    table(root, form, responses)));
+    parts([["zgloszenia", "Zgłoszenia", table(root, form, responses)],
+      ["podsumowanie", "Podsumowanie", summaries(form, responses, cpp)],
+      ["losowanie", "Losowanie", draw(form, responses, cpp)]])));
   watch(root, form, responses.length);
+}
+
+// Trzy części zamiast jednej długiej strony. Wybraną pamiętamy do odświeżenia, a wydruk pokazuje wszystkie.
+let shownPart = "zgloszenia";
+function parts(list) {
+  const ready = list.filter(([, , content]) => content);
+  const current = ready.some(([key]) => key === shownPart) ? shownPart : "zgloszenia";
+  const boxes = ready.map(([key, , content]) => h("div", { class: "part" + (key === current ? "" : " off") }, content));
+  const buttons = ready.map(([key, label], k) => h("button", { class: "quiet", "aria-pressed": String(key === current), onclick: () => {
+    shownPart = key;
+    boxes.forEach((box, n) => box.classList.toggle("off", n !== k));
+    buttons.forEach((button, n) => button.setAttribute("aria-pressed", String(n === k)));
+  } }, label));
+  return [h("div", { class: "parts", role: "group", "aria-label": "Co pokazać" }, buttons), boxes];
+}
+
+// Pytania bez odpowiedzi są zebrane w jednym wierszu, żeby nie zajmowały ekranu.
+function summaries(form, responses, cpp) {
+  const all = asked(form).map((q) => [q, responses.map((r) => r.answers[q.id]).filter((a) => a != null)]);
+  const silent = all.filter(([, answers]) => !answers.length).map(([q]) => q.title || "Pytanie bez treści");
+  return [all.filter(([, answers]) => answers.length).map(([q, answers]) => summary(q, answers, cpp)), daily(responses),
+    silent.length > 0 && h("section", { class: "summary" }, h("h2", {}, "Jeszcze bez odpowiedzi"), h("ul", { class: "silent" }, silent.map((title) => h("li", {}, title))))];
 }
 
 const asked = (form) => form.questions.filter(asks);
 const isReserve = (form, r, k) => form.limit > 0 && k >= form.limit && !!(form.reserve || r.reserve);
 
 function summary(q, answers, cpp) {
-  const content = !answers.length ? h("p", { class: "help" }, "Nikt jeszcze nie odpowiedział na to pytanie.")
-    : q.type === "rank" ? rankSummary(q, answers, cpp)
+  const content = q.type === "rank" ? rankSummary(q, answers, cpp)
     : q.options ? choiceSummary(q, answers, cpp)
     : q.type === "number" ? numberSummary(answers, cpp)
     : q.type === "scale" || q.type === "stars" ? scaleSummary(q, answers, cpp)
@@ -165,6 +185,7 @@ const isOrdered = (v) => typeof v === "number";
 
 function table(root, form, responses) {
   const nameQuestion = form.questions.find((q) => q.id === form.crew && q.type === "short") || form.questions.find((q) => q.type === "short");
+  const colorQuestion = form.questions.find((q) => q.type === "color");
   const present = h("p", { class: "present", role: "status" });
   const countPresent = () => { present.textContent = `Obecni: ${responses.filter((r) => r.here).length} z ${responses.length}`; };
   // Zapisuje obecność albo notatkę. Gdy się nie uda, pole wraca do poprzedniego stanu.
@@ -180,7 +201,7 @@ function table(root, form, responses) {
     const words = search.value.toLocaleLowerCase("pl").split(/\s+/).filter(Boolean);
     let count = 0;
     section.querySelectorAll("tbody tr").forEach((row) => {
-      const text = (row.textContent + " " + row.querySelector(".jot").value).toLocaleLowerCase("pl");
+      const text = ([...row.querySelectorAll("td:not(.more)")].map((td) => td.textContent).join(" ") + " " + row.querySelector(".jot").value).toLocaleLowerCase("pl");
       row.hidden = !words.every((w) => text.includes(w));
       if (!row.hidden) count++;
     });
@@ -188,41 +209,53 @@ function table(root, form, responses) {
   }
   // Kliknięcie nagłówka sortuje, drugie kliknięcie odwraca kolejność.
   let sorted = null, down = false;
+  const order = h("select", { class: "order", "aria-label": "Sortuj według", onchange: () => { if (order.value) headings[order.value].querySelector("button").click(); } }, h("option", { value: "" }, "Sortuj według"));
+  // Na telefonie nie ma nagłówków tabeli. Bez wybranej kolumny odwraca domyślną kolejność, od najnowszych.
+  const flip = h("button", { class: "quiet", onclick: () => (sorted || headings[1]).querySelector("button").click() }, "Odwróć");
+  const headings = [];
   const heading = (label, value) => {
     const th = h("th", {}, h("button", { class: "sort", onclick: () => {
       down = sorted === th ? !down : false;
       sorted = th;
+      order.value = headings.indexOf(th);
       const list = rows.map((row) => ({ row, v: value(row.r) }));
       list.sort((a, b) => {
         const none = (a.v == null || a.v === "") - (b.v == null || b.v === ""); // puste zawsze na końcu
         if (none) return none;
-        const order = isOrdered(a.v) && isOrdered(b.v) ? a.v - b.v : asText(a.v).localeCompare(asText(b.v), "pl", { numeric: true });
-        return down ? -order : order;
+        const result = isOrdered(a.v) && isOrdered(b.v) ? a.v - b.v : asText(a.v).localeCompare(asText(b.v), "pl", { numeric: true });
+        return down ? -result : result;
       });
       section.querySelectorAll("th").forEach((el) => el.removeAttribute("aria-sort"));
       th.setAttribute("aria-sort", down ? "descending" : "ascending");
       section.querySelector("tbody").append(...list.map(({ row }) => row.el));
     } }, label));
+    order.append(h("option", { value: headings.push(th) - 1 }, label));
     return th;
   };
   const rows = responses.map((r, k) => ({ r, reserve: isReserve(form, r, k) })).reverse();
   for (const row of rows) row.el = line(row);
   countPresent();
-  const section = h("section", { class: "summary" }, h("h2", {}, "Wszystkie zgłoszenia"),
-    h("div", { class: "row between" }, present, nameQuestion && h("button", { class: "quiet small", onclick: () => copy(responses.map((r) => r.answers[nameQuestion.id]).filter((n) => typeof n === "string").join("\n"), "Lista skopiowana") }, "Kopiuj listę osób")), search, found, h("div", { class: "scroll", tabindex: "0", role: "region", "aria-label": "Tabela zgłoszeń" }, h("table", {},
-    h("thead", {}, h("tr", {}, heading("Jest", (r) => (r.here ? 0 : 1)), heading("Wysłano", (r) => Date.parse(r.sent)), asked(form).map((q) => heading(q.title || "Pytanie bez treści", (r) => r.answers[q.id])), heading("Notatka", (r) => r.note), h("th", {}, h("span", { class: "offscreen" }, "Usuwanie")))),
+  const section = h("section", { class: "summary" }, h("h2", { class: "offscreen" }, "Wszystkie zgłoszenia"),
+    h("div", { class: "row between" }, present, nameQuestion && h("button", { class: "quiet small", onclick: () => copy(responses.map((r) => r.answers[nameQuestion.id]).filter((n) => typeof n === "string").join("\n"), "Lista skopiowana") }, "Kopiuj listę osób")), h("div", { class: "find" }, search, h("div", { class: "orders" }, order, flip)), found, h("div", { class: "scroll", tabindex: "0", role: "region", "aria-label": "Tabela zgłoszeń" }, h("table", {},
+    h("thead", {}, h("tr", {}, heading("Jest", (r) => (r.here ? 0 : 1)), heading("Wysłano", (r) => Date.parse(r.sent)), asked(form).map((q) => heading(q.title || "Pytanie bez treści", (r) => r.answers[q.id])), heading("Notatka", (r) => r.note), h("th", {}, h("span", { class: "offscreen" }, "Usuwanie")), h("th", { class: "more" }))),
     h("tbody", {}, rows.map((row) => row.el)))));
   return section;
 
   function line({ r, reserve }) {
-    return h("tr", {}, h("td", {}, h("input", { type: "checkbox", checked: r.here, "aria-label": "Jest na spotkaniu", onchange: (e) => mark(r, "here", e.target.checked, (v) => { e.target.checked = !!v; }) })),
-      h("td", {}, when(r.sent), r.edited && h("div", { class: "help" }, "poprawione"), reserve && h("div", { class: "help" }, "rezerwa")), asked(form).map((q) => h("td", {}, asText(r.answers[q.id]))),
-      h("td", {}, h("input", { class: "jot", maxlength: 500, "aria-label": "Notatka, widoczna tylko dla Ciebie", value: r.note || "", onchange: (e) => mark(r, "note", e.target.value.trim(), (v) => { e.target.value = v || ""; }) })),
+    const named = !!nameQuestion && !!asText(r.answers[nameQuestion.id]); // bez nicku zwiniętą kartę na telefonie rozpoznaje się po dacie
+    return h("tr", {}, h("td", { class: "key" }, h("input", { type: "checkbox", checked: r.here, "aria-label": "Jest na spotkaniu", onchange: (e) => mark(r, "here", e.target.checked, (v) => { e.target.checked = !!v; }) })),
+      h("td", { class: "sent-at" + (named ? reserve ? " key" : "" : " key who") }, when(r.sent), r.edited && h("div", { class: "help" }, "poprawione"), reserve && h("div", { class: "help" }, "rezerwa")), asked(form).map((q) => h("td", { "data-label": q.title || "Pytanie bez treści", class: q === nameQuestion ? named ? "key who" : null : q === colorQuestion ? "key" : null }, asText(r.answers[q.id]))),
+      h("td", { "data-label": "Notatka" }, h("input", { class: "jot", maxlength: 500, "aria-label": "Notatka, widoczna tylko dla Ciebie", value: r.note || "", onchange: (e) => mark(r, "note", e.target.value.trim(), (v) => { e.target.value = v || ""; }) })),
       h("td", {}, h("button", { class: "square", "aria-label": "Usuń zgłoszenie z " + when(r.sent), onclick: () =>
         confirmDialog("Usunąć to zgłoszenie?", "Tego nie da się cofnąć.", "Usuń zgłoszenie", async () => {
           try { await api.removeResponse(form.id, r.id); toast("Zgłoszenie usunięte"); } catch (err) { toast(err.message); }
           resultsPanel(root, form);
-        }) }, icon("trash"))));
+        }) }, icon("trash"))),
+      h("td", { class: "key more" }, h("button", { class: "quiet small", "aria-expanded": "false", onclick: (e) => {
+        const open = e.currentTarget.closest("tr").classList.toggle("open");
+        e.currentTarget.setAttribute("aria-expanded", String(open));
+        e.currentTarget.textContent = open ? "Zwiń" : "Szczegóły";
+      } }, "Szczegóły")));
   }
 }
 
