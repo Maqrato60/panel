@@ -12,9 +12,11 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /** Trzyma formularze i odpowiedzi w zwykłych plikach w folderze „dane”. */
@@ -51,6 +53,7 @@ final class Store {
             try {
                 Map<String, Object> form = Json.parseObject(read(file));
                 form.put("id", id);
+                addUnique(form);
                 forms.put(id, form);
             } catch (Json.BadJson e) {
                 System.err.println("Pomijam uszkodzony plik " + file + ": " + e.getMessage());
@@ -73,6 +76,41 @@ final class Store {
             }
             responses.put(id, list);
         }
+    }
+
+    /** Formularze zapisane przed wprowadzeniem zajętych opcji nie mają jeszcze tego ustawienia. */
+    @SuppressWarnings("unchecked")
+    private static void addUnique(Map<String, Object> form) {
+        for (Object o : Rules.list(form.get("questions"))) {
+            if (o instanceof Map<?, ?> q && "color".equals(q.get("type")) && !q.containsKey("unique")) {
+                ((Map<String, Object>) q).put("unique", true);
+            }
+        }
+    }
+
+    /** Opcje, których nikt więcej nie może wybrać. Zawiera tylko nazwy opcji, nigdy własnych odpowiedzi ludzi. */
+    private Map<String, List<Object>> taken(Map<String, Object> form) {
+        Map<String, List<Object>> out = new LinkedHashMap<>();
+        for (Object o : Rules.list(form.get("questions"))) {
+            Map<?, ?> q = (Map<?, ?>) o;
+            if (!Rules.unique((String) q.get("type"), q.get("unique"))) continue;
+            String question = (String) q.get("id");
+            Set<Object> chosen = new HashSet<>();
+            for (Map<String, Object> r : responses.get(form.get("id"))) chosen.add(((Map<?, ?>) r.get("answers")).get(question));
+            List<Object> gone = new ArrayList<>(Rules.list(q.get("options")));
+            gone.retainAll(chosen);
+            out.put(question, gone);
+        }
+        return out;
+    }
+
+    /** Formularz razem z zajętymi opcjami, tak jak widzi go osoba, która go wypełnia. */
+    synchronized Map<String, Object> view(String id) {
+        Map<String, Object> form = forms.get(id);
+        if (form == null) return null;
+        Map<String, Object> out = new LinkedHashMap<>(form);
+        out.put("taken", taken(form));
+        return out;
     }
 
     /** Uszkodzone znaki zamienia na „�”, zamiast zatrzymywać cały program. */
@@ -142,7 +180,7 @@ final class Store {
         response.put("id", randomId(12));
         if (hasTicket) response.put("ticket", ticket);
         response.put("sent", Instant.now().toString());
-        response.put("answers", Rules.cleanAnswers(form, answers));
+        response.put("answers", Rules.cleanAnswers(form, answers, taken(form)));
         try {
             Files.writeString(responsesFile(id), Json.write(response) + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         } catch (IOException e) {

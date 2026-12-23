@@ -14,7 +14,7 @@ function writeDraft(id, answers) {
 
 const isEmpty = (a) => a == null || a === "" || (Array.isArray(a) && !a.length);
 
-export function fillPage(root, form, { preview = false, back, kept } = {}) {
+export function fillPage(root, form, { preview = false, back, kept, errors } = {}) {
   document.title = form.title || "Formularz bez tytułu";
   const ship = form.theme === "statek";
   const banner = (preview || demo) && h("p", { class: "preview-bar" },
@@ -30,7 +30,9 @@ export function fillPage(root, form, { preview = false, back, kept } = {}) {
 
   const answers = kept || (preview ? {} : readDraft(form.id));
   const ticket = Array.from({ length: 3 }, () => Math.random().toString(36).slice(2, 10)).join("-");
-  for (const q of form.questions) if (!stillFits(q, answers[q.id])) delete answers[q.id];
+  const gone = (q) => form.taken?.[q.id] || [];
+  const noneLeft = (q) => gone(q).length > 0 && !q.other && q.options.every((o) => gone(q).includes(o));
+  for (const q of form.questions) if (!stillFits(q, answers[q.id]) || gone(q).includes(answers[q.id])) delete answers[q.id];
   const cards = new Map();
   const colorQuestion = form.questions.find((q) => q.type === "color");
   const nameQuestion = form.questions.find((q) => q.type === "short");
@@ -89,7 +91,7 @@ export function fillPage(root, form, { preview = false, back, kept } = {}) {
       ev.preventDefault();
       if (send.disabled) return;
       const missing = Object.fromEntries(form.questions
-        .filter((q) => q.required && isEmpty(answers[q.id])).map((q) => [q.id, "To pytanie jest wymagane."]));
+        .filter((q) => q.required && isEmpty(answers[q.id]) && !noneLeft(q)).map((q) => [q.id, "To pytanie jest wymagane."]));
       if (Object.keys(missing).length) return showErrors(missing);
       send.disabled = true;
       send.textContent = "Wysyłam…";
@@ -100,12 +102,17 @@ export function fillPage(root, form, { preview = false, back, kept } = {}) {
         }
         sent(root, form, {
           name: nameQuestion && answers[nameQuestion.id], color: colorQuestion && answers[colorQuestion.id],
-          again: () => fillPage(root, form, { preview, back }),
+          again: () => api.get(form.id).then((fresh) => fillPage(root, fresh, { preview, back }), (err) => toast(err.message)),
         });
       } catch (err) {
         if (Object.keys(err.fields || {}).length) {
           const fresh = await api.get(form.id).catch(() => form);
-          if (JSON.stringify(fresh.questions) !== JSON.stringify(form.questions)) {
+          if (JSON.stringify([fresh.questions, fresh.taken]) === JSON.stringify([form.questions, form.taken])) {
+            // Nic się nie zmieniło, więc błędy dotyczą samych odpowiedzi.
+          } else if (JSON.stringify(fresh.questions) === JSON.stringify(form.questions)) {
+            fillPage(root, fresh, { kept: answers, errors: err.fields });
+            return toast("Ktoś był szybszy. Wybierz coś innego i wyślij jeszcze raz.");
+          } else {
             fillPage(root, fresh, { kept: answers });
             scrollTo(0, 0);
             return toast("Organizator właśnie zmienił ten formularz. Sprawdź odpowiedzi i wyślij jeszcze raz.");
@@ -119,7 +126,7 @@ export function fillPage(root, form, { preview = false, back, kept } = {}) {
     },
   }, form.questions.length > 0 && bar,
     form.questions.map((q) => {
-      const card = question(q, answers[q.id], (v) => set(q, v));
+      const card = question(q, answers[q.id], (v) => set(q, v), gone(q), noneLeft(q));
       cards.set(q.id, card);
       return card;
     }),
@@ -129,6 +136,7 @@ export function fillPage(root, form, { preview = false, back, kept } = {}) {
 
   show(root, banner, h("div", { class: "fill " + themeClass(form.theme) }, side, sheet));
   refresh();
+  if (errors) showErrors(errors);
 }
 
 function stillFits(q, value) {
@@ -148,15 +156,16 @@ function scene(form, ship) {
       h("div", { class: "you" }, h("span", { class: "nametag" }, "Ty"), astronaut("Czerwony", "hero")))));
 }
 
-function question(q, value, set) {
+function question(q, value, set, gone, noneLeft) {
   const id = "q-" + q.id;
   const group = ["single", "multi", "color", "scale"].includes(q.type);
   const heading = [q.title || "Pytanie bez treści", q.required && h("span", { class: "required" }, "wymagane")];
   const described = [q.help && id + "-help", id + "-error"].filter(Boolean).join(" ");
-  const control = CONTROLS[q.type](q, id, value, set, described);
+  const control = CONTROLS[q.type](q, id, value, set, described, gone);
   return h(group ? "fieldset" : "div", { class: "question", "aria-describedby": group && described },
     group ? h("legend", {}, heading) : h("label", { class: "legend", for: id }, heading),
     q.help && h("p", { class: "help", id: id + "-help" }, q.help),
+    noneLeft && h("p", { class: "note" }, "Wszystko jest już zajęte. Możesz pominąć to pytanie."),
     control,
     h("p", { class: "error", id: id + "-error", role: "alert" }));
 }
@@ -170,12 +179,12 @@ const CONTROLS = {
   time: field("time"),
   long: (q, id, value, set, described) =>
     h("textarea", { id, rows: 4, maxlength: 5000, value: value || "", "aria-describedby": described, oninput: (e) => set(e.target.value.trim()) }),
-  select: (q, id, value, set, described) => h("select", { id, "aria-describedby": described, onchange: (e) => set(e.target.value) },
-    h("option", { value: "" }, "Wybierz"), q.options.map((o) => h("option", { value: o, selected: o === value }, o))),
+  select: (q, id, value, set, described, gone) => h("select", { id, "aria-describedby": described, onchange: (e) => set(e.target.value) },
+    h("option", { value: "" }, "Wybierz"), q.options.map((o) => h("option", { value: o, selected: o === value, disabled: gone.includes(o) }, gone.includes(o) ? o + " (zajęte)" : o))),
   single: choices, multi: choices,
-  color: (q, id, value, set) => h("div", { class: "suits" }, q.options.map((o, k) => h("label", {},
-    h("input", { type: "radio", name: id, id: `${id}-${k}`, checked: o === value, onchange: () => set(o) }),
-    astronaut(o), h("span", {}, o)))),
+  color: (q, id, value, set, described, gone) => h("div", { class: "suits" }, q.options.map((o, k) => h("label", {},
+    h("input", { type: "radio", name: id, id: `${id}-${k}`, checked: o === value, disabled: gone.includes(o), onchange: () => set(o) }),
+    astronaut(o), h("span", {}, o), gone.includes(o) && h("span", { class: "gone" }, "zajęty")))),
   scale(q, id, value, set) {
     const steps = Array.from({ length: q.max - q.min + 1 }, (_, k) => q.min + k);
     return h("div", { class: "scale" },
@@ -185,7 +194,7 @@ const CONTROLS = {
   },
 };
 
-function choices(q, id, value, set) {
+function choices(q, id, value, set, described, gone) {
   const many = q.type === "multi";
   const picked = many ? value || [] : isEmpty(value) ? [] : [value];
   const own = picked.find((p) => !q.options.includes(p));
@@ -199,7 +208,7 @@ function choices(q, id, value, set) {
     set(many ? [...new Set(values)] : values[0]);
   }
   const input = (props) => h("input", { type: many ? "checkbox" : "radio", name: id, onchange: read, ...props });
-  show(box, q.options.map((o, k) => h("label", {}, input({ id: `${id}-${k}`, value: o, checked: picked.includes(o) }), h("span", {}, o))),
+  show(box, q.options.map((o, k) => h("label", {}, input({ id: `${id}-${k}`, value: o, checked: picked.includes(o), disabled: gone.includes(o) }), h("span", {}, o), gone.includes(o) && h("span", { class: "gone" }, "zajęte"))),
     q.other && h("div", { class: "own" }, h("label", {}, input({ id: id + "-x", "data-own": "1", checked: !!own }), h("span", {}, "Inna")), text));
   return box;
 }

@@ -240,7 +240,7 @@ public final class App {
             }
             case "GET forms/1" -> { ownerOnly(x); json(x, 200, store.list()); }
             case "POST forms/1" -> { ownerOnly(x); json(x, 201, store.create(body(x))); }
-            case "GET forms/2" -> json(x, 200, found(store.get(p[1])));
+            case "GET forms/2" -> json(x, 200, found(store.view(p[1])));
             case "PUT forms/2" -> { ownerOnly(x); json(x, 200, found(store.update(p[1], body(x)))); }
             case "DELETE forms/2" -> { ownerOnly(x); done(x, store.delete(p[1])); }
             case "GET forms/3" -> { ownerOnly(x); responsesOnly(p); json(x, 200, found(store.responses(p[1]))); }

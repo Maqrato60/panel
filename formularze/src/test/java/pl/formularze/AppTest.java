@@ -14,8 +14,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -137,14 +140,51 @@ class AppTest {
         Files.write(dir.resolve("formularze/zepsuty.json"), new byte[] {(byte) 0xB3, 0});
         Store again = store();
         assertEquals(2, again.list().size());
-        assertTrue(again.respond("among-us", (Map<?, ?>) Json.parseObject(GOOD).get("answers"), null));
+        assertTrue(again.respond("among-us", (Map<?, ?>) Json.parseObject(GOOD.replace("Zielony", "Czarny")).get("answers"), null));
         assertEquals(2, store().responses("among-us").size());
     }
 
     @Test void choiceWithoutOptionsCanStillBeAnswered() {
         Map<String, Object> form = Rules.cleanForm(Json.parseObject(
                 "{\"questions\":[{\"id\":\"a\",\"type\":\"single\",\"required\":true,\"options\":[\"  \"]}]}"));
-        assertEquals("Odpowiedź 1", Rules.cleanAnswers(form, Map.of("a", "Odpowiedź 1")).get("a"));
+        assertEquals("Odpowiedź 1", Rules.cleanAnswers(form, Map.of("a", "Odpowiedź 1"), Map.of()).get("a"));
+    }
+
+    @Test void colorCanBeTakenOnlyOnce() throws Exception {
+        String url = "/api/forms/among-us/responses";
+        // Dziesięć osób wysyła ten sam kolor naraz: przechodzi dokładnie jedna.
+        List<CompletableFuture<Integer>> all = new ArrayList<>();
+        for (int k = 0; k < 10; k++) {
+            all.add(CompletableFuture.supplyAsync(() -> {
+                try {
+                    return call("POST", url, GOOD.replace("Zielony", "Niebieski"), false).statusCode();
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }));
+        }
+        assertEquals(1, all.stream().filter(f -> f.join() == 200).count());
+        assertEquals(1, store().responses("among-us").size());
+        assertTrue(call("GET", "/api/forms/among-us", null, false).body().contains("\"taken\":{\"kolor\":[\"Niebieski\"]}"));
+        assertEquals(200, call("POST", url, GOOD, false).statusCode());
+
+        // Usunięcie zgłoszenia zwalnia kolor.
+        Map<?, ?> blue = (Map<?, ?>) store().responses("among-us").get(0);
+        call("DELETE", url + "/" + blue.get("id"), null, true);
+        assertEquals(200, call("POST", url, GOOD.replace("Zielony", "Niebieski"), false).statusCode());
+    }
+
+    @Test void olderFormGetsUniqueColorsAndFullListDoesNotBlock() throws Exception {
+        Path file = dir.resolve("formularze/among-us.json");
+        Files.writeString(file, Files.readString(file).replace("\"unique\":true,", "")
+                .replaceAll("\"options\":\\[\"Czerwony\"[^]]*]", "\"options\":[\"Zielony\"]"));
+        Store old = store();
+        Map<?, ?> green = (Map<?, ?>) Json.parseObject(GOOD).get("answers");
+        assertTrue(old.respond("among-us", green, null));
+        assertThrows(Rules.Invalid.class, () -> old.respond("among-us", green, null));
+        Map<Object, Object> noColor = new HashMap<>(green);
+        noColor.remove("kolor");
+        assertTrue(old.respond("among-us", noColor, null));
     }
 
     @Test void onlyPublicFilesAreServed() throws Exception {

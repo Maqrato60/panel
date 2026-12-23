@@ -15,7 +15,7 @@ export const emptyForm = () => ({
 
 function convert(q, type) {
   const out = { id: q.id, type, title: q.title, help: q.help, required: q.required };
-  if (type === "color") out.options = Object.keys(COLORS).slice(0, 12);
+  if (type === "color") Object.assign(out, { options: Object.keys(COLORS).slice(0, 12), unique: true });
   else if (["single", "multi", "select"].includes(type)) {
     out.options = q.options?.length && q.type !== "color" ? q.options : ["Odpowiedź 1"];
     out.other = !!q.other && type !== "select";
@@ -67,13 +67,14 @@ export function editorPage(root, form, tab, me) {
   // Zmiana rodzaju pytania nie kasuje opcji: wracają po powrocie do poprzedniego rodzaju.
   function changeType(q, type) {
     const past = remembered.get(q.id) || {};
-    if (q.options) past[q.type === "color" ? "color" : "list"] = { options: q.options, other: q.other };
+    if (q.options) past[q.type === "color" ? "color" : "list"] = { options: q.options, other: q.other, unique: q.unique };
     if (q.type === "scale") past.scale = { min: q.min, max: q.max, minLabel: q.minLabel, maxLabel: q.maxLabel };
     remembered.set(q.id, past);
     const next = convert(q, type);
     const old = past[type === "color" || type === "scale" ? type : next.options ? "list" : ""];
     if (old) Object.assign(next, structuredClone(old));
     if (type === "select" || type === "color") next.other = false;
+    if (type === "multi") next.unique = false;
     return next;
   }
 
@@ -169,7 +170,8 @@ export function editorPage(root, form, tab, me) {
         }),
         h("button", { class: "square", "aria-label": `Usuń odpowiedź ${k + 1}`, disabled: q.options.length < 2, onclick: () => { q.options.splice(k, 1); changed(); draw(Math.max(0, k - 1)); } }, icon("close")))),
       h("button", { class: "quiet small", disabled: q.options.length >= 30, onclick: () => addOption(q.options.length) }, "Dodaj odpowiedź"),
-      q.type !== "select" && h("label", { class: "check" }, h("input", { type: "checkbox", checked: q.other, onchange: (e) => { q.other = e.target.checked; changed(); } }), "Pozwól wpisać własną odpowiedź"));
+      q.type !== "select" && h("label", { class: "check" }, h("input", { type: "checkbox", checked: q.other, onchange: (e) => { q.other = e.target.checked; changed(); } }), "Pozwól wpisać własną odpowiedź"),
+      q.type !== "multi" && uniqueSwitch(q, "Każdą odpowiedź może wybrać tylko jedna osoba"));
       if (focus != null) box.querySelectorAll(".option input")[focus]?.select();
     };
     const addOption = (at) => {
@@ -184,7 +186,15 @@ export function editorPage(root, form, tab, me) {
     return box;
   }
 
+  function uniqueSwitch(q, label) {
+    return h("label", { class: "check" }, h("input", { type: "checkbox", checked: q.unique, onchange: (e) => { q.unique = e.target.checked; changed(); } }), label);
+  }
+
   function suits(q) {
+    return [colors(q), uniqueSwitch(q, "Każdy kolor może wybrać tylko jedna osoba")];
+  }
+
+  function colors(q) {
     return h("fieldset", { class: "suits pick" }, h("legend", { class: "caption" }, "Kolory do wyboru"), Object.keys(COLORS).map((c) => h("label", {},
       h("input", { type: "checkbox", checked: q.options.includes(c), onchange: (e) => {
         const next = Object.keys(COLORS).filter((o) => (o === c ? e.target.checked : q.options.includes(o)));

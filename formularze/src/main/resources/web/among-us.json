@@ -8,7 +8,7 @@
   "updated": "2026-12-23T12:00:00Z",
   "questions": [
     {"id": "nick", "type": "short", "title": "Jaki masz nick w grze?", "help": "Taki, jaki będzie widać nad Twoją postacią.", "required": true},
-    {"id": "kolor", "type": "color", "title": "Jaki kolor chcesz mieć?", "help": "Jeśli ktoś w pokoju weźmie go pierwszy, wybierzesz inny.", "required": true,
+    {"id": "kolor", "type": "color", "title": "Jaki kolor chcesz mieć?", "help": "Każdy kolor może mieć tylko jedna osoba.", "required": true, "unique": true,
      "options": ["Czerwony", "Niebieski", "Zielony", "Różowy", "Pomarańczowy", "Żółty", "Czarny", "Biały", "Fioletowy", "Brązowy", "Błękitny", "Limonkowy"]},
     {"id": "sprzet", "type": "single", "title": "Na czym grasz?", "help": "", "required": true, "options": ["Telefon lub tablet", "Komputer", "Konsola"], "other": false},
     {"id": "dni", "type": "multi", "title": "Kiedy możesz grać?", "help": "Zaznacz wszystkie pasujące terminy.", "required": true,

@@ -238,3 +238,10 @@ table{border-collapse:collapse;font-size:15px}
 th,td{padding:10px 14px 10px 0;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);min-width:110px;max-width:260px;overflow-wrap:break-word}
 th:last-child,td:last-child{min-width:44px;padding:4px 0}
 @media(max-width:560px){.bars li{grid-template-columns:minmax(0,48%) minmax(0,1fr) 2ch;gap:10px}}
+.gone{margin-left:auto;color:var(--soft);font-size:14px;font-weight:600}
+.fill .suits label{align-content:start}
+.suits .gone{margin:-4px 0 0}
+.fill label:has(:disabled){cursor:not-allowed;background:#eef1f3;border-color:transparent}
+.fill label:has(:disabled) :is(input,.astronaut){cursor:not-allowed}
+.fill label:has(:disabled) .astronaut{opacity:.28}
+.question .note{margin-top:14px;max-width:560px}

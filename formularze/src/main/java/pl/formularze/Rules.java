@@ -74,6 +74,7 @@ final class Rules {
             if (options.isEmpty()) options.add(type.equals("color") ? "Czerwony" : "Odpowiedź 1");
             out.put("options", new ArrayList<>(options));
             out.put("other", Boolean.TRUE.equals(q.get("other")) && (type.equals("single") || type.equals("multi")));
+            out.put("unique", unique(type, q.get("unique")));
         }
         if (type.equals("scale")) {
             out.put("min", q.get("min") instanceof Long n && n == 0 ? 0L : 1L);
@@ -84,8 +85,14 @@ final class Rules {
         return out;
     }
 
-    /** Zwraca oczyszczone odpowiedzi albo rzuca Invalid z opisem błędu przy każdym pytaniu. */
-    static Map<String, Object> cleanAnswers(Map<String, Object> form, Map<?, ?> in) {
+    /** Czy każdą opcję może wybrać tylko jedna osoba. Kolor postaci działa tak, dopóki organizator tego nie wyłączy. */
+    static boolean unique(String type, Object flag) {
+        if (type.equals("color")) return !Boolean.FALSE.equals(flag);
+        return Boolean.TRUE.equals(flag) && (type.equals("single") || type.equals("select"));
+    }
+
+    /** Zwraca oczyszczone odpowiedzi albo rzuca Invalid z opisem błędu przy każdym pytaniu. taken: zajęte opcje według pytań. */
+    static Map<String, Object> cleanAnswers(Map<String, Object> form, Map<?, ?> in, Map<String, List<Object>> taken) {
         Map<String, Object> out = new LinkedHashMap<>();
         Map<String, Object> errors = new LinkedHashMap<>();
         for (Object o : list(form.get("questions"))) {
@@ -93,8 +100,11 @@ final class Rules {
             String id = (String) q.get("id");
             try {
                 Object answer = cleanAnswer(q, in.get(id));
-                if (answer != null) out.put(id, answer);
-                else if (Boolean.TRUE.equals(q.get("required"))) errors.put(id, "To pytanie jest wymagane.");
+                List<?> gone = taken.getOrDefault(id, List.of());
+                if (answer != null && gone.contains(answer)) {
+                    errors.put(id, "„" + answer + "” jest już zajęte. Wybierz coś innego.");
+                } else if (answer != null) out.put(id, answer);
+                else if (Boolean.TRUE.equals(q.get("required")) && !allTaken(q, gone)) errors.put(id, "To pytanie jest wymagane.");
             } catch (Invalid e) {
                 errors.put(id, e.getMessage());
             }
@@ -102,6 +112,11 @@ final class Rules {
         if (!errors.isEmpty()) throw new Invalid("Popraw zaznaczone pytania.", errors);
         if (out.isEmpty()) throw new Invalid("Odpowiedz na co najmniej jedno pytanie.");
         return out;
+    }
+
+    /** Gdy nie ma już wolnej opcji, wymagane pytanie można pominąć. Inaczej nikt więcej nie wysłałby formularza. */
+    private static boolean allTaken(Map<?, ?> q, List<?> gone) {
+        return !gone.isEmpty() && !Boolean.TRUE.equals(q.get("other")) && gone.containsAll(list(q.get("options")));
     }
 
     private static Object cleanAnswer(Map<?, ?> q, Object raw) {
