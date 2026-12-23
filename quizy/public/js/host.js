@@ -1,4 +1,4 @@
-import { bzik, clock, coin, connect, h, hearts, MODES, num, plural, scene, shape, show, sound, toast } from './wspolne.js';
+import { modeArt, bzik, clock, coin, connect, h, hearts, MODES, num, plural, scene, shape, show, sound, toast } from './wspolne.js';
 
 export default async function host() {
   const room = JSON.parse(sessionStorage.getItem('bzik-host') ?? 'null');
@@ -71,7 +71,7 @@ export default async function host() {
 
   const count = (s) => h('span', { class: 'q-count' }, `Pytanie ${s.index + 1} z ${s.total}`);
   function intro(s) {
-    show(bar(s, quit()), h('section', { class: 'intro' }, count(s), h('h1', null, s.question.text)), h('div', { class: 'intro-bar' }, clock(s.endsIn, 3500)));
+    show(bar(s, quit()), h('section', { class: 'intro' }, count(s), h('h1', null, s.question.text)), h('div', { class: 'intro-bar' }, s.mode === 'stawka' && h('p', { class: 'answered' }, 'Obstawiajcie na telefonach'), clock(s.endsIn, s.introMs)));
   }
   const tiles = (s) => h('div', { class: 'answers host-answers' }, s.question.answers.map((a, i) => h('div', { class: `answer a${i}${'correct' in a ? (a.correct ? ' right' : ' wrong') : ''}` }, shape(i), h('span', null, a.text), s.votes && h('b', { class: 'votes' }, s.votes[i]))));
   function question(s) {
@@ -90,16 +90,31 @@ export default async function host() {
   function ranking(s) {
     const top = s.players.slice(0, 7);
     show(bar(s, next(s, 'Następne pytanie', 'btn-main'), quit()), h('h1', { class: 'page-title' }, s.mode === 'przetrwanie' ? 'Kto jeszcze żyje?' : 'Ranking'),
-      h('ol', { class: 'rank' }, top.map((p, i) => h('li', { class: s.mode === 'przetrwanie' && !p.hearts ? 'out' : '' }, h('b', null, i + 1), bzik(p.avatar), h('strong', null, nameTag(p)), s.mode === 'przetrwanie' ? hearts(p.hearts) : [p.points > 0 && h('span', { class: 'gain' }, `+${num(p.points)}`), h('span', { class: 'stat' }, num(p.score))]))));
+      h('ol', { class: 'rank' }, top.map((p, i) => h('li', { class: s.mode === 'przetrwanie' && !p.hearts ? 'out' : '' }, h('b', null, i + 1), bzik(p.avatar), h('strong', null, nameTag(p)), s.mode === 'przetrwanie' ? hearts(p.hearts) : [p.points !== 0 && h('span', { class: `gain${p.points < 0 ? ' loss' : ''}` }, `${p.points > 0 ? '+' : '−'}${num(Math.abs(p.points))}`), h('span', { class: 'stat' }, num(p.score))]))));
   }
 
-  // --- gra na czas: skarbiec, wyścig, fabryka ---
+  // --- gra na czas ---
+
+  // Scena nad rankingiem: życie bossa albo lina z drużynami.
+  function stage(s, node) {
+    if (s.boss) {
+      if (!node.firstChild) node.append(h('div', { class: 'boss-art' }, modeArt('boss')), h('div', { class: 'hp' }, h('span', { class: 'hp-bar' }), h('b')));
+      node.querySelector('.hp').style.setProperty('--hp', s.boss.hp / s.boss.max);
+      node.querySelector('.hp b').textContent = `${num(s.boss.hp)} / ${num(s.boss.max)}`;
+    }
+    if (s.teams) {
+      if (!node.firstChild) node.append(h('span', { class: 'team team0' }, s.teams[0]), h('div', { class: 'rope' }, h('span', { class: 'knot' })), h('span', { class: 'team team1' }, s.teams[1]));
+      node.querySelector('.rope').style.setProperty('--rope', -s.rope);
+    }
+  }
 
   function running(s, fresh) {
     if (fresh) {
       const gameClock = clock(s.endsIn, s.length, { big: true, onSecond: (n) => { if (n && n <= 5) sound.tick(); } });
-      show(bar(s, quit()), gameClock, h('div', { class: 'board' }, h('ol', { class: s.mode === 'wyscig' ? 'race' : 'rank' }), h('aside', { class: 'feed' }, h('h2', null, 'Co się dzieje'), h('ul', { 'aria-live': 'polite' }))));
+      show(bar(s, quit()), gameClock, h('div', { class: `stage stage-${s.mode}` }), h('div', { class: 'board' }, h('ol', { class: { wyscig: 'race', wieza: 'towers' }[s.mode] ?? 'rank' }), h('aside', { class: 'feed' }, h('h2', null, 'Co się dzieje'), h('ul', { 'aria-live': 'polite' }))));
     }
+    stage(s, document.querySelector('.stage'));
+    const top = Math.max(10, ...s.players.map((p) => p.score));
     const list = document.querySelector('.board ol');
     const have = new Map([...list.children].map((li) => [li.dataset.id, li]));
     s.players.slice(0, 10).forEach((p, i) => {
@@ -107,12 +122,16 @@ export default async function host() {
       if (!li) {
         li = h('li', { 'data-id': p.id }, s.mode === 'wyscig'
           ? [h('strong', null, nameTag(p)), h('span', { class: 'lane' }, h('span', { class: 'runner' }, bzik(p.avatar)))]
-          : [h('b'), bzik(p.avatar), h('strong', null, nameTag(p)), h('span', { class: 'gain' }), h('span', { class: 'stat' }, coin(), h('span', { class: 'sum' }))]);
+          : s.mode === 'wieza' ? [bzik(p.avatar), h('span', { class: 'tower' }, h('b', { class: 'sum' })), h('strong', null, nameTag(p))]
+          : [h('b'), bzik(p.avatar), h('strong', { class: s.teams && `team team${p.team}` }, nameTag(p)), h('span', { class: 'gain' }), h('span', { class: 'stat' }, !MODES[s.mode].unit && coin(), h('span', { class: 'sum' }), MODES[s.mode].unit)]);
       }
       have.delete(p.id);
       if (list.children[i] !== li) list.insertBefore(li, list.children[i] ?? null);
       if (s.mode === 'wyscig') li.style.setProperty('--at', p.score / s.goal);
-      else {
+      else if (s.mode === 'wieza') {
+        li.style.setProperty('--floors', p.score / top);
+        li.querySelector('.sum').textContent = p.score;
+      } else {
         li.querySelector('b').textContent = i + 1;
         li.querySelector('.sum').textContent = num(p.score);
         li.querySelector('.gain').textContent = s.mode === 'fabryka' && p.income ? `+${num(p.income)} / s` : '';
@@ -127,9 +146,11 @@ export default async function host() {
 
   function podium(s) {
     sound.fanfare();
-    const [a, b, c] = s.players;
-    const value = (p) => (s.mode === 'przetrwanie' ? hearts(p.hearts) : h('span', { class: 'stat' }, s.mode === 'wyscig' ? `${p.score} / ${s.goal}` : num(p.score)));
-    show(bar(s), h('h1', { class: 'page-title' }, a ? `Wygrywa ${a.name}!` : 'Koniec gry'),
+    // W Linie na podium stają zwycięzcy, przy remisie wszyscy.
+    const [a, b, c] = s.teams && s.rope ? s.players.filter((p) => p.team === (s.rope > 0 ? 0 : 1)) : s.players;
+    const title = s.boss ? (s.boss.hp ? 'Boss ucieka!' : 'Boss pokonany!') : s.teams ? (s.rope ? `Wygrywają ${s.teams[s.rope > 0 ? 0 : 1]}!` : 'Remis!') : a ? `Wygrywa ${a.name}!` : 'Koniec gry';
+    const value = (p) => (s.mode === 'przetrwanie' ? hearts(p.hearts) : h('span', { class: 'stat' }, s.mode === 'wyscig' ? `${p.score} / ${s.goal}` : `${num(p.score)} ${MODES[s.mode].unit ?? ''}`));
+    show(bar(s), h('h1', { class: 'page-title' }, title),
       h('section', { class: 'podium' }, [[b, 2], [a, 1], [c, 3]].map(([p, n]) => p && h('div', { class: `step step${n}` }, bzik(p.avatar), h('strong', null, p.name), h('div', { class: 'block' }, h('b', null, n), value(p))))),
       h('footer', { class: 'podium-foot' }, h('p', null, `${s.title}. ${plural(s.count, 'gracz', 'graczy', 'graczy')}, dobrych odpowiedzi: ${s.players.reduce((x, p) => x + p.correct, 0)}.`),
         h('button', { class: 'btn btn-big', onclick: () => net.send('close') }, 'Zamknij pokój')));

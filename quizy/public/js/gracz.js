@@ -70,7 +70,9 @@ export default async function gracz(params) {
     const { me } = s;
     const stat = s.mode === 'przetrwanie' ? hearts(me.hearts)
       : s.mode === 'wyscig' ? h('span', { class: 'stat' }, `${me.score} / ${s.goal}`)
-      : h('span', { class: 'stat' }, s.mode !== 'klasyk' && coin(), h('span', { class: 'live' }, num(me.score)));
+      : s.mode === 'lina' ? h('span', { class: `team team${me.team}` }, s.teams[me.team])
+      : MODES[s.mode].unit ? h('span', { class: 'stat' }, `${num(me.score)} ${MODES[s.mode].unit}`)
+      : h('span', { class: 'stat' }, ['skarbiec', 'fabryka'].includes(s.mode) && coin(), h('span', { class: 'live' }, num(me.score)));
     return h('header', { class: 'me' }, bzik(me.avatar), h('strong', null, me.name), stat);
   }
 
@@ -91,20 +93,25 @@ export default async function gracz(params) {
     scene(s.mode);
     if (s.notice && noticeSeen !== null && s.notice.id !== noticeSeen) { toast(s.notice.text); navigator.vibrate?.(150); }
     noticeSeen = s.notice?.id ?? 0;
-    const key = JSON.stringify([s.phase, s.index, s.step, s.choice, s.question?.text, s.loot, s.targets, s.offers, s.delta]);
+    const key = JSON.stringify([s.phase, s.index, s.step, s.choice, s.question?.text, s.loot, s.targets, s.offers, s.delta, s.bet, s.title, s.phase === 'lobby' && s.me.team]);
     liveScore(s);
     if (key === screen) { document.querySelector('.me')?.replaceWith(status(s)); return; }
     screen = key;
     show(status(s), body(s));
     if (s.phase === 'running') showClock(s);
   }
+  // Trzy przyciski z ruchem do wyboru: [nazwa, opis].
+  const choices = (list) => h('div', { class: 'options' }, list.map(([name, about], i) => h('button', { class: `option a${i}`, onclick: () => net.send('choose', { i }) }, h('strong', null, name), h('span', null, about))));
   const showClock = (s) => document.querySelector('.me').after(clock(s.endsIn, s.length, { big: true }));
 
   function body(s) {
     const { me } = s;
     if (s.phase === 'lobby') return msg('', 'Jesteś w grze!', h('div', { class: 'lobby-me' }, bzik(me.avatar)), h('p', null, `Gracie w tryb ${MODES[s.mode].name}. ${MODES[s.mode].about}`), h('p', null, 'Czekaj na start.'));
     if (s.phase === 'podium') {
-      return msg(me.place <= 3 ? 'good' : '', me.place === 1 ? 'Wygrywasz!' : `${me.place}. miejsce`, h('div', { class: 'lobby-me' }, bzik(me.avatar)),
+      let good = me.place <= 3, title = me.place === 1 ? 'Wygrywasz!' : `${me.place}. miejsce`;
+      if (s.boss) { good = !s.boss.hp; title = good ? 'Boss pokonany!' : 'Boss ucieka'; }
+      if (s.teams) { good = s.rope !== 0 && (s.rope > 0) === (me.team === 0); title = !s.rope ? 'Remis' : good ? 'Wygrywacie!' : 'Rywale przeciągnęli linę'; }
+      return msg(good ? 'good' : '', title, h('div', { class: 'lobby-me' }, bzik(me.avatar)),
         h('p', null, `Dobre odpowiedzi: ${me.correct}${me.answered ? ` z ${me.answered}` : ''}.`), h('a', { class: 'btn btn-big', href: '/' }, 'Zagraj w inną grę'));
     }
     if (MODES[s.mode].sync) return together(s);
@@ -113,6 +120,10 @@ export default async function gracz(params) {
 
   function together(s) {
     const { me, last } = s;
+    if (s.phase === 'intro' && s.mode === 'stawka') {
+      if (s.bet != null) return msg('', `Stawiasz ${num(s.stake)}`, h('p', null, 'Czekamy na resztę.'));
+      return [h('h1', { class: 'ask' }, s.question.text), clock(s.endsIn, s.introMs), msg('', 'Ile stawiasz?', choices(['Ostrożnie', 'Połowa', 'Wszystko'].map((n, i) => [n, `${num(s.stakes[i])} pkt`])), h('p', null, 'Bez wyboru stawiasz ostrożnie.'))];
+    }
     if (s.phase === 'intro') return msg('', s.question.text, h('p', null, 'Zaraz pojawią się odpowiedzi.'));
     if (s.phase === 'question') {
       if (s.mode === 'przetrwanie' && !me.hearts) return msg('', 'Odpadasz', h('p', null, 'Patrz na duży ekran i kibicuj pozostałym.'));
@@ -122,8 +133,9 @@ export default async function gracz(params) {
     const place = h('p', null, `Jesteś na ${me.place}. miejscu.`);
     if (!last) return msg('', 'Kibicujesz', place);
     const right = s.question.answers.filter((a) => a.correct).map((a) => a.text).join(' / ');
-    if (last.right) return msg('good', 'Dobrze!', s.mode === 'klasyk' && h('p', { class: 'huge' }, `+${num(last.points)}`), last.streak > 1 && h('p', null, `Seria: ${last.streak} z rzędu`), place);
+    if (last.right) return msg('good', 'Dobrze!', s.mode !== 'przetrwanie' && h('p', { class: 'huge' }, `+${num(last.points)}`), last.streak > 1 && h('p', null, `Seria: ${last.streak} z rzędu`), place);
     return msg('bad', last.answered ? 'Pudło' : 'Czas minął', h('p', null, `Dobra odpowiedź: ${right}`),
+      last.points < 0 && h('p', { class: 'huge' }, `−${num(-last.points)}`),
       s.mode === 'przetrwanie' && h('p', null, me.hearts ? 'Tracisz serce.' : 'To było Twoje ostatnie serce.'), place);
   }
 
@@ -136,23 +148,29 @@ export default async function gracz(params) {
       return [h('h1', { class: 'ask' }, s.question.text), answers(s), h('div', { class: 'wrong-foot' }, h('p', null, 'Pudło. Zapamiętaj dobrą odpowiedź.'), go)];
     }
     if (s.step === 'chest') return msg('', 'Wybierz skrzynię', h('div', { class: 'chests' }, [0, 1, 2].map((i) => h('button', { 'aria-label': `Skrzynia ${i + 1}`, onclick: () => net.send('choose', { i }) }, chestArt()))));
+    if (s.step === 'act') {
+      const { ask, options } = MODES[s.mode];
+      return msg('', ask, choices(options),
+        s.mode === 'wieza' && h('p', null, `Chwiejność ${s.me.wobble}%. Gdy runie, spadasz na piętro ${s.me.safe}.`),
+        s.me.boost && h('p', null, 'Twój następny cios jest podwójny!'));
+    }
     if (s.step === 'target') {
       return msg('', s.loot.kind === 'swap' ? 'Z kim zamieniasz złoto?' : `Komu kradniesz ${s.loot.percent}%?`,
         h('div', { class: 'targets' }, s.targets.map((t) => h('button', { onclick: () => net.send('target', { id: t.id }) }, bzik(t.avatar), h('strong', null, t.name), h('span', { class: 'stat' }, coin(), num(t.score))))));
     }
     if (s.step === 'move') {
-      const opt = (i, name, about) => h('button', { class: `option a${i}`, onclick: () => net.send('choose', { i }) }, h('strong', null, name), h('span', null, about));
-      return msg('', 'Co robisz?', h('div', { class: 'options' }, opt(0, 'Krok', '2 pola, zawsze'), opt(1, 'Skok', 'Pół na pół: 5 pól do przodu albo 1 w tył'), opt(2, 'Psota', '1 pole dla Ciebie, najlepszy rywal cofa się o 2')));
+      return msg('', 'Co robisz?', choices([['Krok', '2 pola, zawsze'], ['Skok', 'Pół na pół: 5 pól do przodu albo 1 w tył'], ['Psota', '1 pole dla Ciebie, najlepszy rywal cofa się o 2']]));
     }
     if (s.step === 'offer') {
       const text = { machine: ['Nowa maszyna', (o) => `+${num(o.income)} złota na sekundę`], boost: ['Ulepszenie', (o) => `Maszyny dają +${num(o.income)} na sekundę`], cash: ['Gotówka', (o) => `${num(o.amount)} złota od razu`] };
-      return msg('', 'Co kupujesz?', h('div', { class: 'options' }, s.offers.map((o, i) => h('button', { class: `option a${i}`, onclick: () => net.send('choose', { i }) }, h('strong', null, text[o.kind][0]), h('span', null, text[o.kind][1](o))))), h('p', null, `Teraz zarabiasz ${num(s.me.income)} na sekundę.`));
+      return msg('', 'Co kupujesz?', choices(s.offers.map((o) => [text[o.kind][0], text[o.kind][1](o)])), h('p', null, `Teraz zarabiasz ${num(s.me.income)} na sekundę.`));
     }
     return result(s, go);
   }
 
   function result(s, go) {
     const d = s.delta;
+    if (s.title) return msg(d > 0 ? 'good' : 'bad', s.title, h('p', { class: 'huge' }, `${d > 0 ? '+' : d < 0 ? '−' : ''}${num(Math.abs(d))} ${MODES[s.mode].unit}`), go);
     if (s.mode === 'fabryka') return msg('good', s.offer.kind === 'cash' ? `+${num(s.offer.amount)} złota` : 'Maszyny ruszyły', h('div', { class: 'big-art' }, modeArt('fabryka')), h('p', null, `Zarabiasz ${num(s.me.income)} na sekundę.`), go);
     if (s.mode === 'wyscig') {
       const text = s.move === 1 ? (d > 0 ? 'Skok się udał!' : 'Potykasz się') : s.move === 2 && s.victim ? `${s.victim} leci w tył` : 'Idziesz dalej';

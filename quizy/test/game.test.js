@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BLINK_MS, classicPoints, cleanName, INTRO_MS, rollLoot, Room, WRONG_LOCK_MS } from '../server/game.js';
+import { BET_MS, BLINK_MS, classicPoints, cleanName, INTRO_MS, rollLoot, Room, WRONG_LOCK_MS } from '../server/game.js';
 import { SAMPLES } from '../server/samples.js';
 import { cleanQuiz } from '../server/store.js';
 
@@ -290,4 +290,91 @@ test('podwójne kliknięcie „dalej” nie pomija ekranu', () => {
   const seen = { phase: 'question', index: 0 };
   w.room.next(seen); w.room.next(seen);
   assert.equal(w.room.phase, 'reveal');
+});
+
+// Gracz `p` odpowiada dobrze i wybiera ruch `i`; `rolls` to kolejne losowania.
+function act(w, p, i, ...rolls) {
+  p.run.step = 'question';
+  w.room.answer(p.id, 0);
+  w.rolls = rolls;
+  w.room.choose(p.id, i);
+}
+
+test('stawka: obstawianie, wygrana, strata i minimum', () => {
+  const w = world('stawka');
+  const a = w.room.join('A', 0), b = w.room.join('B', 0), c = w.room.join('C', 0);
+  w.room.start();
+  assert.equal(w.room.viewPlayer(a.id).question.answers, undefined);
+  w.room.choose(a.id, 7);
+  assert.equal(a.bet, null);
+  w.room.choose(a.id, 1);
+  w.room.choose(a.id, 2);
+  assert.equal(a.bet, 1, 'stawki nie można zmienić');
+  w.room.choose(b.id, 2);
+  assert.equal(w.room.phase, 'intro');
+  w.tick(BET_MS);
+  assert.equal(w.room.phase, 'question');
+  w.room.answer(a.id, 0); w.room.answer(b.id, 1); w.room.answer(c.id, 0);
+  assert.deepEqual([a.score, b.score, c.score], [150, 10, 110]);
+  w.room.next(); w.room.next();
+  for (const p of [a, b, c]) w.room.choose(p.id, 0);
+  assert.equal(w.room.phase, 'question', 'wszyscy obstawili, więc nie czekamy');
+});
+
+test('łowisko: płytko zawsze coś jest, w otchłani różnie', () => {
+  const w = world('lowisko');
+  const a = w.room.join('A', 0);
+  w.room.start();
+  act(w, a, 0, 0.5, 0); assert.equal(a.score, 3);
+  act(w, a, 2, 0.9); assert.equal(a.score, 3);
+  act(w, a, 2, 0.05); assert.equal(a.score, 33);
+  act(w, a, 1, 0.95); assert.equal(a.run.title, 'Żyłka pękła');
+  w.room.choose(a.id, 0);
+  assert.equal(a.score, 33, 'jeden ruch na odpowiedź');
+});
+
+test('wieża: zawalenie spada do podpory', () => {
+  const w = world('wieza');
+  const a = w.room.join('A', 0);
+  w.room.start();
+  act(w, a, 1, 0.99); assert.deepEqual([a.score, a.wobble], [5, 20]);
+  act(w, a, 2); assert.deepEqual([a.score, a.wobble, a.safe], [6, 0, 6]);
+  act(w, a, 0, 0.99); assert.equal(a.score, 8);
+  act(w, a, 0, 0.1); assert.deepEqual([a.score, a.wobble], [6, 0]);
+});
+
+test('boss: okrzyk podwaja cios kolegi, a zero życia kończy grę', () => {
+  const w = world('boss');
+  const a = w.room.join('A', 0), b = w.room.join('B', 0);
+  w.room.start();
+  assert.equal(w.room.boss.hp, 270);
+  act(w, a, 2);
+  assert.ok(b.boost);
+  act(w, b, 0);
+  assert.equal(b.score, 24);
+  assert.equal(b.boost, false);
+  assert.equal(w.room.boss.hp, 242);
+  w.room.boss.hp = 5;
+  act(w, a, 0);
+  assert.equal(a.score, 9, 'liczą się tylko zadane obrażenia');
+  assert.equal(w.room.phase, 'podium');
+  assert.equal(w.room.viewPlayer(b.id).boss.hp, 0);
+});
+
+test('lina: równe drużyny, przewaga na osobę i koniec', () => {
+  const w = world('lina');
+  const a = w.room.join('A', 0);
+  assert.throws(() => w.room.start(), /dwóch/);
+  const b = w.room.join('B', 0), c = w.room.join('C', 0);
+  w.room.start();
+  assert.deepEqual([a.team, b.team, c.team], [0, 1, 0]);
+  act(w, b, 0);
+  assert.equal(w.room.rope(), -2);
+  act(w, a, 2);
+  assert.equal(a.score, 4, 'przegrywający ciągną mocniej');
+  assert.equal(w.room.rope(), 0);
+  assert.equal(w.room.join('D', 0).team, 1, 'spóźniony trafia do mniejszej drużyny');
+  c.score = 40;
+  act(w, a, 0);
+  assert.equal(w.room.phase, 'podium');
 });

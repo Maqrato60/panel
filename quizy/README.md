@@ -11,6 +11,11 @@ Prowadzący otwiera pokój na dużym ekranie, a gracze dołączają z telefonów
 | Wyścig | Dobra odpowiedź daje wybór: pewny krok, ryzykowny skok lub psota. Meta po 30 polach |
 | Fabryka | Dobra odpowiedź to maszyna, ulepszenie albo gotówka. Maszyny zarabiają same |
 | Przetrwanie | Trzy serca, coraz mniej czasu, wygrywa ostatni żywy |
+| Stawka | Po zobaczeniu pytania obstawiasz 10%, 50% albo 100% punktów, potem odpowiadasz |
+| Łowisko | Dobra odpowiedź to połów: płytko, głęboko albo w otchłani |
+| Wieża | Każde piętro zwiększa chwiejność. Zawalona wieża spada do ostatniej podpory |
+| Boss | Wszyscy razem przeciw potworowi, na czas |
+| Lina | Dwie drużyny, liczy się przewaga siły na osobę |
 
 ## Uruchomienie
 

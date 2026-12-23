@@ -19,7 +19,16 @@ export const MODES = {
   skarbiec: { reward: 'chest' },
   wyscig: { reward: 'move' },
   fabryka: { reward: 'offer' },
+  stawka: { sync: true },
+  lowisko: { reward: 'act' },
+  wieza: { reward: 'act' },
+  boss: { reward: 'act' },
+  lina: { reward: 'act' },
 };
+export const BET_MS = 9000;
+export const ROPE_GOAL = 12;
+const BETS = [0.1, 0.5, 1];
+const TEAMS = ['Czerwoni', 'Niebiescy'];
 
 // Zawartość skrzyń: waga i skutek.
 const LOOT = [
@@ -95,9 +104,10 @@ export class Room {
       token: randomBytes(16).toString('hex'),
       name,
       avatar: Number.isInteger(avatar) && avatar >= 0 && avatar < AVATARS ? avatar : 0,
-      score: 0, streak: 0, correct: 0, answered: 0,
+      score: this.mode === 'stawka' ? 100 : 0, streak: 0, correct: 0, answered: 0,
       connected: true, goneAt: 0, answer: null, last: null, notice: null, run: null, dropLater: null,
       hearts: HEARTS, outAt: null, income: 0, paidAt: 0,
+      bet: null, wobble: 0, safe: 0, boost: false, team: this.smallerTeam(),
     };
     this.players.set(player.id, player);
     if (this.phase === 'running') this.enter(player);
@@ -164,6 +174,14 @@ export class Room {
   start() {
     if (this.phase !== 'lobby') return;
     if (!this.players.size) throw new GameError('Poczekaj, aż ktoś dołączy.');
+    if (this.mode === 'lina') {
+      if (this.players.size < 2) throw new GameError('Do liny potrzeba przynajmniej dwóch graczy.');
+      [...this.players.values()].forEach((p, i) => { p.team = i % 2; });
+    }
+    if (this.mode === 'boss') {
+      const hp = this.players.size * this.minutes * 45;
+      this.boss = { hp, max: hp };
+    }
     if (!this.rules.sync) {
       this.phase = 'running';
       for (const p of this.players.values()) this.enter(p);
@@ -221,10 +239,25 @@ export class Room {
   showIntro(index) {
     this.index = index;
     this.phase = 'intro';
-    for (const p of this.players.values()) { p.answer = null; p.last = null; }
-    this.setTimer(INTRO_MS, () => this.openQuestion());
+    for (const p of this.players.values()) { p.answer = null; p.last = null; p.bet = null; }
+    this.setTimer(this.introMs, () => this.openQuestion());
     this.notify('all');
   }
+
+  get introMs() { return this.mode === 'stawka' ? BET_MS : INTRO_MS; }
+
+  // Stawka: obstawianie, gdy widać już pytanie, ale nie odpowiedzi.
+  placeBet(id, i) {
+    const p = this.players.get(id);
+    if (this.phase !== 'intro' || !p || p.bet !== null || BETS[i] === undefined) return;
+    p.bet = i;
+    if ([...this.players.values()].every((o) => o.bet !== null || !o.connected)) {
+      this.clearTimer();
+      this.openQuestion();
+    } else this.notify([id]);
+  }
+
+  stake(p) { return Math.max(10, Math.round(p.score * BETS[p.bet ?? 0])); }
 
   openQuestion() {
     this.phase = 'question';
@@ -241,7 +274,9 @@ export class Room {
       if (!p.hearts) { p.last = null; continue; }
       const right = p.answer !== null && this.question.answers[p.answer.choice].correct;
       p.streak = right ? p.streak + 1 : 0;
-      const points = right ? classicPoints(p.answer.ms, limit, p.streak) : 0;
+      let points = right ? classicPoints(p.answer.ms, limit, p.streak) : 0;
+      // Poniżej 10 punktów nikt nie spada, żeby zawsze było co postawić.
+      if (this.mode === 'stawka') points = right ? this.stake(p) : Math.max(10, p.score - this.stake(p)) - p.score;
       p.score += points;
       if (right) p.correct++;
       if (p.answer) p.answered++;
@@ -294,6 +329,91 @@ export class Room {
     if (this.mode === 'skarbiec') this.openChest(id, i);
     else if (this.mode === 'wyscig') this.move(id, i);
     else if (this.mode === 'fabryka') this.takeOffer(id, i);
+    else if (this.mode === 'stawka') this.placeBet(id, i);
+    else if (this.rules.reward === 'act') this.act(id, i);
+  }
+
+  // Tryby z trzema ruchami do wyboru. Każdy ruch zwraca { title, delta, touched }.
+  act(id, i) {
+    const p = this.players.get(id);
+    if (this.phase !== 'running' || p?.run?.step !== 'act' || ![0, 1, 2].includes(i)) return;
+    const { title, delta, touched = [] } = this[`act_${this.mode}`](p, i);
+    Object.assign(p.run, { step: 'result', title, delta });
+    if (this.boss?.hp === 0 || (this.mode === 'lina' && Math.abs(this.rope()) >= ROPE_GOAL)) this.finish();
+    else this.notify([id, ...touched]);
+  }
+
+  between(a, b) { return a + Math.floor(this.random() * (b - a + 1)); }
+
+  act_lowisko(p, i) {
+    const luck = this.random();
+    let kg;
+    if (i === 0) kg = this.between(3, 6);
+    else if (i === 1) kg = luck < 0.8 ? this.between(4, 9) : 0;
+    else kg = luck < 0.12 ? 30 : luck < 0.4 ? this.between(8, 14) : 0;
+    p.score += kg;
+    if (kg === 30) this.report(`${p.name} wyciąga potwora z otchłani!`);
+    const title = kg === 30 ? 'Potwór z otchłani!' : kg >= 10 ? 'Wielki sum!' : kg >= 7 ? 'Tłusty karp!' : kg >= 5 ? 'Ładny leszcz' : kg ? 'Płotka' : i === 1 ? 'Żyłka pękła' : 'Stary but';
+    return { title, delta: kg };
+  }
+
+  act_wieza(p, i) {
+    const before = p.score;
+    if (i === 2) {
+      p.score += 1;
+      p.wobble = 0;
+      p.safe = p.score;
+      return { title: 'Wieża stoi pewnie', delta: 1 };
+    }
+    p.wobble += i ? 20 : 8;
+    if (this.random() * 100 < p.wobble) {
+      p.score = p.safe;
+      p.wobble = 0;
+      if (before > p.score) this.report(`Wieża gracza ${p.name} runęła z ${before} na ${p.score}`);
+      return { title: 'Wieża się zawala!', delta: p.score - before };
+    }
+    p.score += i ? 5 : 2;
+    return { title: 'Coraz wyżej!', delta: p.score - before };
+  }
+
+  act_boss(p, i) {
+    let hit = i === 0 ? 12 : i === 1 ? (this.random() < 0.5 ? 28 : 0) : 4;
+    const doubled = p.boost;
+    if (doubled) { hit *= 2; p.boost = false; }
+    hit = Math.min(hit, this.boss.hp);
+    this.boss.hp -= hit;
+    p.score += hit;
+    if (hit >= 40) this.report(`${p.name} trafia za ${hit}!`);
+    const touched = [];
+    if (i === 2) {
+      const others = [...this.players.values()].filter((o) => o !== p && o.connected && !o.boost);
+      const friend = others.length ? others[this.between(0, others.length - 1)] : p;
+      friend.boost = true;
+      this.report(`${p.name} zagrzewa do walki: ${friend.name}`);
+      if (friend !== p) { this.tell(friend, `${p.name} podwaja Twój następny cios!`); touched.push(friend.id); }
+    }
+    return { title: !hit ? 'Czar chybił' : doubled ? 'Podwójny cios!' : i === 2 ? 'Do boju!' : 'Trafienie!', delta: hit, touched };
+  }
+
+  act_lina(p, i) {
+    const losing = p.team === 0 ? this.rope() < 0 : this.rope() > 0;
+    const pull = i === 0 ? 2 : i === 1 ? (this.random() < 0.5 ? 5 : 0) : losing ? 4 : 1;
+    p.score += pull;
+    if (pull >= 4) this.report(`${p.name} ciągnie za ${pull}!`);
+    return { title: pull ? 'Ciągniesz!' : 'Lina wyślizguje się', delta: pull };
+  }
+
+  smallerTeam() {
+    const n = [0, 0];
+    for (const p of this.players.values()) n[p.team]++;
+    return n[1] < n[0] ? 1 : 0;
+  }
+
+  // Przewaga na osobę, żeby nierówne drużyny miały równe szanse. Plus: Czerwoni, minus: Niebiescy.
+  rope() {
+    const sum = [0, 0], n = [0, 0];
+    for (const p of this.players.values()) { sum[p.team] += p.score; n[p.team]++; }
+    return sum[0] / Math.max(1, n[0]) - sum[1] / Math.max(1, n[1]);
   }
 
   openChest(id, chest) {
@@ -469,8 +589,10 @@ export class Room {
   base() {
     return {
       code: this.code, mode: this.mode, phase: this.phase, title: this.quiz.title,
-      index: this.index, total: this.order.length, goal: RACE_GOAL, count: this.players.size,
+      index: this.index, total: this.order.length, goal: RACE_GOAL, introMs: this.introMs, count: this.players.size,
       length: this.minutes * 60_000, endsIn: Math.max(0, this.endsAt - this.now()),
+      ...(this.boss && { boss: this.boss }),
+      ...(this.mode === 'lina' && { teams: TEAMS, rope: Math.max(-1, Math.min(1, this.rope() / ROPE_GOAL)) }),
     };
   }
 
@@ -482,7 +604,7 @@ export class Room {
   }
 
   viewHost() {
-    const card = (p) => ({ id: p.id, name: p.name, avatar: p.avatar, score: Math.floor(p.score), hearts: p.hearts, income: p.income, correct: p.correct, answered: p.answered, connected: p.connected, points: p.last?.points ?? 0 });
+    const card = (p) => ({ id: p.id, name: p.name, avatar: p.avatar, score: Math.floor(p.score), hearts: p.hearts, income: p.income, team: p.team, correct: p.correct, answered: p.answered, connected: p.connected, points: p.last?.points ?? 0 });
     const v = { ...this.base(), role: 'host', players: this.ranking().map(card), feed: this.feed };
     if (this.phase === 'lobby') v.players.sort((a, b) => a.id - b.id);
     if (this.rules.sync && this.question && this.phase !== 'podium') {
@@ -502,13 +624,14 @@ export class Room {
     const place = this.ranking().indexOf(p) + 1;
     const v = {
       ...this.base(), role: 'player', notice: p.notice,
-      me: { id: p.id, name: p.name, avatar: p.avatar, score: Math.floor(p.score), hearts: p.hearts, income: p.income, correct: p.correct, answered: p.answered, place },
+      me: { id: p.id, name: p.name, avatar: p.avatar, score: Math.floor(p.score), hearts: p.hearts, income: p.income, wobble: p.wobble, safe: p.safe, boost: p.boost, team: p.team, correct: p.correct, answered: p.answered, place },
     };
     if (this.phase === 'podium') return v;
     if (this.rules.sync && this.question) {
       const reveal = this.phase === 'reveal' || this.phase === 'ranking';
       v.question = this.publicQuestion(this.question, reveal);
       if (this.phase === 'intro') delete v.question.answers;
+      if (this.mode === 'stawka') { v.bet = p.bet; v.stake = this.stake(p); v.stakes = BETS.map((b) => Math.max(10, Math.round(p.score * b))); }
       v.choice = p.answer?.choice ?? null;
       if (reveal) v.last = p.last;
     }
@@ -524,7 +647,7 @@ export class Room {
         v.loot = r.loot;
         v.targets = this.targetsFor(p).map((t) => ({ id: t.id, name: t.name, avatar: t.avatar, score: t.score }));
       }
-      if (r.step === 'result') Object.assign(v, { loot: r.loot, delta: r.delta, victim: r.victim, chest: r.chest, others: r.others, move: r.move, offer: r.offer });
+      if (r.step === 'result') Object.assign(v, { loot: r.loot, delta: r.delta, victim: r.victim, chest: r.chest, others: r.others, move: r.move, offer: r.offer, title: r.title });
       if (r.step === 'offer') v.offers = r.offers;
     }
     return v;

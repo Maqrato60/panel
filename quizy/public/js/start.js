@@ -17,7 +17,7 @@ export default async function start() {
       h('div', { class: 'crowd', 'aria-hidden': 'true' }, [4, 1, 6, 0, 3, 5].map((i) => bzik(i)))),
     h('section', { class: 'slab' },
       h('h2', null, 'Poprowadź grę'),
-      h('p', null, 'Wybierz quiz, a potem jeden z pięciu trybów. W gotowe zagrasz bez konta.'),
+      h('p', null, 'Wybierz quiz, a potem jeden z dziesięciu trybów. W gotowe zagrasz bez konta.'),
       h('ul', { class: 'quiz-list' }, [...data.quizzes, ...data.samples].map((q) => h('li', null,
         h('div', null, h('strong', null, q.title), h('span', null, plural(q.count, 'pytanie', 'pytania', 'pytań'))),
         h('a', { class: 'btn', href: `/nowa?quiz=${q.id}`, 'aria-label': `Zagraj: ${q.title}` }, 'Zagraj')))),

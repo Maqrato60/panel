@@ -82,6 +82,15 @@ export const MODES = {
   wyscig: { name: 'Wyścig', about: 'Pewny krok, ryzykowny skok czy podłożona noga? Kto pierwszy na mecie, wygrywa.' },
   fabryka: { name: 'Fabryka', about: 'Kupuj maszyny za dobre odpowiedzi i patrz, jak same zarabiają.' },
   przetrwanie: { name: 'Przetrwanie', about: 'Trzy serca i coraz mniej czasu. Wygrywa ostatni żywy.', sync: true },
+  stawka: { name: 'Stawka', about: 'Widzisz pytanie i obstawiasz swoje punkty. Potem dopiero odpowiedzi.', sync: true },
+  lowisko: { name: 'Łowisko', about: 'Pewna płotka czy potwór z otchłani? Wygrywa najcięższy połów.', unit: 'kg', ask: 'Gdzie zarzucasz?',
+    options: [['Płytko', 'Zawsze 3–6 kg'], ['Głęboko', 'Zwykle 4–9 kg, czasem pęka żyłka'], ['Otchłań', 'Najczęściej but, ale bywa potwór 30 kg']] },
+  wieza: { name: 'Wieża', about: 'Buduj coraz wyżej, zanim wszystko runie. Podpora ratuje piętra.', unit: 'p.', ask: 'Co budujesz?',
+    options: [['Cegły', '2 piętra, chwiejność +8%'], ['Wieżowiec', '5 pięter, chwiejność +20%'], ['Podpora', '1 piętro, chwiejność 0%, niżej już nie spadniesz']] },
+  boss: { name: 'Boss', about: 'Wszyscy razem kontra potwór. Pokonajcie go, zanim skończy się czas.', unit: 'obr.', ask: 'Jak atakujesz?',
+    options: [['Cios', '12 obrażeń, zawsze'], ['Czar', 'Pół na pół: 28 obrażeń albo nic'], ['Okrzyk', '4 obrażenia, a kolega uderzy podwójnie']] },
+  lina: { name: 'Lina', about: 'Dwie drużyny przeciągają linę. Ciągnie każda dobra odpowiedź.', unit: 'siły', ask: 'Jak ciągniesz?',
+    options: [['Szarpnij', 'Siła 2, zawsze'], ['Zryw', 'Pół na pół: siła 5 albo nic'], ['Zaprzyj się', 'Siła 4, gdy przegrywacie, inaczej 1']] },
 };
 const art = (body) => `<svg viewBox="0 0 100 100" stroke="#1e1547" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">${body}</svg>`;
 const MODE_ART = {
@@ -90,6 +99,11 @@ const MODE_ART = {
   wyscig: '<path d="M24 12v78" fill="none"/><path d="M24 14h56l-10 18 10 18H24Z" fill="#fff"/><path d="M24 14h18v18H24ZM42 32h18v18H42ZM60 14h20L70 32H60Z" fill="#1e1547"/>',
   fabryka: '<path d="M12 84V44l22 14V44l22 14V44l14 9V16h16v68Z" fill="#7434d9"/><path d="M26 68h10v16H26ZM48 68h10v16H48Z" fill="#ffd95a"/>',
   przetrwanie: '<path d="M50 86C10 58 10 40 14 30 22 12 44 16 50 32 56 16 78 12 86 30c4 10 4 28-36 56Z" fill="#d42453"/><path d="m52 30-10 16 14 8-10 16" fill="none"/>',
+  stawka: '<ellipse cx="50" cy="74" rx="34" ry="13" fill="#2458d3"/><ellipse cx="50" cy="58" rx="34" ry="13" fill="#fff"/><ellipse cx="50" cy="42" rx="34" ry="13" fill="#d42453"/><ellipse cx="50" cy="26" rx="34" ry="13" fill="#ffd95a"/><path d="M38 26h24" fill="none"/>',
+  lowisko: '<path d="M70 50 92 30v40Z" fill="#ff8a3c"/><path d="M8 50c14-32 50-32 66 0-16 32-52 32-66 0Z" fill="#ff8a3c"/><path d="M44 40q10 10 0 20" fill="none"/><circle cx="27" cy="45" r="5" fill="#1e1547"/>',
+  wieza: '<path d="M30 66h42v24H30Z" fill="#7434d9"/><path d="M34 42h40v24H34Z" fill="#26c3c9"/><path d="M28 18h40v24H28Z" fill="#ffd95a"/><path d="M42 26h10v8H42ZM48 50h10v8H48ZM44 74h12v16H44Z" fill="#fff"/>',
+  boss: '<path d="M22 34 8 10l28 10ZM78 34 92 10 64 20Z" fill="#fff"/><path d="M50 16c28 0 38 20 38 42S74 92 50 92 12 80 12 58s10-42 38-42Z" fill="#a3174a"/><path d="m24 40 20 10M76 40 56 50" fill="none"/><circle cx="35" cy="54" r="5" fill="#ffd95a"/><circle cx="65" cy="54" r="5" fill="#ffd95a"/><path d="M26 70h48l-6 10-6-8-6 8-6-8-6 8-6-8-6 8Z" fill="#fff"/>',
+  lina: '<path d="M4 56c16-10 30 8 46 0s30-10 46 0" fill="none" stroke-width="13"/><path d="M4 56c16-10 30 8 46 0s30-10 46 0" fill="none" stroke="#e0a95e" stroke-width="6"/><path d="M50 58 38 24h24Z" fill="#d42453"/>',
 };
 export const modeArt = (m) => svg(art(MODE_ART[m]));
 export const heart = (on) => svg(`<svg class="heart" viewBox="0 0 100 92" stroke="#1e1547" stroke-width="7" stroke-linejoin="round"><path d="M50 86C10 58 10 40 14 30 22 12 44 16 50 32 56 16 78 12 86 30c4 10 4 28-36 56Z" fill="${on ? '#d42453' : 'none'}" ${on ? '' : 'opacity=".35"'}/></svg>`);
