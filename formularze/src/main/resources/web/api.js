@@ -1,5 +1,7 @@
 // Rozmowa z serwerem w Javie. W wersji podglądowej (bez serwera) dane zostają w przeglądarce.
 
+import { canLead } from "./ui.js";
+
 export const demo = !!document.querySelector('meta[name="tryb"][content="podglad"]');
 
 export class ApiError extends Error {
@@ -36,8 +38,11 @@ const server = {
   update: (id, form) => call("PUT", `forms/${e(id)}`, form),
   remove: (id) => call("DELETE", `forms/${e(id)}`),
   mine: (id, tickets) => call("POST", `forms/${e(id)}/mine`, { tickets }),
+  edit: (id, ticket, answers) => call("POST", `forms/${e(id)}/edit`, { ticket, answers }),
+  mark: (id, rid, changes) => call("PUT", `forms/${e(id)}/responses/${e(rid)}`, changes),
+  clear: (id) => call("DELETE", `forms/${e(id)}/responses`),
   withdraw: (id, ticket) => call("POST", `forms/${e(id)}/withdraw`, { ticket }),
-  respond: (id, answers, ticket) => call("POST", `forms/${e(id)}/responses`, { answers, ticket }),
+  respond: (id, answers, ticket, password) => call("POST", `forms/${e(id)}/responses`, { answers, ticket, password }),
   responses: (id) => call("GET", `forms/${e(id)}/responses`),
   removeResponse: (id, rid) => call("DELETE", `forms/${e(id)}/responses/${e(rid)}`),
 };
@@ -50,8 +55,9 @@ function local() {
   const showcase = () => {
     const form = db.forms["among-us"];
     if (form && !db.showcase) Object.assign(form, { limit: 10, crew: "nick", closes: new Date(Date.now() + 3 * 864e5).toISOString() });
-    if (form && db.showcase !== 2) Object.assign(form, { reserve: true, event: new Date(new Date().setHours(20, 0, 0, 0) + 4 * 864e5).toISOString(), message: "Kod pokoju: ABCDEF (przykładowy). Wchodzimy 5 minut wcześniej." });
-    db.showcase = 2;
+    if (form && !(db.showcase >= 2)) Object.assign(form, { reserve: true, event: new Date(new Date().setHours(20, 0, 0, 0) + 4 * 864e5).toISOString(), message: "Kod pokoju: ABCDEF (przykładowy). Wchodzimy 5 minut wcześniej." });
+    if (form && db.showcase !== 3) form.place = "Serwer Europa, rozmawiamy na czacie głosowym";
+    db.showcase = 3;
   };
   const ready = (async () => {
     try { db = JSON.parse(localStorage.getItem(KEY)); } catch { /* zaczynamy od nowa */ }
@@ -67,19 +73,24 @@ function local() {
   // To samo robi serwer: warunek bez swojej opcji znika, a odwrócone granice liczby się zamieniają.
   const tidy = (form) => {
     form.questions.forEach((q, k) => {
-      if (q.when && !form.questions.slice(0, k).some((p) => p.id === q.when.id && p.options?.includes(q.when.value))) delete q.when;
+      if (q.when && !form.questions.slice(0, k).some((p) => p.id === q.when.id && canLead(p) && p.options.includes(q.when.value))) delete q.when;
       if (q.type === "number" && q.min != null && q.max != null && q.min > q.max) [q.min, q.max] = [q.max, q.min];
+      if (q.pickMax > 0 && q.pickMin > q.pickMax) q.pickMin = q.pickMax;
     });
     return form;
   };
   const copyOf = (x) => JSON.parse(JSON.stringify(x));
   const id = () => Math.random().toString(36).slice(2, 12).padEnd(10, "0");
   const need = (key) => { if (!db.forms[key]) throw new ApiError("Nie ma takiego formularza.", 404); return db.forms[key]; };
-  const taken = (form) => Object.fromEntries(form.questions.filter((q) => q.unique).map((q) => {
-    const chosen = db.responses[form.id].map((r) => r.answers[q.id]);
-    return [q.id, q.options.filter((o) => chosen.includes(o))];
+  const taken = (form) => Object.fromEntries(form.questions.filter((q) => canLead(q) && (q.unique || q.cap > 0)).map((q) => {
+    const chosen = db.responses[form.id].flatMap((r) => r.answers[q.id] ?? []);
+    return [q.id, q.options.filter((o) => chosen.filter((c) => c === o).length >= (q.unique ? 1 : q.cap))];
   }));
-  const state = (f) => !f.accepting ? "closed" : f.closes && Date.now() >= Date.parse(f.closes) ? "ended"
+  const checkTaken = (gone, answers) => {
+    const wrong = Object.entries(gone).map(([q, list]) => [q, [answers[q] ?? []].flat().find((a) => list.includes(a))]).filter(([, a]) => a != null);
+    if (wrong.length) throw new ApiError("Popraw zaznaczone pytania.", 400, Object.fromEntries(wrong.map(([q, a]) => [q, `„${a}” jest już zajęte. Wybierz coś innego.`])));
+  };
+  const state = (f) => !f.accepting ? "closed" : f.opens && Date.now() < Date.parse(f.opens) ? "soon" : f.closes && Date.now() >= Date.parse(f.closes) ? "ended"
     : f.limit > 0 && db.responses[f.id].length >= f.limit ? (f.reserve ? "reserve" : "full") : "open";
   const isReserve = (f, r, k) => f.limit > 0 && k >= f.limit && !!(f.reserve || r.reserve);
   const view = (f) => {
@@ -87,7 +98,7 @@ function local() {
     const color = f.questions.find((q) => q.type === "color")?.id;
     const name = f.questions.find((q) => q.id === f.crew && q.type === "short")?.id;
     return {
-      ...f, taken: taken(f), state: state(f), now: new Date().toISOString(),
+      ...f, taken: taken(f), locked: !!f.password, state: state(f), now: new Date().toISOString(),
       ...(f.limit > 0 && { left: Math.max(0, f.limit - all.length) }),
       ...(name && { people: all.map((r, k) => ({ name: r.answers[name], color: r.answers[color], reserve: isReserve(f, r, k) })).filter((p) => typeof p.name === "string") }),
     };
@@ -109,16 +120,27 @@ function local() {
       }).filter((m) => m.ticket && tickets.includes(m.ticket));
     },
     withdraw: (key, ticket) => { need(key); db.responses[key] = db.responses[key].filter((r) => r.ticket !== ticket); return {}; },
-    respond: (key, answers, ticket) => {
+    edit: (key, ticket, answers) => {
+      const f = need(key), mine = db.responses[key].find((r) => r.ticket === ticket);
+      if (!mine) throw new ApiError("Nie ma takiego zgłoszenia.", 404);
+      if (["soon", "closed", "ended"].includes(state(f))) throw new ApiError("Zapisy są zamknięte, więc nie można już zmienić odpowiedzi.", 400);
+      checkTaken(Object.fromEntries(Object.entries(taken(f)).map(([q, list]) => [q, list.filter((o) => ![mine.answers[q]].flat().includes(o))])), answers);
+      Object.assign(mine, { answers, edited: new Date().toISOString() });
+      return {};
+    },
+    mark: (key, rid, changes) => { need(key); Object.assign(db.responses[key].find((r) => r.id === rid) || {}, changes); return {}; },
+    clear: (key) => { need(key); db.responses[key] = []; return {}; },
+    respond: (key, answers, ticket, password) => {
       if (!["open", "reserve"].includes(state(need(key)))) throw new ApiError("Ten formularz nie przyjmuje już odpowiedzi.", 400);
-      const gone = Object.entries(taken(need(key))).filter(([q, list]) => list.includes(answers[q]));
-      if (gone.length) throw new ApiError("Popraw zaznaczone pytania.", 400, Object.fromEntries(gone.map(([q]) => [q, `„${answers[q]}” jest już zajęte. Wybierz coś innego.`])));
+      const secret = need(key).password;
+      if (secret && secret !== password?.trim()) throw new ApiError("Popraw zaznaczone pytania.", 400, { _haslo: "To hasło nie pasuje. Zapytaj o nie organizatora." });
+      checkTaken(taken(need(key)), answers);
       db.responses[key].push({ id: id(), ticket, ...(state(need(key)) === "reserve" && { reserve: true }), sent: new Date().toISOString(), answers }); return {}; },
     responses: (key) => { need(key); return db.responses[key]; },
     removeResponse: (key, rid) => { db.responses[key] = db.responses[key].filter((r) => r.id !== rid); return {}; },
   };
   // Baza może być otwarta w kilku kartach, więc każda akcja czyta ją od nowa, a zapisują tylko te, które coś zmieniają.
-  const changes = ["create", "update", "remove", "withdraw", "respond", "removeResponse"];
+  const changes = ["create", "update", "remove", "withdraw", "respond", "edit", "mark", "clear", "removeResponse"];
   return Object.fromEntries(Object.entries(actions).map(([name, run]) => [name, async (...args) => {
     await ready;
     try { db = JSON.parse(localStorage.getItem(KEY)) || db; } catch { /* zostaje kopia z pamięci karty */ }
@@ -132,6 +154,6 @@ const source = demo ? local() : server;
 export const api = {
   ...source,
   // Pola wyliczane przez serwer nie wracają do niego przy zapisie (lista zapisanych bywa duża).
-  update: (id, { taken, state, now, left, people, ...form }) => source.update(id, form),
-  create: ({ taken, state, now, left, people, ...form }) => source.create(form),
+  update: (id, { taken, state, now, left, people, locked, ...form }) => source.update(id, form),
+  create: ({ taken, state, now, left, people, locked, ...form }) => source.create(form),
 };

@@ -1,5 +1,5 @@
 import { api, demo } from "./api.js";
-import { editorPage } from "./edytor.js";
+import { editorPage, emptyForm } from "./edytor.js";
 import { TEMPLATES } from "./szablony.js";
 import { answersCount, astronaut, dialog, h, icon, show, STATES, themeClass, toast, when } from "./ui.js";
 import { fillPage, openForm } from "./wypelnianie.js";
@@ -57,7 +57,19 @@ function loginPage() {
 
 function create() {
   const box = dialog("Nowy formularz", h("div", { class: "templates" }, TEMPLATES.map((t) =>
-    h("button", { class: "quiet", onclick: () => { box.close(); add(t.make); } }, h("strong", {}, t.name), h("span", {}, t.about)))));
+    h("button", { class: "quiet", onclick: () => { box.close(); add(t.make); } }, h("strong", {}, t.name), h("span", {}, t.about)))),
+    h("label", {}, "Albo wczytaj z pliku", h("input", { type: "file", accept: ".json,application/json", onchange: async (e) => {
+      const file = e.target.files[0];
+      box.close();
+      if (file) add(() => fromFile(file));
+    } })));
+}
+
+async function fromFile(file) {
+  let form;
+  try { form = JSON.parse(await file.text()); } catch { /* zły plik zgłaszamy niżej */ }
+  if (!Array.isArray(form?.questions) || !form.questions.every((q) => q && typeof q.id === "string" && q.type)) throw new Error("To nie jest plik zapisany z tej strony.");
+  return { ...emptyForm(), ...form };
 }
 
 async function add(make) {
@@ -70,7 +82,7 @@ async function add(make) {
 // Kopia ma te same pytania i ustawienia, ale bez odpowiedzi, dat i wiadomości z poprzedniego razu.
 const duplicate = (id) => add(async () => {
   const form = await api.get(id);
-  return { ...form, title: `${form.title || "Formularz"} (kopia)`.slice(0, 200), accepting: true, closes: "", event: "", message: "" };
+  return { ...form, title: `${form.title || "Formularz"} (kopia)`.slice(0, 200), accepting: true, opens: "", closes: "", event: "", message: "" };
 });
 
 async function homePage(mine) {

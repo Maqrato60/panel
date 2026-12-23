@@ -140,7 +140,7 @@ class AppTest {
         Files.write(dir.resolve("formularze/zepsuty.json"), new byte[] {(byte) 0xB3, 0});
         Store again = store();
         assertEquals(2, again.list().size());
-        assertTrue(again.respond("among-us", (Map<?, ?>) Json.parseObject(GOOD.replace("Zielony", "Czarny")).get("answers"), null));
+        assertTrue(again.respond("among-us", (Map<?, ?>) Json.parseObject(GOOD.replace("Zielony", "Czarny")).get("answers"), null, null));
         assertEquals(2, store().responses("among-us").size());
     }
 
@@ -180,11 +180,11 @@ class AppTest {
                 .replaceAll("\"options\":\\[\"Czerwony\"[^]]*]", "\"options\":[\"Zielony\"]"));
         Store old = store();
         Map<?, ?> green = (Map<?, ?>) Json.parseObject(GOOD).get("answers");
-        assertTrue(old.respond("among-us", green, null));
-        assertThrows(Rules.Invalid.class, () -> old.respond("among-us", green, null));
+        assertTrue(old.respond("among-us", green, null, null));
+        assertThrows(Rules.Invalid.class, () -> old.respond("among-us", green, null, null));
         Map<Object, Object> noColor = new HashMap<>(green);
         noColor.remove("kolor");
-        assertTrue(old.respond("among-us", noColor, null));
+        assertTrue(old.respond("among-us", noColor, null, null));
     }
 
     private void settings(String json) throws Exception {
@@ -279,6 +279,65 @@ class AppTest {
         settings("{\"reserve\":false,\"message\":\"Kod ABCDEF\"}");
         String third = withTicket("mine", "bilet-trzeci").body();
         assertTrue(third.contains("\"queue\":1") && !third.contains("ABCDEF"));
+    }
+
+    private HttpResponse<String> edit(String color, String ticket) throws Exception {
+        String body = GOOD.replace("Zielony", color);
+        return call("POST", "/api/forms/among-us/edit", body.substring(0, body.length() - 1) + ",\"ticket\":\"" + ticket + "\"}", false);
+    }
+
+    @Test void ownAnswersCanBeCorrected() throws Exception {
+        signUp("Zielony", "bilet-pierwszy");
+        signUp("Czarny", "bilet-drugi");
+        assertEquals(200, edit("Zielony", "bilet-pierwszy").statusCode());
+        assertEquals(400, edit("Czarny", "bilet-pierwszy").statusCode());
+        assertEquals(200, edit("Biały", "bilet-pierwszy").statusCode());
+        assertEquals(404, edit("Biały", "bilet-cudzy").statusCode());
+        String mine = withTicket("mine", "bilet-pierwszy").body();
+        assertTrue(mine.contains("Biały") && mine.contains("\"place\":1"));
+        settings("{\"accepting\":false}");
+        assertEquals(400, edit("Zielony", "bilet-pierwszy").statusCode());
+    }
+
+    @Test void passwordAndOpeningDateGuardTheForm() throws Exception {
+        settings("{\"password\":\"kapsuła\"}");
+        String seen = call("GET", "/api/forms/among-us", null, false).body();
+        assertTrue(seen.contains("\"locked\":true") && !seen.contains("kapsuła"));
+        assertTrue(signUp("Zielony", "bilet-pierwszy").body().contains("_haslo"));
+        String body = GOOD.substring(0, GOOD.length() - 1);
+        assertEquals(200, call("POST", "/api/forms/among-us/responses", body + ",\"password\":\" kapsuła \"}", false).statusCode());
+        settings("{\"password\":\"\",\"opens\":\"2999-01-01T19:00:00.000Z\"}");
+        assertTrue(call("GET", "/api/forms/among-us", null, false).body().contains("\"soon\""));
+        assertEquals(400, signUp("Czarny", "bilet-drugi").statusCode());
+    }
+
+    @Test void organizerMarksAndClearsResponses() throws Exception {
+        signUp("Zielony", "bilet-pierwszy");
+        String id = (String) ((Map<?, ?>) store().responses("among-us").get(0)).get("id");
+        String path = "/api/forms/among-us/responses";
+        assertEquals(401, call("PUT", path + "/" + id, "{\"here\":true}", false).statusCode());
+        assertEquals(200, call("PUT", path + "/" + id, "{\"here\":true,\"note\":\"Spóźni się\"}", true).statusCode());
+        assertTrue(call("GET", path, null, true).body().contains("Spóźni się"));
+        assertTrue(!withTicket("mine", "bilet-pierwszy").body().contains("Spóźni się"));
+        assertEquals(401, call("DELETE", path, null, false).statusCode());
+        assertEquals(200, call("DELETE", path, null, true).statusCode());
+        assertEquals("[]", call("GET", path, null, true).body());
+    }
+
+    @Test void newQuestionTypesAreChecked() {
+        Map<String, Object> form = Rules.cleanForm(Json.parseObject("{\"questions\":["
+                + "{\"id\":\"g\",\"type\":\"stars\",\"max\":5},{\"id\":\"e\",\"type\":\"email\"},"
+                + "{\"id\":\"m\",\"type\":\"multi\",\"options\":[\"A\",\"B\",\"C\"],\"pickMin\":2,\"pickMax\":2,\"cap\":1},"
+                + "{\"id\":\"r\",\"type\":\"rank\",\"options\":[\"X\",\"Y\"]},{\"id\":\"k\",\"type\":\"short\",\"maxLength\":3},"
+                + "{\"id\":\"s\",\"type\":\"page\",\"when\":{\"id\":\"m\",\"value\":\"C\"}},{\"id\":\"z\",\"type\":\"short\",\"required\":true}]}"));
+        Map<String, Object> good = Map.of("g", 5L, "e", "ala@example.com", "m", List.of("A", "B"), "r", List.of("Y", "X"), "k", "abc");
+        assertEquals(good, Rules.cleanAnswers(form, good, Map.of()));
+        for (Map<String, Object> bad : List.<Map<String, Object>>of(Map.of("g", 6L), Map.of("e", "ala@"), Map.of("m", List.of("A")),
+                Map.of("m", List.of("A", "B", "C"), "z", "x"), Map.of("r", List.of("Q")), Map.of("k", "abcd"), Map.of("m", List.of("A", "C")))) {
+            assertThrows(Rules.Invalid.class, () -> Rules.cleanAnswers(form, bad, Map.of()));
+        }
+        assertThrows(Rules.Invalid.class, () -> Rules.cleanAnswers(form, Map.of("m", List.of("A", "B")), Map.of("m", List.of("B"))));
+        assertEquals(Map.of("m", List.of("A")), Rules.cleanAnswers(form, Map.of("m", List.of("A")), Map.of("m", List.of("B", "C"))));
     }
 
     @Test void messageIsHiddenFromStrangers() throws Exception {

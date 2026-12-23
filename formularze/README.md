@@ -23,17 +23,19 @@ Zmienne środowiskowe opisuje [HOSTING.md](HOSTING.md).
 
 ## Co potrafi
 
-- Formularze: gotowe wzory, powielanie, pytania pokazywane tylko po wybranej odpowiedzi, pytanie o liczbę, tekst bez odpowiedzi, kod QR do linku.
-- Zapisy: limit miejsc, koniec zapisów, lista rezerwowa, lista zapisanych, termin spotkania z plikiem do kalendarza.
-- Po zapisaniu: ten sam link pokazuje na tym samym urządzeniu własne zgłoszenie, wiadomość od organizatora i przycisk „Zrezygnuj”.
-- Odpowiedzi: podsumowania, wyszukiwarka, informacja o nowych zgłoszeniach, losowanie pokoi, plik do Excela.
+- Pytania: tekst, wybór, lista, kolor postaci, skala, gwiazdki, układanie w kolejności, liczba, e-mail, data i godzina. Formularz można podzielić na strony, a pytanie albo całą stronę pokazać tylko po wybranej odpowiedzi.
+- Przy każdym pytaniu „Więcej ustawień”: ile osób może wybrać tę samą odpowiedź, ile zaznaczeń, ile znaków, losowa kolejność. Listę odpowiedzi można wkleić, każdy wiersz osobno.
+- Zapisy: limit miejsc, początek i koniec, hasło, lista rezerwowa, jedno zgłoszenie z urządzenia, lista zapisanych, termin i miejsce spotkania z plikiem do kalendarza.
+- Po zapisaniu: ten sam link pokazuje na tym samym urządzeniu własne zgłoszenie, wiadomość od organizatora oraz przyciski „Popraw odpowiedzi” i „Zrezygnuj”.
+- Odpowiedzi: podsumowania, wykres dni, wyszukiwarka, sortowanie, obecność, notatki, losowanie pokoi i osoby, drukowanie, plik do Excela.
+- Formularze: gotowe wzory, powielanie, zapis do pliku i wczytanie z pliku, kod QR i gotowe zaproszenie na czat.
 
 ## Budowa
 
 | Część | Język | Miejsce |
 |---|---|---|
 | Serwer, zapis i sprawdzanie danych | Java, bez bibliotek | `src/main/java` |
-| Silnik wyników (głosy, najlepsza para terminów, średnia, mediana, losowanie pokoi) i kody QR | C++ skompilowany do WebAssembly | `src/main/cpp` |
+| Silnik wyników (głosy, najlepsza para terminów, średnia, mediana, losowanie pokoi, punkty rankingu) i kody QR | C++ skompilowany do WebAssembly | `src/main/cpp` |
 | Strona | HTML, CSS, JavaScript | `src/main/resources/web` |
 
 `mvn package` uruchamia testy i tworzy `target/formularze.jar`, który `start.bat` i `start.sh` znajdą same. W IntelliJ otwórz folder z `pom.xml`.

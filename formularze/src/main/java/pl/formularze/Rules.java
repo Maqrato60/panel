@@ -11,6 +11,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /** Zasady: jak wygląda poprawny formularz i poprawna odpowiedź. Serwer nie ufa przeglądarce. */
 final class Rules {
@@ -25,8 +26,12 @@ final class Rules {
         }
     }
 
-    static final Set<String> TYPES = Set.of("short", "long", "single", "multi", "select", "color", "scale", "date", "time", "number", "info");
-    static final Set<String> CHOICES = Set.of("single", "multi", "select", "color");
+    static final Set<String> TYPES = Set.of("short", "long", "single", "multi", "select", "color", "scale", "date", "time", "number", "info",
+            "stars", "email", "rank", "page");
+    static final Set<String> CHOICES = Set.of("single", "multi", "select", "color", "rank");
+    /** Nagłówki i nowe strony niczego nie pytają. */
+    private static final Set<String> SILENT = Set.of("info", "page");
+    private static final Pattern EMAIL = Pattern.compile("[^\\s@]+@[^\\s@.]+(\\.[^\\s@.]+)+");
     static final int MAX_QUESTIONS = 100;
     static final int MAX_OPTIONS = 30;
     static final int MAX_OPTION = 200;
@@ -42,10 +47,15 @@ final class Rules {
         out.put("accepting", !Boolean.FALSE.equals(in.get("accepting")));
         out.put("confirmation", text(in.get("confirmation"), 1000));
         out.put("limit", in.get("limit") instanceof Long n ? Math.max(0, Math.min(Store.MAX_RESPONSES, n)) : 0L);
+        out.put("opens", instant(in.get("opens"), "Podaj poprawną datę początku zapisów."));
         out.put("closes", instant(in.get("closes"), "Podaj poprawną datę końca zapisów."));
         out.put("event", instant(in.get("event"), "Podaj poprawny termin spotkania."));
         out.put("reserve", Boolean.TRUE.equals(in.get("reserve")));
         out.put("message", text(in.get("message"), 2000));
+        out.put("place", text(in.get("place"), 300).strip());
+        out.put("password", text(in.get("password"), 100).strip());
+        out.put("button", text(in.get("button"), 40).strip());
+        out.put("once", Boolean.TRUE.equals(in.get("once")));
 
         List<Object> questions = new ArrayList<>();
         Set<String> ids = new HashSet<>();
@@ -83,7 +93,7 @@ final class Rules {
         String value = text(when.get("value"), MAX_OPTION).strip();
         for (Object o : earlier) {
             Map<?, ?> q = (Map<?, ?>) o;
-            if (q.get("id").equals(when.get("id")) && list(q.get("options")).contains(value)) {
+            if (q.get("id").equals(when.get("id")) && !"rank".equals(q.get("type")) && list(q.get("options")).contains(value)) {
                 Map<String, Object> out = new LinkedHashMap<>();
                 out.put("id", q.get("id"));
                 out.put("value", value);
@@ -107,7 +117,7 @@ final class Rules {
         out.put("type", type);
         out.put("title", text(q.get("title"), 500));
         out.put("help", text(q.get("help"), 1000));
-        out.put("required", Boolean.TRUE.equals(q.get("required")) && !type.equals("info"));
+        out.put("required", Boolean.TRUE.equals(q.get("required")) && !SILENT.contains(type));
         if (CHOICES.contains(type)) {
             Set<Object> options = new LinkedHashSet<>();
             for (Object o : list(q.get("options"))) {
@@ -120,6 +130,19 @@ final class Rules {
             out.put("options", new ArrayList<>(options));
             out.put("other", Boolean.TRUE.equals(q.get("other")) && (type.equals("single") || type.equals("multi")));
             out.put("unique", unique(type, q.get("unique")));
+            out.put("cap", whole(q.get("cap"), Store.MAX_RESPONSES));
+            out.put("shuffle", Boolean.TRUE.equals(q.get("shuffle")) && !type.equals("color"));
+            if (type.equals("multi")) {
+                long most = whole(q.get("pickMax"), MAX_OPTIONS);
+                long least = whole(q.get("pickMin"), MAX_OPTIONS);
+                out.put("pickMin", most > 0 ? Math.min(least, most) : least);
+                out.put("pickMax", most);
+            }
+        }
+        if (type.equals("short") || type.equals("long")) out.put("maxLength", whole(q.get("maxLength"), textLimit(type)));
+        if (type.equals("stars")) {
+            out.put("min", 1L);
+            out.put("max", q.get("max") instanceof Long n ? Math.max(3, Math.min(10, n)) : 5L);
         }
         if (type.equals("number")) {
             Number min = q.get("min") instanceof Number n ? n : null;
@@ -144,20 +167,38 @@ final class Rules {
         return Boolean.TRUE.equals(flag) && (type.equals("single") || type.equals("select"));
     }
 
+    /** Ile osób może wybrać tę samą opcję. Zero oznacza brak ograniczenia. */
+    static long places(Map<?, ?> q) {
+        String type = (String) q.get("type");
+        if (unique(type, q.get("unique"))) return 1;
+        return CHOICES.contains(type) && !type.equals("rank") && q.get("cap") instanceof Long n ? n : 0;
+    }
+
+    private static int textLimit(String type) { return type.equals("long") ? 5000 : 500; }
+
+    private static long whole(Object o, long max) { return o instanceof Long n ? Math.max(0, Math.min(max, n)) : 0; }
+
     /** Zwraca oczyszczone odpowiedzi albo rzuca Invalid z opisem błędu przy każdym pytaniu. taken: zajęte opcje według pytań. */
     static Map<String, Object> cleanAnswers(Map<String, Object> form, Map<?, ?> in, Map<String, List<Object>> taken) {
         Map<String, Object> out = new LinkedHashMap<>();
         Map<String, Object> errors = new LinkedHashMap<>();
+        boolean pageShown = true;
         for (Object o : list(form.get("questions"))) {
             Map<?, ?> q = (Map<?, ?>) o;
             String id = (String) q.get("id");
+            // Warunek przy nowej stronie dotyczy wszystkich pytań na niej.
+            if ("page".equals(q.get("type"))) pageShown = visible(q, out);
             // Ukryte pytanie nie jest wymagane, a jego odpowiedź przepada.
-            if ("info".equals(q.get("type")) || !visible(q, out)) continue;
+            if (SILENT.contains((String) q.get("type")) || !pageShown || !visible(q, out)) continue;
             try {
                 Object answer = cleanAnswer(q, in.get(id));
                 List<?> gone = taken.getOrDefault(id, List.of());
-                if (answer != null && gone.contains(answer)) {
-                    errors.put(id, "„" + answer + "” jest już zajęte. Wybierz coś innego.");
+                Object clash = answer instanceof List<?> l ? l.stream().filter(gone::contains).findFirst().orElse(null)
+                        : answer != null && gone.contains(answer) ? answer : null;
+                if (clash != null) {
+                    errors.put(id, "„" + clash + "” jest już zajęte. Wybierz coś innego.");
+                } else if (answer instanceof List<?> l && !"rank".equals(q.get("type")) && l.size() < least(q, gone)) {
+                    errors.put(id, "Najmniejsza liczba zaznaczeń to " + least(q, gone) + ".");
                 } else if (answer != null) out.put(id, answer);
                 else if (Boolean.TRUE.equals(q.get("required")) && !allTaken(q, gone)) errors.put(id, "To pytanie jest wymagane.");
             } catch (Invalid e) {
@@ -174,6 +215,12 @@ final class Rules {
         return !gone.isEmpty() && !Boolean.TRUE.equals(q.get("other")) && gone.containsAll(list(q.get("options")));
     }
 
+    /** Gdy część opcji jest już zajęta, nie wymagamy więcej zaznaczeń, niż zostało do wyboru. */
+    private static long least(Map<?, ?> q, List<?> gone) {
+        long free = list(q.get("options")).stream().filter(o -> !gone.contains(o)).count() + (Boolean.TRUE.equals(q.get("other")) ? 1 : 0);
+        return Math.min(free, whole(q.get("pickMin"), MAX_OPTIONS));
+    }
+
     private static Object cleanAnswer(Map<?, ?> q, Object raw) {
         String type = (String) q.get("type");
         if (raw == null) return null;
@@ -186,11 +233,21 @@ final class Rules {
                 }
                 long own = picked.stream().filter(p -> !list(q.get("options")).contains(p)).count();
                 if (own > 1) throw new Invalid("Wpisz tylko jedną własną odpowiedź.");
+                long most = whole(q.get("pickMax"), MAX_OPTIONS);
+                if (most > 0 && picked.size() > most) throw new Invalid("Największa liczba zaznaczeń to " + most + ".");
                 return picked.isEmpty() ? null : new ArrayList<>(picked);
+            }
+            case "rank": {
+                Set<Object> order = new LinkedHashSet<>();
+                for (Object o : list(raw)) {
+                    String option = option(q, o);
+                    if (option != null) order.add(option);
+                }
+                return order.isEmpty() ? null : new ArrayList<>(order);
             }
             case "single", "select", "color":
                 return option(q, raw);
-            case "scale": {
+            case "scale", "stars": {
                 if (raw instanceof Long n && n >= (Long) q.get("min") && n <= (Long) q.get("max")) return n;
                 throw new Invalid("Wybierz liczbę ze skali.");
             }
@@ -201,8 +258,10 @@ final class Rules {
                 return n;
             }
             default: {
-                String value = limited(raw, type.equals("long") ? 5000 : 500);
+                long own = whole(q.get("maxLength"), textLimit(type));
+                String value = limited(raw, own > 0 ? (int) own : textLimit(type));
                 if (value.isEmpty()) return null;
+                if (type.equals("email") && !EMAIL.matcher(value).matches()) throw new Invalid("Podaj adres e-mail, na przykład ala@example.com.");
                 try {
                     if (type.equals("date")) return LocalDate.parse(value).toString();
                     if (type.equals("time")) return LocalTime.parse(value).toString();

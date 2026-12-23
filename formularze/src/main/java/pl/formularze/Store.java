@@ -12,6 +12,7 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -93,20 +94,29 @@ final class Store {
         Map<String, List<Object>> out = new LinkedHashMap<>();
         for (Object o : Rules.list(form.get("questions"))) {
             Map<?, ?> q = (Map<?, ?>) o;
-            if (!Rules.unique((String) q.get("type"), q.get("unique"))) continue;
+            long places = Rules.places(q);
+            if (places == 0) continue;
             String question = (String) q.get("id");
-            Set<Object> chosen = new HashSet<>();
-            for (Map<String, Object> r : responses.get(form.get("id"))) chosen.add(((Map<?, ?>) r.get("answers")).get(question));
+            Map<Object, Long> chosen = new HashMap<>();
+            for (Map<String, Object> r : responses.get(form.get("id"))) {
+                for (Object pick : picks(r, question)) chosen.merge(pick, 1L, Long::sum);
+            }
             List<Object> gone = new ArrayList<>(Rules.list(q.get("options")));
-            gone.retainAll(chosen);
+            gone.removeIf(option -> chosen.getOrDefault(option, 0L) < places);
             out.put(question, gone);
         }
         return out;
     }
 
-    /** open, closed (wyłączony przez organizatora), ended (po terminie), full (brak miejsc) albo reserve (zapisy na rezerwę). */
+    private static List<?> picks(Map<String, Object> response, String question) {
+        Object answer = ((Map<?, ?>) response.get("answers")).get(question);
+        return answer instanceof List<?> l ? l : answer == null ? List.of() : List.of(answer);
+    }
+
+    /** soon (przed początkiem zapisów), open, closed (wyłączony przez organizatora), ended (po terminie), full (brak miejsc) albo reserve (zapisy na rezerwę). */
     private String state(Map<String, Object> form) {
         if (!Boolean.TRUE.equals(form.get("accepting"))) return "closed";
+        if (form.get("opens") instanceof String o && !o.isEmpty() && Instant.now().isBefore(Instant.parse(o))) return "soon";
         if (form.get("closes") instanceof String c && !c.isEmpty() && !Instant.now().isBefore(Instant.parse(c))) return "ended";
         long limit = limit(form);
         return limit > 0 && responses.get(form.get("id")).size() >= limit ? (Boolean.TRUE.equals(form.get("reserve")) ? "reserve" : "full") : "open";
@@ -158,6 +168,8 @@ final class Store {
         Map<String, Object> out = new LinkedHashMap<>(form);
         // Wiadomość (np. kod pokoju) dostają tylko zapisani, przez mine().
         if (!owner) out.remove("message");
+        if (form.get("password") instanceof String p && !p.isEmpty()) out.put("locked", true);
+        if (!owner) out.remove("password");
         out.put("taken", taken(form));
         out.put("state", state(form));
         out.put("now", Instant.now().toString());
@@ -223,19 +235,21 @@ final class Store {
     }
 
     /** Bilet to losowy numer nadany przez stronę: ponowna próba po zerwanym połączeniu nie zapisze się drugi raz. */
-    synchronized boolean respond(String id, Map<?, ?> answers, Object ticket) {
+    synchronized boolean respond(String id, Map<?, ?> answers, Object ticket, Object password) {
         Map<String, Object> form = forms.get(id);
         if (form == null) return false;
         List<Map<String, Object>> list = responses.get(id);
         boolean hasTicket = ticket instanceof String t && t.matches("[a-z0-9-]{8,40}");
         if (hasTicket && list.stream().anyMatch(r -> ticket.equals(r.get("ticket")))) return true;
         switch (state(form)) {
-            case "closed" -> throw new Rules.Invalid("Ten formularz nie przyjmuje już odpowiedzi.");
-            case "ended" -> throw new Rules.Invalid("Termin zapisów już minął.");
+            case "soon", "closed", "ended" -> throw notNow(form);
             case "full" -> throw new Rules.Invalid("Wszystkie miejsca są już zajęte.");
             default -> { }
         }
-        if (list.size() >= MAX_RESPONSES || responsesFile(id).toFile().length() > MAX_RESPONSES_BYTES) throw new Rules.Invalid("Ten formularz zebrał już maksymalną liczbę odpowiedzi.");
+        if (list.size() >= MAX_RESPONSES || tooBig(id)) throw new Rules.Invalid("Ten formularz zebrał już maksymalną liczbę odpowiedzi.");
+        if (form.get("password") instanceof String p && !p.isEmpty() && !(password instanceof String given && p.equals(given.strip()))) {
+            throw new Rules.Invalid("Popraw zaznaczone pytania.", Map.of("_haslo", "To hasło nie pasuje. Zapytaj o nie organizatora."));
+        }
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("id", randomId(12));
         if (hasTicket) response.put("ticket", ticket);
@@ -249,6 +263,65 @@ final class Store {
         }
         list.add(response);
         return true;
+    }
+
+    private static Rules.Invalid notNow(Map<String, Object> form) {
+        if (!Boolean.TRUE.equals(form.get("accepting"))) return new Rules.Invalid("Ten formularz nie przyjmuje już odpowiedzi.");
+        boolean soon = form.get("opens") instanceof String o && !o.isEmpty() && Instant.now().isBefore(Instant.parse(o));
+        return new Rules.Invalid(soon ? "Zapisy jeszcze się nie zaczęły." : "Termin zapisów już minął.");
+    }
+
+    private boolean tooBig(String id) { return responsesFile(id).toFile().length() > MAX_RESPONSES_BYTES; }
+
+    /** Poprawione odpowiedzi osoby, która zna swój bilet. Miejsce w kolejce się nie zmienia, a własne opcje może zachować. */
+    synchronized boolean edit(String id, Object ticket, Map<?, ?> answers) {
+        int at = indexOf(id, ticket);
+        if (at < 0) return false;
+        Map<String, Object> form = forms.get(id);
+        if (List.of("soon", "closed", "ended").contains(state(form))) throw notNow(form);
+        if (tooBig(id)) throw new Rules.Invalid("Ten formularz zebrał już maksymalną liczbę odpowiedzi.");
+        Map<String, Object> old = responses.get(id).get(at);
+        Map<String, List<Object>> taken = taken(form);
+        taken.forEach((question, gone) -> gone.removeAll(picks(old, question)));
+        Map<String, Object> changed = new LinkedHashMap<>(old);
+        changed.put("answers", Rules.cleanAnswers(form, answers, taken));
+        changed.put("edited", Instant.now().toString());
+        swap(id, at, changed);
+        return true;
+    }
+
+    /** Notatki organizatora przy zgłoszeniu: obecność i dopisek. Osoba zapisana ich nie widzi. */
+    synchronized boolean mark(String id, String responseId, Map<String, Object> in) {
+        if (!forms.containsKey(id)) return false;
+        List<Map<String, Object>> list = responses.get(id);
+        for (int k = 0; k < list.size(); k++) {
+            if (!responseId.equals(list.get(k).get("id"))) continue;
+            Map<String, Object> changed = new LinkedHashMap<>(list.get(k));
+            if (in.get("here") instanceof Boolean here) changed.put("here", here);
+            if (in.get("note") instanceof String note) changed.put("note", note.length() > 500 ? note.substring(0, 500) : note);
+            swap(id, k, changed);
+            return true;
+        }
+        return false;
+    }
+
+    synchronized boolean clear(String id) {
+        if (!forms.containsKey(id)) return false;
+        rewrite(id, new ArrayList<>());
+        return true;
+    }
+
+    private void swap(String id, int at, Map<String, Object> response) {
+        List<Map<String, Object>> list = new ArrayList<>(responses.get(id));
+        list.set(at, response);
+        rewrite(id, list);
+    }
+
+    private void rewrite(String id, List<Map<String, Object>> list) {
+        StringBuilder b = new StringBuilder();
+        for (Map<String, Object> r : list) b.append(Json.write(r)).append('\n');
+        replace(responsesFile(id), b.toString());
+        responses.put(id, list);
     }
 
     /** Zgłoszenia osoby, która zna swoje bilety: miejsce w kolejce i wiadomość od organizatora. Nieznane bilety pomija. */
@@ -291,10 +364,7 @@ final class Store {
         if (!forms.containsKey(id)) return false;
         List<Map<String, Object>> left = new ArrayList<>(responses.get(id));
         if (!left.removeIf(r -> responseId.equals(r.get("id")))) return false;
-        StringBuilder b = new StringBuilder();
-        for (Map<String, Object> r : left) b.append(Json.write(r)).append('\n');
-        replace(responsesFile(id), b.toString());
-        responses.put(id, left);
+        rewrite(id, left);
         return true;
     }
 

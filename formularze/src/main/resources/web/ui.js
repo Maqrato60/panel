@@ -81,7 +81,7 @@ export function stars(count = 90) {
   return drawing(`<svg class="stars" viewBox="0 0 800 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" fill="#fff">${dots.join("")}</svg>`);
 }
 
-export const THEMES = { statek: "Statek kosmiczny", slonce: "Słońce", koral: "Koral", las: "Las", woda: "Woda" };
+export const THEMES = { statek: "Statek kosmiczny", slonce: "Słońce", koral: "Koral", las: "Las", woda: "Woda", sliwka: "Śliwka", malina: "Malina", mieta: "Mięta" };
 export const themeClass = (theme) => "theme-" + (THEMES[theme] ? theme : "slonce");
 
 let toastTimer;
@@ -135,13 +135,21 @@ const FORMS = new Intl.PluralRules("pl");
 // Pytanie warunkowe widać tylko wtedy, gdy we wcześniejszym (też widocznym) pytaniu wybrano daną opcję.
 export function visibleQuestions(questions, answers) {
   const shown = new Set();
+  let page = true; // warunek przy nowej stronie dotyczy wszystkich pytań na niej
   return questions.filter((q) => {
     const answer = q.when && shown.has(q.when.id) ? answers[q.when.id] : null;
-    const ok = !q.when || (Array.isArray(answer) ? answer.includes(q.when.value) : answer === q.when.value);
+    let ok = !q.when || (Array.isArray(answer) ? answer.includes(q.when.value) : answer === q.when.value);
+    if (q.type === "page") page = ok;
+    ok = ok && page;
     if (ok) shown.add(q.id);
     return ok;
   });
 }
+// Nagłówki i nowe strony nie mają odpowiedzi.
+export const asks = (q) => q.type !== "info" && q.type !== "page";
+// Warunek „pokaż, gdy wybrano” może wskazywać tylko pytania, w których coś się wybiera.
+export const canLead = (q) => !!q.options && q.type !== "rank";
+export const placeLink = (text) => (/^https?:\/\/\S+$/.test(text) ? h("a", { href: text, target: "_blank", rel: "noopener noreferrer" }, text) : text);
 export const answersCount = (n) => `${n} ${{ one: "odpowiedź", few: "odpowiedzi" }[FORMS.select(n)] || "odpowiedzi"}`;
 export function placesLeft(n) {
   const form = FORMS.select(n);
@@ -154,5 +162,5 @@ export function timeLeft(ms) {
   return g ? `${g} godz.${m ? ` ${m} min` : ""}` : `${m} min`;
 }
 export const deadline = (iso) => new Date(iso).toLocaleString("pl", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
-export const STATES = { closed: "zamknięty", ended: "po terminie", full: "komplet", reserve: "lista rezerwowa" };
+export const STATES = { soon: "przed zapisami", closed: "zamknięty", ended: "po terminie", full: "komplet", reserve: "lista rezerwowa" };
 export const when = (iso) => new Date(iso).toLocaleString("pl", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });

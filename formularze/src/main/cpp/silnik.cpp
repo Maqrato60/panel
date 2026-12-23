@@ -109,6 +109,17 @@ EXPORT(losuj_pokoje) i32 draw_rooms(i32* order, i32* rooms, i32 people, i32 size
 }
 
 // Podsumowanie dowolnych liczb: out = średnia, mediana, najmniejsza, największa, suma. Sortuje values w miejscu.
+// Ranking: pierwsze miejsce daje tyle punktów, ile jest opcji, każde następne o jeden mniej. Puste miejsca to -1.
+EXPORT(punkty_rankingu) void rank_points(const i32* picks, i32 people, i32 options, i32* points) {
+  for (i32 k = 0; k < options; k++) points[k] = 0;
+  for (i32 p = 0; p < people; p++) {
+    for (i32 place = 0; place < options; place++) {
+      const i32 option = picks[p * options + place];
+      if (option >= 0 && option < options) points[option] += options - place;
+    }
+  }
+}
+
 EXPORT(podsumuj_liczby) void summarize(double* values, i32 count, double* out) {
     for (i32 k = 0; k < 5; ++k) out[k] = 0;
     if (count <= 0) return;

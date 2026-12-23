@@ -1,6 +1,6 @@
 import { api, demo } from "./api.js";
 import { engine } from "./silnik.js";
-import { answersCount, astronaut, COLORS, confirmDialog, copy, h, icon, saveFile, show, toast, when } from "./ui.js";
+import { answersCount, asks, astronaut, COLORS, confirmDialog, copy, h, icon, saveFile, show, toast, when } from "./ui.js";
 
 const number = (n) => n.toLocaleString("pl", { maximumFractionDigits: 1 });
 const asText = (a) => (a == null ? "" : Array.isArray(a) ? a.join(", ") : String(a));
@@ -40,22 +40,25 @@ export async function resultsPanel(root, form) {
     h("div", { class: "results-head" }, h("h1", {}, answersCount(responses.length)),
       h("div", { class: "row" },
         h("button", { class: "quiet", onclick: () => resultsPanel(root, form) }, "Odśwież"),
+        !demo && h("button", { class: "quiet", onclick: () => print() }, "Drukuj"),
         demo ? h("button", { class: "quiet", onclick: () => copy(csv(form, responses), "Tabela skopiowana") }, "Kopiuj tabelę")
           : h("button", { class: "quiet", onclick: () => download(form, responses) }, "Pobierz do Excela"))),
     asked(form).map((q) => summary(q, responses.map((r) => r.answers[q.id]).filter((a) => a != null), cpp)),
+    daily(responses),
     draw(form, responses, cpp),
     table(root, form, responses)));
   watch(root, form, responses.length);
 }
 
-const asked = (form) => form.questions.filter((q) => q.type !== "info");
+const asked = (form) => form.questions.filter(asks);
 const isReserve = (form, r, k) => form.limit > 0 && k >= form.limit && !!(form.reserve || r.reserve);
 
 function summary(q, answers, cpp) {
   const content = !answers.length ? h("p", { class: "help" }, "Nikt jeszcze nie odpowiedział na to pytanie.")
+    : q.type === "rank" ? rankSummary(q, answers, cpp)
     : q.options ? choiceSummary(q, answers, cpp)
     : q.type === "number" ? numberSummary(answers, cpp)
-    : q.type === "scale" ? scaleSummary(q, answers, cpp)
+    : q.type === "scale" || q.type === "stars" ? scaleSummary(q, answers, cpp)
     : h("ul", { class: "texts" }, answers.map((a) => h("li", {}, asText(a))));
   return h("section", { class: "summary" }, h("h2", {}, q.title || "Pytanie bez treści"), content);
 }
@@ -86,6 +89,27 @@ function choiceSummary(q, answers, cpp) {
     extra.length > 0 && h("p", { class: "help" }, (q.other ? "Inne odpowiedzi: " : "Odpowiedzi, których nie ma już na liście: ") + grouped(extra))];
 }
 
+function rankSummary(q, answers, cpp) {
+  const picks = answers.map((a) => [a].flat().map((o) => q.options.indexOf(o)).filter((k) => k >= 0));
+  const points = cpp.ranking(picks, q.options.length), top = Math.max(...points);
+  const rows = q.options.map((label, k) => ({ label, votes: points[k], best: top > 0 && points[k] === top })).sort((a, b) => b.votes - a.votes);
+  return [bars(rows, top || 1), h("p", { class: "help" }, `Punkty: pierwsze miejsce daje ${q.options.length}, każde następne o jeden mniej.`)];
+}
+
+// Zgłoszenia dzień po dniu. Przy jednym dniu wykres nic nie mówi.
+function daily(responses) {
+  const days = new Map();
+  for (const r of responses) {
+    const day = new Date(r.sent).toLocaleDateString("pl", { weekday: "short", day: "numeric", month: "short" });
+    days.set(day, (days.get(day) || 0) + 1);
+  }
+  if (days.size < 2) return null;
+  const rows = [...days].slice(-14).map(([label, votes]) => ({ label, votes }));
+  const top = Math.max(...rows.map((r) => r.votes));
+  return h("section", { class: "summary" }, h("h2", {}, "Zgłoszenia dzień po dniu"), days.size > 14 && h("p", { class: "help" }, "Ostatnie 14 dni ze zgłoszeniami."),
+    bars(rows.map((r) => ({ ...r, best: r.votes === top })), top));
+}
+
 function numberSummary(answers, cpp) {
   const values = answers.filter((v) => typeof v === "number");
   if (!values.length) return h("p", { class: "help" }, "Wcześniejsze odpowiedzi nie były liczbami, więc nie ma czego podsumować.");
@@ -113,6 +137,13 @@ function draw(form, responses, cpp) {
   const word = ship ? "Pokój" : "Grupa";
   const size = h("input", { type: "number", id: "room-size", min: 2, max: 100, inputmode: "numeric", value: ship ? 10 : 4 });
   const result = h("div", { class: "rooms", role: "status" });
+  function one() {
+    const limit = Math.floor(2 ** 32 / people.length) * people.length;
+    let n;
+    do [n] = crypto.getRandomValues(new Uint32Array(1)); while (n >= limit); // bez tego pierwsze osoby miałyby minimalnie większą szansę
+    const { answers } = people[n % people.length];
+    show(result, h("div", { class: "winner" }, COLORS[answers[colorQuestion?.id]] && astronaut(answers[colorQuestion.id]), h("strong", {}, answers[nameQuestion.id])));
+  }
   function run() {
     const max = Math.max(2, Math.min(100, Math.floor(size.valueAsNumber) || 2));
     size.value = max;
@@ -127,32 +158,72 @@ function draw(form, responses, cpp) {
   }
   return h("section", { class: "summary" }, h("h2", {}, ship ? "Losowanie pokoi" : "Losowanie grup"),
     h("p", { class: "help" }, `Podzieli ${people.length === responses.length ? "wszystkich zapisanych" : "osoby z nickiem i miejscem na liście głównej"} losowo i po równo.`),
-    h("div", { class: "row draw" }, h("label", { for: "room-size" }, ship ? "Najwięcej osób w pokoju" : "Najwięcej osób w grupie"), size, h("button", { onclick: run }, "Losuj składy")), result);
+    h("div", { class: "row draw" }, h("label", { for: "room-size" }, ship ? "Najwięcej osób w pokoju" : "Najwięcej osób w grupie"), size, h("button", { onclick: run }, "Losuj składy"), h("button", { class: "quiet", onclick: one }, "Wylosuj jedną osobę")), result);
 }
 
+const isOrdered = (v) => typeof v === "number";
+
 function table(root, form, responses) {
+  const nameQuestion = form.questions.find((q) => q.id === form.crew && q.type === "short") || form.questions.find((q) => q.type === "short");
+  const present = h("p", { class: "present", role: "status" });
+  const countPresent = () => { present.textContent = `Obecni: ${responses.filter((r) => r.here).length} z ${responses.length}`; };
+  // Zapisuje obecność albo notatkę. Gdy się nie uda, pole wraca do poprzedniego stanu.
+  async function mark(r, key, value, undo) {
+    const before = r[key];
+    r[key] = value;
+    countPresent();
+    try { await api.mark(form.id, r.id, { [key]: value }); } catch (err) { r[key] = before; undo(before); countPresent(); toast(err.message); }
+  }
   const search = h("input", { type: "search", id: "search", placeholder: "Szukaj, np. nick lub kolor", "aria-label": "Szukaj w zgłoszeniach", autocomplete: "off", oninput: filter });
   const found = h("p", { class: "help", role: "status" });
   function filter() {
     const words = search.value.toLocaleLowerCase("pl").split(/\s+/).filter(Boolean);
     let count = 0;
     section.querySelectorAll("tbody tr").forEach((row) => {
-      const text = row.textContent.toLocaleLowerCase("pl");
+      const text = (row.textContent + " " + row.querySelector(".jot").value).toLocaleLowerCase("pl");
       row.hidden = !words.every((w) => text.includes(w));
       if (!row.hidden) count++;
     });
     found.textContent = words.length ? `Pasuje: ${count} z ${responses.length}` : "";
   }
+  // Kliknięcie nagłówka sortuje, drugie kliknięcie odwraca kolejność.
+  let sorted = null, down = false;
+  const heading = (label, value) => {
+    const th = h("th", {}, h("button", { class: "sort", onclick: () => {
+      down = sorted === th ? !down : false;
+      sorted = th;
+      const list = rows.map((row) => ({ row, v: value(row.r) }));
+      list.sort((a, b) => {
+        const none = (a.v == null || a.v === "") - (b.v == null || b.v === ""); // puste zawsze na końcu
+        if (none) return none;
+        const order = isOrdered(a.v) && isOrdered(b.v) ? a.v - b.v : asText(a.v).localeCompare(asText(b.v), "pl", { numeric: true });
+        return down ? -order : order;
+      });
+      section.querySelectorAll("th").forEach((el) => el.removeAttribute("aria-sort"));
+      th.setAttribute("aria-sort", down ? "descending" : "ascending");
+      section.querySelector("tbody").append(...list.map(({ row }) => row.el));
+    } }, label));
+    return th;
+  };
   const rows = responses.map((r, k) => ({ r, reserve: isReserve(form, r, k) })).reverse();
-  const section = h("section", { class: "summary" }, h("h2", {}, "Wszystkie zgłoszenia"), search, found, h("div", { class: "scroll", tabindex: "0", role: "region", "aria-label": "Tabela zgłoszeń" }, h("table", {},
-    h("thead", {}, h("tr", {}, h("th", {}, "Wysłano"), asked(form).map((q) => h("th", {}, q.title || "Pytanie bez treści")), h("th", {}, h("span", { class: "offscreen" }, "Usuwanie")))),
-    h("tbody", {}, rows.map(({ r, reserve }) => h("tr", {}, h("td", {}, when(r.sent), reserve && h("div", { class: "help" }, "rezerwa")), asked(form).map((q) => h("td", {}, asText(r.answers[q.id]))),
+  for (const row of rows) row.el = line(row);
+  countPresent();
+  const section = h("section", { class: "summary" }, h("h2", {}, "Wszystkie zgłoszenia"),
+    h("div", { class: "row between" }, present, nameQuestion && h("button", { class: "quiet small", onclick: () => copy(responses.map((r) => r.answers[nameQuestion.id]).filter((n) => typeof n === "string").join("\n"), "Lista skopiowana") }, "Kopiuj listę osób")), search, found, h("div", { class: "scroll", tabindex: "0", role: "region", "aria-label": "Tabela zgłoszeń" }, h("table", {},
+    h("thead", {}, h("tr", {}, heading("Jest", (r) => (r.here ? 0 : 1)), heading("Wysłano", (r) => Date.parse(r.sent)), asked(form).map((q) => heading(q.title || "Pytanie bez treści", (r) => r.answers[q.id])), heading("Notatka", (r) => r.note), h("th", {}, h("span", { class: "offscreen" }, "Usuwanie")))),
+    h("tbody", {}, rows.map((row) => row.el)))));
+  return section;
+
+  function line({ r, reserve }) {
+    return h("tr", {}, h("td", {}, h("input", { type: "checkbox", checked: r.here, "aria-label": "Jest na spotkaniu", onchange: (e) => mark(r, "here", e.target.checked, (v) => { e.target.checked = !!v; }) })),
+      h("td", {}, when(r.sent), r.edited && h("div", { class: "help" }, "poprawione"), reserve && h("div", { class: "help" }, "rezerwa")), asked(form).map((q) => h("td", {}, asText(r.answers[q.id]))),
+      h("td", {}, h("input", { class: "jot", maxlength: 500, "aria-label": "Notatka, widoczna tylko dla Ciebie", value: r.note || "", onchange: (e) => mark(r, "note", e.target.value.trim(), (v) => { e.target.value = v || ""; }) })),
       h("td", {}, h("button", { class: "square", "aria-label": "Usuń zgłoszenie z " + when(r.sent), onclick: () =>
         confirmDialog("Usunąć to zgłoszenie?", "Tego nie da się cofnąć.", "Usuń zgłoszenie", async () => {
           try { await api.removeResponse(form.id, r.id); toast("Zgłoszenie usunięte"); } catch (err) { toast(err.message); }
           resultsPanel(root, form);
-        }) }, icon("trash")))))))));
-  return section;
+        }) }, icon("trash"))));
+  }
 }
 
 function csv(form, responses) {
@@ -163,8 +234,8 @@ function csv(form, responses) {
     if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
     return `"${s.replaceAll('"', '""')}"`;
   };
-  return [["Wysłano", ...(form.limit > 0 ? ["Miejsce"] : []), ...asked(form).map((q) => q.title)],
-    ...responses.map((r, k) => [when(r.sent), ...(form.limit > 0 ? [isReserve(form, r, k) ? "rezerwa" : String(k + 1)] : []), ...asked(form).map((q) => r.answers[q.id])])]
+  return [["Wysłano", ...(form.limit > 0 ? ["Miejsce"] : []), ...asked(form).map((q) => q.title), "Obecność", "Notatka"],
+    ...responses.map((r, k) => [when(r.sent), ...(form.limit > 0 ? [isReserve(form, r, k) ? "rezerwa" : String(k + 1)] : []), ...asked(form).map((q) => r.answers[q.id]), r.here ? "tak" : "", r.note])]
     .map((row) => row.map(cell).join(";")).join("\r\n");
 }
 

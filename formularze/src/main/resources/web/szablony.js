@@ -19,7 +19,7 @@ export const TEMPLATES = [
   { name: "Ankieta z opiniami", about: "Ocena, najlepsza rzecz i pomysły na poprawę.", make: () => ({
     ...emptyForm(), title: "Jak Ci się podobało?", theme: "koral", confirmation: "Dzięki za opinię!",
     questions: [
-      q("ocena", "scale", "Jak oceniasz całość?", { required: true, min: 1, max: 5, minLabel: "Słabo", maxLabel: "Świetnie" }),
+      q("ocena", "stars", "Jak oceniasz całość?", { required: true, min: 1, max: 5 }),
       q("najlepsze", "long", "Co podobało Ci się najbardziej?"),
       q("poprawa", "long", "Co można poprawić?"),
       q("znowu", "single", "Weźmiesz udział następnym razem?", { options: ["Tak", "Może", "Nie"], other: false }),

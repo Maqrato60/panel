@@ -32,6 +32,14 @@ function wrap(cpp) {
       const covered = cpp.najlepsza_para(masks, picks.length, options, pair);
       return { votes: ints(votes, options), best, pair: ints(pair, 2), covered };
     },
+    // picks: dla każdej osoby numery opcji od najlepszej
+    ranking(picks, options) {
+      cpp.wyczysc();
+      const at = put(picks.flatMap((p) => Array.from({ length: options }, (_, k) => p[k] ?? -1)));
+      const points = room(options);
+      cpp.punkty_rankingu(at, picks.length, options, points);
+      return ints(points, options);
+    },
     numbers(values) {
       cpp.wyczysc();
       const at = room(values.length * 2), out = room(10);

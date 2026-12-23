@@ -251,7 +251,8 @@ public final class App {
                     return;
                 }
                 boolean withdraw = p[2].equals("withdraw");
-                if (!withdraw) responsesOnly(p);
+                boolean edit = p[2].equals("edit");
+                if (!withdraw && !edit) responsesOnly(p);
                 limit(x, p[2]);
                 Map<String, Object> sent = body(x, MAX_ANSWERS);
                 if (withdraw) {
@@ -259,8 +260,10 @@ public final class App {
                     return;
                 }
                 if (!(sent.get("answers") instanceof Map<?, ?> answers)) throw new HttpError(400, "Brakuje odpowiedzi.");
-                done(x, store.respond(p[1], answers, sent.get("ticket")));
+                done(x, edit ? store.edit(p[1], sent.get("ticket"), answers) : store.respond(p[1], answers, sent.get("ticket"), sent.get("password")));
             }
+            case "DELETE forms/3" -> { ownerOnly(x); responsesOnly(p); done(x, store.clear(p[1])); }
+            case "PUT forms/4" -> { ownerOnly(x); responsesOnly(p); done(x, store.mark(p[1], p[3], body(x))); }
             case "DELETE forms/4" -> { ownerOnly(x); responsesOnly(p); done(x, store.deleteResponse(p[1], p[3])); }
             default -> throw new HttpError(404, "Nie ma takiego adresu.");
         }
