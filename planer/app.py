@@ -26,6 +26,7 @@ import requests
 import db
 import ai_planer
 import boty
+import strony
 import demo
 import lacznik
 import envfile
@@ -404,6 +405,71 @@ def ai_model():
     except ValueError as e:
         flash(str(e), "error")
     return redirect(url_for("ai_page"))
+
+
+# ---------- hosting stron (admin) ----------
+def _own_domain():
+    return urlparse(PUBLIC_URL).hostname if PUBLIC_URL else None
+
+
+@app.route("/strony")
+@admin_only
+def strony_page():
+    own = _own_domain()
+    sites = strony.all_sites()
+    for s_ in sites:
+        s_["dns_ok"], s_["dns_msg"] = strony.dns_check(s_["domain"], own)
+    return render_template("strony.html", sites=sites, own=own, ip=strony.server_ip(own), available=strony.available(),
+                           bots=boty.all_bots())
+
+
+@app.route("/strony/nowa", methods=["POST"])
+@admin_only
+def strony_nowa():
+    sid = uuid.uuid4().hex[:12]
+    try:
+        domain = strony.clean_domain(request.form.get("domain"), _own_domain())
+        kind = "proxy" if request.form.get("type") == "proxy" else "static"
+        port = strony.clean_port(request.form.get("port")) if kind == "proxy" else None
+        f = request.files.get("plik")
+        strony.save(sid, domain=domain, type=kind, port=port, spa=bool(request.form.get("spa")))
+        if kind == "static" and f and f.filename:
+            strony.save_files(sid, f, f.filename)
+    except ValueError as e:
+        flash(str(e), "error")
+        return redirect(url_for("strony_page"))
+    flash(f"Strona {domain} dodana. Za chwilę serwer ją włączy i pobierze certyfikat HTTPS.", "ok")
+    return redirect(url_for("strony_page") + f"#s-{sid}")
+
+
+@app.route("/strony/<sid>/zapisz", methods=["POST"])
+@admin_only
+def strony_zapisz(sid):
+    try:
+        cur = strony.info(sid) or abort(404)
+        kind = "proxy" if request.form.get("type") == "proxy" else "static"
+        port = strony.clean_port(request.form.get("port")) if kind == "proxy" else None
+        domain = strony.clean_domain(request.form.get("domain") or cur["domain"], _own_domain(), sid)
+        f = request.files.get("plik")
+        if kind == "static" and f and f.filename:
+            strony.save_files(sid, f, f.filename)
+        strony.save(sid, domain=domain, type=kind, port=port, spa=bool(request.form.get("spa")))
+        flash("Zapisano." + (" Nowe pliki są już na stronie." if f and f.filename else ""), "ok")
+    except ValueError as e:
+        flash(str(e), "error")
+    return redirect(url_for("strony_page") + f"#s-{sid}")
+
+
+@app.route("/strony/<sid>/usun", methods=["POST"])
+@admin_only
+def strony_usun(sid):
+    try:
+        cur = strony.info(sid) or abort(404)
+        strony.delete(sid)
+        flash(f"Strona {cur['domain']} usunięta.", "ok")
+    except ValueError:
+        abort(404)
+    return redirect(url_for("strony_page"))
 
 
 # ---------- hosting botów (admin) ----------

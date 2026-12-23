@@ -22,7 +22,8 @@
       <a href="{{ url_for('connections') }}" class="{{ 'on' if request.endpoint == 'connections' }}">Połączenia</a>
       <a href="{{ url_for('ai_page') }}" class="{{ 'on' if request.endpoint == 'ai_page' }}">AI</a>
       <a href="{{ url_for('lacznik_page') }}" class="{{ 'on' if request.endpoint == 'lacznik_page' }}">Łącznik</a>
-      {% if is_admin %}<a href="{{ url_for('boty_page') }}" class="{{ 'on' if request.endpoint in ('boty_page', 'boty_bot') }}">Boty</a>
+      {% if is_admin %}<a href="{{ url_for('strony_page') }}" class="{{ 'on' if request.endpoint == 'strony_page' }}">Strony</a>
+      <a href="{{ url_for('boty_page') }}" class="{{ 'on' if request.endpoint in ('boty_page', 'boty_bot') }}">Boty</a>
       <a href="{{ url_for('uzytkownicy') }}" class="{{ 'on' if request.endpoint == 'uzytkownicy' }}">Użytkownicy</a>{% endif %}
       <form method="post" action="{{ url_for('logout') }}">
         <input type="hidden" name="csrf" value="{{ csrf }}">

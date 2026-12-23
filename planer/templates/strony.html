@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Strony · Planer{% endblock %}
+{% block body %}
+<h1>Strony</h1>
+<p class="muted lead">Hostuj kolejne strony na tym samym serwerze co planer. Każda dostaje własną domenę i darmowe HTTPS.
+Widzi to tylko administrator.</p>
+{% if not available %}<div class="flash error">Hostowanie stron jeszcze nie działa na tym serwerze – zaktualizuj planer
+(<code>deploy/install.sh</code> doda usługę <code>planer-strony</code>).</div>{% endif %}
+
+<div class="conns">
+  <section class="card conn">
+    <div class="conn-head"><b>Dodaj stronę</b></div>
+    <form method="post" action="{{ url_for('strony_nowa') }}" enctype="multipart/form-data" class="keys" id="nowa">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Domena <input name="domain" required placeholder="np. formularze.duckdns.org" autocomplete="off"></label>
+      <label class="check"><input type="radio" name="type" value="static" checked> Pliki strony (HTML, CSS, JS)</label>
+      <label class="check"><input type="radio" name="type" value="proxy"> Aplikacja na porcie (np. bot z zakładki Boty, który ma serwer WWW)</label>
+      <label data-for="static">Pliki <small class="muted">(.zip z index.html albo pojedynczy .html – możesz wgrać później)</small>
+        <input name="plik" type="file" accept=".zip,.html,.htm"></label>
+      <label class="check" data-for="static"><input type="checkbox" name="spa" value="1"> Aplikacja jednostronicowa (React, Vue itp. – nieznane adresy pokazują index.html)</label>
+      <label data-for="proxy" hidden>Port aplikacji <input name="port" type="number" min="1024" max="65535" placeholder="3000"></label>
+      <button class="primary">Dodaj stronę</button>
+    </form>
+  </section>
+
+  <section class="card conn">
+    <div class="conn-head"><b>Jak podpiąć domenę</b></div>
+    <p class="small">Domena musi wskazywać na ten serwer{% if ip %}: <code>{{ ip }}</code>{% endif %}.</p>
+    <ol class="small">
+      <li><b>DuckDNS (za darmo):</b> na <a href="https://www.duckdns.org" target="_blank" rel="noopener">duckdns.org</a> dodaj nową subdomenę
+        (np. <code>formularze</code>) i w polu „current ip” wpisz {% if ip %}<code>{{ ip }}</code>{% else %}IP serwera{% endif %} – tak jak przy {{ own or 'planerze' }}.</li>
+      <li><b>Własna domena:</b> u rejestratora dodaj rekord <code>A</code> dla domeny z adresem {% if ip %}<code>{{ ip }}</code>{% else %}IP serwera{% endif %}.</li>
+      <li>Dodaj stronę tutaj. Certyfikat HTTPS pobierze się sam w ciągu minuty, gdy domena już wskazuje na serwer.</li>
+    </ol>
+  </section>
+
+  {% for s in sites %}
+  <section class="card conn" id="s-{{ s.id }}">
+    <div class="conn-head">
+      <b><a href="https://{{ s.domain }}" target="_blank" rel="noopener">{{ s.domain }}</a></b>
+      {% if s.status.state == 'ok' %}<span class="ok-badge">● działa</span>
+      {% elif s.status.state == 'error' %}<span class="err-badge">✕ błąd</span>
+      {% else %}<span class="off-badge">◌ włączam…</span>{% endif %}
+    </div>
+    <p class="muted small">{{ 'aplikacja na porcie ' ~ s.port if s.type == 'proxy' else 'pliki strony: ' ~ s.files }}
+      · DNS: {% if s.dns_ok %}{{ s.dns_msg }}{% else %}<span class="err-badge">{{ s.dns_msg }}</span>{% endif %}</p>
+    {% if s.status.state == 'error' %}<p class="small err-badge">{{ s.status.msg }}</p>{% endif %}
+    <form method="post" action="{{ url_for('strony_zapisz', sid=s.id) }}" enctype="multipart/form-data" class="keys">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Domena <input name="domain" value="{{ s.domain }}" autocomplete="off"></label>
+      <label class="check"><input type="radio" name="type" value="static" {{ 'checked' if s.type != 'proxy' }}> Pliki strony</label>
+      <label class="check"><input type="radio" name="type" value="proxy" {{ 'checked' if s.type == 'proxy' }}> Aplikacja na porcie</label>
+      <label data-for="static">Nowe pliki <small class="muted">(.zip albo .html – podmienią obecne)</small>
+        <input name="plik" type="file" accept=".zip,.html,.htm"></label>
+      <label class="check" data-for="static"><input type="checkbox" name="spa" value="1" {{ 'checked' if s.spa }}> Aplikacja jednostronicowa</label>
+      <label data-for="proxy">Port aplikacji <input name="port" type="number" min="1024" max="65535" value="{{ s.port or '' }}"></label>
+      <div class="row">
+        <button>Zapisz</button>
+        <button class="ghost" formaction="{{ url_for('strony_usun', sid=s.id) }}" onclick="return confirm('Usunąć stronę {{ s.domain }} razem z plikami?')">Usuń stronę</button>
+      </div>
+    </form>
+  </section>
+  {% endfor %}
+</div>
+{% if bots %}<p class="muted small">Twoje boty: {% for b in bots %}{{ b.name }}{{ ', ' if not loop.last }}{% endfor %}.
+Jeśli bot uruchamia serwer WWW (np. na porcie 3000), dodaj stronę typu „Aplikacja na porcie” z tym portem.</p>{% endif %}
+<script>
+document.querySelectorAll('form.keys').forEach(f => {
+  const sync = () => {
+    const t = (f.querySelector('input[name=type]:checked') || {}).value;
+    f.querySelectorAll('[data-for]').forEach(el => el.hidden = el.dataset.for !== t);
+  };
+  f.querySelectorAll('input[name=type]').forEach(r => r.addEventListener('change', sync)); sync();
+});
+</script>
+{% endblock %}

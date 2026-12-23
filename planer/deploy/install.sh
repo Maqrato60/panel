@@ -23,7 +23,7 @@ fi
 echo "== Pliki planera"
 id planer >/dev/null 2>&1 || useradd --system --home-dir /opt/planer --shell /usr/sbin/nologin planer
 mkdir -p /opt/planer/app /opt/planer/data
-rsync -a --delete --exclude .venv --exclude data --exclude boty --exclude __pycache__ --exclude .env "$SRC/" /opt/planer/app/
+rsync -a --delete --exclude .venv --exclude data --exclude boty --exclude strony --exclude __pycache__ --exclude .env "$SRC/" /opt/planer/app/
 # jeśli obok leży folder data z komputera (hasło, klucze, połączenia) - przenieś go przy pierwszej instalacji
 if [ -d "$SRC/data" ] && [ ! -f /opt/planer/data/planer.db ]; then
   echo "   przenoszę dane z $SRC/data"; rsync -a "$SRC/data/" /opt/planer/data/
@@ -146,8 +146,41 @@ if [ -d /etc/rsyslog.d ]; then
   systemctl restart rsyslog 2>/dev/null || true
 fi
 
+echo "== Hosting stron (zakładka Strony)"
+mkdir -p /opt/planer/strony/oczekujace /etc/caddy/strony /var/lib/planer-strony /usr/local/lib/planer
+chown -R planer:planer /opt/planer/strony
+chmod 755 /opt/planer/strony /var/lib/planer-strony
+install -o root -g root -m 755 "$SRC/deploy/przeladuj_strony.py" /usr/local/lib/planer/przeladuj_strony.py
+touch /opt/planer/strony/.przeladuj && chown planer:planer /opt/planer/strony/.przeladuj
+cat > /etc/systemd/system/planer-strony.path <<UNIT
+[Unit]
+Description=Planer - zmiany w hostowanych stronach
+
+[Path]
+PathModified=/opt/planer/strony/.przeladuj
+Unit=planer-strony.service
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+cat > /etc/systemd/system/planer-strony.service <<UNIT
+[Unit]
+Description=Planer - sprawdzenie i przeładowanie stron w Caddy
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/planer/przeladuj_strony.py
+UNIT
+systemctl daemon-reload
+systemctl enable --now planer-strony.path >/dev/null
+
 echo "== HTTPS (Caddy)"
+# admin Caddy tylko przez gniazdo dostępne dla użytkownika caddy (boty i inne programy nie przestawią konfiguracji)
 cat > /etc/caddy/Caddyfile <<CADDY
+{
+	admin unix//var/lib/caddy/admin.sock
+}
+
 $DOMAIN {
 	request_body {
 		max_size 4GB
@@ -159,8 +192,12 @@ $DOMAIN {
 		}
 	}
 }
+
+# strony dodane w zakładce Strony (sprawdzone przez przeladuj_strony.py)
+import /etc/caddy/strony/*.caddy
 CADDY
 systemctl reload caddy || systemctl restart caddy
+systemctl start planer-strony.service || true
 
 sleep 2
 if systemctl is-active --quiet planer; then

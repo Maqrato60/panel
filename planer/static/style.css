@@ -352,3 +352,5 @@ pre.code { background: light-dark(#18202e, #0a0d13); color: #e7eaf0; padding: 14
   :root { --glass: var(--sheet); --glass-hi: var(--sheet); }
   .card, .post, .top, nav, .day, button { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 }
+
+[data-for][hidden] { display: none !important; }
