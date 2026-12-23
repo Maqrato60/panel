@@ -32,7 +32,32 @@ npm start
 Strona działa na porcie 3100. Zmienne: `PORT`, `HOST`, `DATA_FILE` (domyślnie `data/bzik.json`: konta i quizy, warto robić kopię).
 Trwające gry są w pamięci, więc restart serwera je kończy.
 
-## Na serwerze (nginx)
+## Na serwerze obok planera
+
+1. Ustaw nową subdomenę (np. z duckdns.org) na IP serwera.
+2. Pobierz program na serwer i zainstaluj go. Zamień `bzik.duckdns.org` na swoją domenę:
+
+```bash
+mkdir -p ~/bzik && curl -fsSL https://github.com/Maqrato60/panel/archive/refs/heads/claude/peaceful-ramanujan-b1yhv1.tar.gz | tar -xz -C ~/bzik --strip-components=1 --wildcards '*/quizy/*'
+```
+
+```bash
+sudo bash ~/bzik/quizy/deploy/install.sh bzik.duckdns.org
+```
+
+3. W planerze, w zakładce **Strony**, dodaj tę domenę jako **Aplikacja na porcie** z portem `3100`. Caddy sam pobierze certyfikat HTTPS.
+
+Aktualizacja to te same dwa polecenia. Konta i quizy zostają, ale trwające gry się kończą. Jeśli nowa wersja nie ruszy, wraca poprzednia.
+Gdy port 3100 jest zajęty, dopisz inny na końcu drugiego polecenia. Skrypt nie zmienia planera, Formularzy ani Caddy.
+
+| | |
+| --- | --- |
+| Program | `/opt/bzik` |
+| Konta i quizy | `/var/lib/bzik/bzik.json` (kopia tego pliku to pełna kopia zapasowa) |
+| Logi | `journalctl -u bzik -f` |
+| Restart | `sudo systemctl restart bzik` |
+
+## Na serwerze z nginx
 
 Proxy musi przepuszczać WebSocket i przekazywać oryginalny `Host`. Aplikację najlepiej wystawić tylko lokalnie: `HOST=127.0.0.1`.
 
