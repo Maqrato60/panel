@@ -19,10 +19,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -35,12 +35,14 @@ public final class App {
     private static final int MAX_BODY = 512 * 1024;
     private static final int MAX_ANSWERS = 64 * 1024;
     private static final int SUBMITS_PER_MINUTE = 60;
+    private static final int WRONG_PASSWORDS_PER_MINUTE = 10;
     private static final Map<String, String> MIME = Map.of(
             "html", "text/html; charset=utf-8", "css", "text/css; charset=utf-8", "js", "text/javascript; charset=utf-8",
             "woff2", "font/woff2", "wasm", "application/wasm", "json", "application/json; charset=utf-8", "svg", "image/svg+xml");
 
     private final Store store;
-    private final String key;
+    private final Auth auth;
+    private final Passkeys passkeys;
     private final int port;
     private final String publicUrl;
     private final Map<String, AtomicInteger> submits = new ConcurrentHashMap<>();
@@ -48,12 +50,13 @@ public final class App {
     private HttpServer server;
 
     /** publicUrl: adres strony w internecie, gdy przed programem stoi serwer HTTPS (np. Caddy); pusty przy pracy na komputerze. */
-    App(Store store, String key, String host, int port, String publicUrl) throws IOException {
+    App(Store store, Auth auth, String host, int port, String publicUrl) throws IOException {
         this.publicUrl = publicUrl;
         this.store = store;
-        this.key = key;
+        this.auth = auth;
         server = HttpServer.create(host.isEmpty() ? new InetSocketAddress(port) : new InetSocketAddress(host, port), 0);
         this.port = server.getAddress().getPort();
+        passkeys = new Passkeys(publicUrl.isEmpty() ? "http://localhost:" + port : publicUrl);
         server.createContext("/", this::handle);
         server.setExecutor(Executors.newFixedThreadPool(16));
         server.start();
@@ -69,20 +72,56 @@ public final class App {
         PrintStream out = new PrintStream(new FileOutputStream(FileDescriptor.out), true, StandardCharsets.UTF_8);
         Path data = Path.of(env("DANE", "dane"));
         Files.createDirectories(data);
+        if (List.of(args).contains("--odzyskaj")) {
+            recover(out, data);
+            return;
+        }
+        if (args.length > 0 && args[0].equals("--odszyfruj")) {
+            if (args.length < 2) throw new IllegalArgumentException("Podaj folder, do którego mają trafić odszyfrowane dane.");
+            int bad = Backup.reveal(data, Vault.open(data, keyFile()), Path.of(args[1]));
+            out.println("Odszyfrowane dane są w folderze " + Path.of(args[1]).toAbsolutePath() + ". Usuń go, gdy nie będzie już potrzebny.");
+            if (bad > 0) {
+                out.println("Nie udało się otworzyć plików: " + bad + ". Ich nazwy są wyżej.");
+                System.exit(2);
+            }
+            return;
+        }
         FileChannel lockFile = FileChannel.open(data.resolve("blokada"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
         if (lockFile.tryLock() == null) {
             out.println("Formularze już działają w innym oknie. Użyj tamtego okna albo najpierw je zamknij.");
             System.exit(1);
         }
         String version = version();
+        Vault vault;
         try {
-            Path copy = Backup.beforeUpdate(data, version);
+            vault = Vault.open(data, keyFile());
+        } catch (IOException e) {
+            out.println(e.getMessage());
+            System.exit(1);
+            return;
+        }
+        if (args.length > 1 && args[0].equals("--przywroc")) {
+            out.println("Przywrócone pliki: " + Backup.restore(data, vault, Path.of(args[1])) + ". Poprzednie dane są w folderze kopie. Uruchom teraz program.");
+            return;
+        }
+        boolean copied = true;
+        try {
+            Path copy = Backup.beforeUpdate(data, vault, version);
             if (copy != null) out.println("Nowa wersja programu. Kopia danych sprzed aktualizacji: " + copy.toAbsolutePath());
         } catch (IOException e) {
+            copied = false;
             out.println("Nie udało się zrobić kopii danych przed aktualizacją: " + e.getMessage());
         }
-        Store store = new Store(data, starter());
-        String key = loadKey(data.resolve("klucz.txt"));
+        Store store = new Store(data, vault, starter());
+        Auth auth;
+        try {
+            auth = new Auth(data, vault);
+        } catch (IOException e) {
+            out.println(e.getMessage());
+            System.exit(1);
+            return;
+        }
+        if (store.foundDamage()) auth.note("uszkodzone-dane");
 
         int wanted;
         try {
@@ -103,7 +142,7 @@ public final class App {
         App app = null;
         for (int port = wanted; app == null; port++) {
             try {
-                app = new App(store, key, host, port, publicUrl);
+                app = new App(store, auth, host, port, publicUrl);
             } catch (BindException e) {
                 if (port >= wanted + spare) {
                     out.println("Porty " + wanted + "-" + port + " są zajęte. Zamknij inny program albo ustaw zmienną PORT.");
@@ -112,14 +151,18 @@ public final class App {
             }
         }
 
+        Runtime.getRuntime().addShutdownHook(new Thread(auth::close));
+        // Starsze pliki szyfruje dopiero działający program i tylko wtedy, gdy jest już ich kopia.
+        if (copied && store.sealOldFiles()) out.println("Formularze i odpowiedzi są od teraz zaszyfrowane.");
+
         if (!publicUrl.isEmpty()) {
             // Klucz nie trafia do dziennika systemowego.
             out.println("Formularze działają na porcie " + app.port() + ", adres: " + publicUrl);
-            out.println("Klucz do panelu organizatora jest w pliku " + data.resolve("klucz.txt").toAbsolutePath());
+            if (!auth.hasAccount()) out.println("Klucz do założenia konta organizatora jest w pliku " + data.resolve("klucz.txt").toAbsolutePath());
             return;
         }
 
-        String panel = "http://localhost:" + app.port() + "/wejscie?klucz=" + key;
+        String panel = "http://localhost:" + app.port() + (auth.hasAccount() ? "/" : "/wejscie?klucz=" + auth.setupKey());
         out.println();
         out.println("  Formularze działają.");
         out.println("  Panel organizatora (tylko dla Ciebie): " + panel);
@@ -146,19 +189,27 @@ public final class App {
         }
     }
 
-    private static String loadKey(Path file) throws IOException {
-        if (Files.exists(file)) {
-            String saved = Files.readString(file).strip();
-            if (saved.matches("[A-Za-z0-9]{16,}")) return saved;
+    /** Plik z kluczem szyfrującym poza folderem danych: z ustawienia SEJF albo od systemd (LoadCredential). */
+    private static Path keyFile() throws IOException {
+        String own = env("SEJF", "");
+        if (!own.isEmpty()) {
+            if (!Files.exists(Path.of(own))) throw new IOException("Nie ma pliku z kluczem szyfrującym podanego w SEJF: " + own);
+            return Path.of(own);
         }
-        String fresh = Store.randomId(28);
-        Files.writeString(file, fresh);
-        try {
-            Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
-        } catch (UnsupportedOperationException e) {
-            // Windows: plik i tak leży w folderze użytkownika.
+        String folder = env("CREDENTIALS_DIRECTORY", "");
+        return folder.isEmpty() ? null : Path.of(folder, "sejf.klucz");
+    }
+
+    private static void recover(PrintStream out, Path data) throws IOException {
+        if (!Files.exists(data.resolve("konto.json"))) {
+            out.println("Nie ma jeszcze konta. Klucz do jego założenia jest w pliku " + data.resolve("klucz.txt").toAbsolutePath());
+            return;
         }
-        return fresh;
+        String key = Auth.issueKey(data);
+        out.println();
+        out.println("  Klucz do odzyskania dostępu: " + key);
+        out.println("  Na stronie logowania wybierz „Nie mogę się zalogować” i wpisz go. Działa raz, przez godzinę.");
+        out.println();
     }
 
     private static void openBrowser(String url) {
@@ -189,6 +240,10 @@ public final class App {
                 h.set("Referrer-Policy", "no-referrer");
                 h.set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; "
                         + "style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+                h.set("Cross-Origin-Opener-Policy", "same-origin");
+                h.set("Cross-Origin-Resource-Policy", "same-origin");
+                h.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+                if (publicUrl.startsWith("https://")) h.set("Strict-Transport-Security", "max-age=31536000");
                 String path = x.getRequestURI().getPath();
                 if (path.equals("/wejscie")) enter(x);
                 else if (path.startsWith("/api/")) api(x, path.substring(5).split("/", -1));
@@ -206,7 +261,7 @@ public final class App {
         }
     }
 
-    private static final class HttpError extends RuntimeException {
+    static final class HttpError extends RuntimeException {
         final int status;
 
         HttpError(int status, String message) {
@@ -215,30 +270,55 @@ public final class App {
         }
     }
 
+    /** Link z okna programu. Działa, dopóki nie ma konta, i prowadzi do jego założenia. */
     private void enter(HttpExchange x) throws IOException {
         String query = x.getRequestURI().getQuery();
-        if (query != null && query.startsWith("klucz=") && isKey(query.substring(6))) setCookie(x);
+        if (query != null && query.startsWith("klucz=")) {
+            limit(x, "klucz");
+            if (!auth.hasAccount() && auth.isKey(query.substring(6))) cookie(x, "klucz", query.substring(6), 3600);
+        }
         x.getResponseHeaders().set("Location", "/");
         x.sendResponseHeaders(302, -1);
     }
 
-    private void setCookie(HttpExchange x) {
-        x.getResponseHeaders().add("Set-Cookie", "klucz=" + key + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000"
-                + (publicUrl.startsWith("https://") ? "; Secure" : ""));
+    private boolean secure() { return publicUrl.startsWith("https://"); }
+
+    /** Przedrostek __Host- sprawia, że ciasteczka nie nadpisze żadna inna strona z tej samej domeny. Bez czasu znika z zamknięciem przeglądarki. */
+    private void cookie(HttpExchange x, String name, String value, long seconds) {
+        x.getResponseHeaders().add("Set-Cookie", (secure() ? "__Host-" : "") + name + "=" + value + "; Path=/; HttpOnly; SameSite=Strict"
+                + (seconds == 0 ? "" : "; Max-Age=" + Math.max(0, seconds)) + (secure() ? "; Secure" : ""));
     }
 
-    private boolean isKey(String given) {
-        return MessageDigest.isEqual(given.getBytes(StandardCharsets.UTF_8), key.getBytes(StandardCharsets.UTF_8));
-    }
-
-    private boolean isOwner(HttpExchange x) {
+    private static String cookie(HttpExchange x, String name) {
         for (String header : x.getRequestHeaders().getOrDefault("Cookie", List.of())) {
-            for (String part : header.split(";")) {
-                if (part.strip().startsWith("klucz=") && isKey(part.strip().substring(6))) return true;
-            }
+            for (String part : header.split(";")) if (part.strip().startsWith(name + "=")) return part.strip().substring(name.length() + 1);
         }
-        return false;
+        return null;
     }
+
+    private Auth.Guest guest(HttpExchange x) {
+        String prefix = secure() ? "__Host-" : "";
+        return new Auth.Guest(client(x), agent(x.getRequestHeaders().getFirst("User-Agent")), cookie(x, prefix + "sesja"), cookie(x, prefix + "urzadzenie"),
+                x.getRequestHeaders().getFirst("X-Samo") != null);
+    }
+
+    /** Krótki opis urządzenia, na przykład „Chrome, Windows”. */
+    static String agent(String header) {
+        String a = header == null ? "" : header;
+        String browser = a.contains("Edg") ? "Edge" : a.contains("OPR/") ? "Opera" : a.contains("SamsungBrowser") ? "Samsung Internet" : a.contains("Firefox") || a.contains("FxiOS") ? "Firefox"
+                : a.contains("Chrome") || a.contains("CriOS") ? "Chrome" : a.contains("Safari") ? "Safari" : "Nieznana przeglądarka";
+        String system = a.contains("Android") ? "Android" : a.contains("iPhone") ? "iPhone" : a.contains("iPad") ? "iPad" : a.contains("Windows") ? "Windows"
+                : a.contains("Mac OS") ? "Mac" : a.contains("CrOS") ? "Chromebook" : a.contains("Linux") ? "Linux" : "";
+        return system.isEmpty() ? browser : browser + ", " + system;
+    }
+
+    private void entered(HttpExchange x, Auth.Entry entry) throws IOException {
+        cookie(x, "sesja", entry.session(), entry.seconds());
+        cookie(x, "urzadzenie", entry.device(), 180 * 86400);
+        json(x, 200, Map.of("owner", true));
+    }
+
+    private boolean isOwner(HttpExchange x) { return auth.isOwner(guest(x)); }
 
     private void ownerOnly(HttpExchange x) {
         if (!isOwner(x)) throw new HttpError(401, "To może zrobić tylko organizator.");
@@ -246,14 +326,43 @@ public final class App {
 
     private void api(HttpExchange x, String[] p) throws IOException {
         String route = x.getRequestMethod() + " " + p[0] + "/" + p.length;
+        // Przeglądarka sama dopisuje, skąd pochodzi żądanie. Inna strona nie może nic zmienić w imieniu zalogowanej osoby.
+        String from = x.getRequestHeaders().getFirst("Sec-Fetch-Site");
+        if (!x.getRequestMethod().equals("GET") && from != null && !from.equals("same-origin") && !from.equals("none")) {
+            throw new HttpError(403, "To żądanie przyszło z innej strony.");
+        }
         switch (route) {
-            case "GET me/1" -> json(x, 200, isOwner(x) ? Map.of("owner", true, "version", version(), "lan", publicUrl.isEmpty() ? lanAddress(port) : publicUrl) : Map.of("owner", false));
-            case "POST login/1" -> {
-                limit(x, "login");
-                if (!(body(x).get("key") instanceof String given) || !isKey(given.strip())) throw new HttpError(401, "Ten klucz nie pasuje.");
-                setCookie(x);
-                json(x, 200, Map.of("owner", true));
+            case "GET me/1" -> json(x, 200, me(x));
+            case "POST setup/1" -> {
+                Map<String, Object> in = body(x);
+                String key = in.get("key") instanceof String given ? given : setupCookie(x);
+                Auth.Entry entry = auth.setup(guest(x), key, in.get("name"), in.get("password"));
+                cookie(x, "klucz", "", -1);
+                if (secure()) x.getResponseHeaders().add("Set-Cookie", "klucz=; Path=/; Max-Age=0");
+                entered(x, entry);
             }
+            case "POST login/1" -> {
+                Map<String, Object> in = body(x);
+                Auth.Entry entry = auth.login(guest(x), in.get("name"), in.get("password"), in.get("code"), Boolean.TRUE.equals(in.get("remember")));
+                if (entry == null) json(x, 200, Map.of("owner", false, "code", true));
+                else entered(x, entry);
+            }
+            case "POST passkey/1" -> {
+                Map<String, Object> in = body(x);
+                entered(x, auth.loginWithPasskey(guest(x), passkeys, in, Boolean.TRUE.equals(in.get("remember"))));
+            }
+            case "GET challenge/1" -> {
+                limit(x, "challenge");
+                if (!passkeys.possible()) throw new HttpError(400, "Klucze dostępu nie działają pod tym adresem.");
+                json(x, 200, Map.of("challenge", passkeys.challenge("login"), "host", passkeys.host));
+            }
+            case "POST logout/1" -> {
+                auth.logout(guest(x));
+                cookie(x, "sesja", "", -1);
+                json(x, 200, Map.of("ok", true));
+            }
+            case "GET security/1" -> { ownerOnly(x); json(x, 200, security(x)); }
+            case "POST security/2" -> { ownerOnly(x); json(x, 200, change(x, p[1], body(x))); }
             case "GET forms/1" -> { ownerOnly(x); json(x, 200, store.list()); }
             case "POST forms/1" -> { ownerOnly(x); json(x, 201, store.create(body(x))); }
             case "GET forms/2" -> json(x, 200, found(store.view(p[1], isOwner(x))));
@@ -276,13 +385,69 @@ public final class App {
                     return;
                 }
                 if (!(sent.get("answers") instanceof Map<?, ?> answers)) throw new HttpError(400, "Brakuje odpowiedzi.");
-                done(x, edit ? store.edit(p[1], sent.get("ticket"), answers) : store.respond(p[1], answers, sent.get("ticket"), sent.get("password")));
+                String guesses = "haslo" + p[1] + Auth.network(client(x));
+                if (submits.containsKey(guesses) && submits.get(guesses).get() >= WRONG_PASSWORDS_PER_MINUTE) throw new HttpError(429, "Za dużo złych haseł. Poczekaj minutę i spróbuj ponownie.");
+                try {
+                    done(x, edit ? store.edit(p[1], sent.get("ticket"), answers) : store.respond(p[1], answers, sent.get("ticket"), sent.get("password")));
+                } catch (Rules.Invalid e) {
+                    if (e.fields.containsKey("_haslo")) submits.computeIfAbsent(guesses, k -> new AtomicInteger()).incrementAndGet();
+                    throw e;
+                }
             }
             case "DELETE forms/3" -> { ownerOnly(x); responsesOnly(p); done(x, store.clear(p[1])); }
             case "PUT forms/4" -> { ownerOnly(x); responsesOnly(p); done(x, store.mark(p[1], p[3], body(x))); }
             case "DELETE forms/4" -> { ownerOnly(x); responsesOnly(p); done(x, store.deleteResponse(p[1], p[3])); }
             default -> throw new HttpError(404, "Nie ma takiego adresu.");
         }
+    }
+
+    /** Druga nazwa to ciasteczko z wersji 8, dzięki któremu po aktualizacji nie trzeba szukać klucza. */
+    private String setupCookie(HttpExchange x) {
+        String key = secure() ? cookie(x, "__Host-klucz") : null;
+        return key != null ? key : cookie(x, "klucz");
+    }
+
+    private Map<String, Object> me(HttpExchange x) throws IOException {
+        boolean owner = isOwner(x);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("owner", owner);
+        if (!owner) {
+            out.put("account", auth.hasAccount());
+            out.put("setup", !auth.hasAccount() && auth.isKey(setupCookie(x)));
+            out.put("passkey", passkeys.possible() && auth.hasPasskeys());
+            return out;
+        }
+        out.put("version", version());
+        out.put("lan", publicUrl.isEmpty() ? lanAddress(port) : publicUrl);
+        out.put("fails", auth.failsBeforeLogin());
+        out.put("weak", !auth.hasAppCodes());
+        return out;
+    }
+
+    private Map<String, Object> security(HttpExchange x) {
+        Map<String, Object> out = auth.overview(guest(x), passkeys);
+        out.put("https", secure());
+        out.put("encrypted", store.allSealed());
+        return out;
+    }
+
+    private Object change(HttpExchange x, String what, Map<String, Object> in) {
+        Auth.Guest who = guest(x);
+        switch (what) {
+            case "confirm" -> auth.confirm(who, passkeys, in);
+            case "password" -> auth.changePassword(who, in.get("password"));
+            case "totp-start" -> { return auth.startTotp(who); }
+            case "totp-on" -> { return Map.of("codes", auth.enableTotp(who, in.get("code"))); }
+            case "totp-off" -> auth.disableTotp(who);
+            case "codes" -> { return Map.of("codes", auth.newCodes(who)); }
+            case "passkey-start" -> { return auth.startPasskey(who, passkeys); }
+            case "passkey-add" -> auth.addPasskey(who, passkeys, in);
+            case "passkey-remove" -> auth.removePasskey(who, in.get("id"));
+            case "end" -> auth.endSessions(who, in.get("id"));
+            case "data-key" -> { return Map.of("key", auth.dataKey(who)); }
+            default -> throw new HttpError(404, "Nie ma takiego adresu.");
+        }
+        return Map.of("ok", true);
     }
 
     private static void responsesOnly(String[] p) {
@@ -315,7 +480,7 @@ public final class App {
                 submits.clear();
             }
         }
-        String who = what + client(x);
+        String who = what + Auth.network(client(x));
         if (submits.computeIfAbsent(who, k -> new AtomicInteger()).incrementAndGet() > SUBMITS_PER_MINUTE) {
             throw new HttpError(429, "Za dużo prób naraz. Poczekaj minutę i spróbuj ponownie.");
         }

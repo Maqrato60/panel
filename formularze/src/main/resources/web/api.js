@@ -12,18 +12,24 @@ export class ApiError extends Error {
   }
 }
 
-async function call(method, path, body) {
+// Gdy sesja wygaśnie albo ważna zmiana wymaga hasła, strona pyta o nie i ponawia to samo żądanie, więc nic nie ginie.
+let unlock = async () => false;
+export const onLocked = (ask) => { unlock = ask; };
+
+async function call(method, path, body, again = true, background = false) {
   let res;
   try {
     res = await fetch("/api/" + path, {
       method,
-      headers: body === undefined ? {} : { "Content-Type": "application/json" },
+      headers: { ...(body !== undefined && { "Content-Type": "application/json" }), ...(background && { "X-Samo": "1" }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
     throw new ApiError("Brak połączenia z serwerem. Sprawdź, czy program działa, i spróbuj ponownie.", 0);
   }
   const data = await res.json().catch(() => ({}));
+  const entering = ["setup", "login", "passkey"].includes(path);
+  if (again && !entering && (res.status === 401 || res.status === 428) && await unlock(res.status)) return call(method, path, body, false);
   if (!res.ok) throw new ApiError(data.error || "Serwer zgłosił błąd.", res.status, data.fields);
   return data;
 }
@@ -31,8 +37,15 @@ async function call(method, path, body) {
 const e = encodeURIComponent;
 const server = {
   me: () => call("GET", "me"),
-  login: (key) => call("POST", "login", { key }),
-  list: () => call("GET", "forms"),
+  setup: (data) => call("POST", "setup", data),
+  login: (data) => call("POST", "login", data),
+  logout: () => call("POST", "logout", {}),
+  challenge: () => call("GET", "challenge"),
+  passkey: (data) => call("POST", "passkey", data),
+  security: () => call("GET", "security"),
+  change: (what, data = {}) => call("POST", `security/${what}`, data),
+  // Samoczynne odświeżanie nie przedłuża sesji osoby, która odeszła od komputera.
+  list: (background) => call("GET", "forms", undefined, true, background),
   get: (id) => call("GET", `forms/${e(id)}`),
   create: (form) => call("POST", "forms", form),
   update: (id, form) => call("PUT", `forms/${e(id)}`, form),
@@ -104,7 +117,17 @@ function local() {
     };
   };
   const actions = {
-    me: () => ({ owner: true, lan: "" }),
+    me: () => ({ owner: true, lan: "", account: true }),
+    login: () => ({ owner: true }),
+    logout: () => ({}),
+    security: () => ({
+      name: "leon", totp: true, codes: 9, passkeysPossible: true, separateKey: true, https: true, encrypted: true,
+      passkeys: [{ id: "a", agent: "Chrome, Android", added: new Date(Date.now() - 6 * 864e5).toISOString() }],
+      sessions: [{ id: "1", agent: "Chrome, Windows", ip: "198.51.100.7", seen: new Date().toISOString(), current: true }, { id: "2", agent: "Chrome, Android", ip: "198.51.100.23", seen: new Date(Date.now() - 5e6).toISOString() }],
+      events: [["logowanie", 0], ["zle-haslo", 3e6, 4], ["logowanie-kluczem", 5e6], ["klucz-dodany", 6 * 864e5], ["kody-wlaczone", 6.1 * 864e5], ["konto", 6.2 * 864e5]]
+        .map(([type, ago, count]) => ({ type, count, at: new Date(Date.now() - ago).toISOString(), ip: type === "zle-haslo" ? "203.0.113.90" : "198.51.100.7", agent: "Chrome, Windows" })),
+    }),
+    change: () => { throw new ApiError("To wersja pokazowa. Zabezpieczenia zmienisz w swoim programie.", 400); },
     list: () => Object.values(db.forms).sort((a, b) => (a.updated < b.updated ? 1 : -1)).map((f) => ({ ...f, state: state(f), responses: db.responses[f.id].length })),
     get: (key) => view(need(key)),
     create: (form) => { const key = id(); db.responses[key] = []; return (db.forms[key] = { ...tidy(form), id: key, updated: new Date().toISOString() }); },

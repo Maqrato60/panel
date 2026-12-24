@@ -17,7 +17,7 @@ Wyniki liczy moduł C++ skompilowany do WebAssembly. Gotowy `silnik.wasm` jest w
 
 ## Zmienne środowiskowe
 
-Żadna nie jest sekretem.
+Żadna nie zawiera sekretu.
 
 | Zmienna | Na serwerze | Domyślnie | Znaczenie |
 |---|---|---|---|
@@ -25,8 +25,12 @@ Wyniki liczy moduł C++ skompilowany do WebAssembly. Gotowy `silnik.wasm` jest w
 | `PORT` | `8080` | `8080` | Port programu |
 | `DANE` | `/var/lib/formularze` | `dane` | Folder z danymi, program musi móc w nim pisać |
 | `ADRES` | `https://formularze.twojadomena.pl` | pusta | Publiczny adres bez ukośnika na końcu. Włącza ciasteczko tylko dla HTTPS i liczenie limitów według adresu gościa z `X-Forwarded-For`. Ustawiaj ją tylko za Caddy lub innym serwerem HTTPS |
+| `SEJF` | nieustawiona | pusta | Ścieżka do pliku z kluczem szyfrującym, jeśli ma leżeć poza `DANE`. Na serwerze robi to `LoadCredential` w usłudze systemd |
 
-Jedyny sekret to klucz organizatora. Program tworzy go przy pierwszym starcie w `DANE/klucz.txt` i nie wypisuje go do logów, gdy `ADRES` jest ustawiony.
+Sekrety są w plikach, nigdy w repozytorium ani w logach:
+
+- `/etc/formularze/sejf.klucz`: klucz szyfrujący dane. Tworzy go `install.sh`, a czyta tylko root i usługa. **Bez niego kopii danych nie da się odczytać**, więc zapisz go też poza serwerem (zakładka Bezpieczeństwo, „Zapisz klucz”). Przy systemd starszym niż 247 leży w `DANE/sejf.klucz`.
+- `DANE/klucz.txt`: jednorazowy klucz do założenia konta. Znika po użyciu.
 
 ## Instalacja obok planera
 
@@ -40,7 +44,7 @@ Jedyny sekret to klucz organizatora. Program tworzy go przy pierwszym starcie w 
    Gdy port 8080 jest zajęty, dopisz inny na końcu, np. `... formularze.twojadomena.pl 8085`.
    Skrypt instaluje Javę 17 (jeśli jej brakuje), buduje program i zakłada usługę `formularze` z osobnym użytkownikiem. Nie zmienia planera ani konfiguracji Caddy.
 3. W planerze otwórz zakładkę **Strony** i dodaj tę samą domenę jako **Aplikacja na porcie** z portem `8080`. Caddy sam pobierze certyfikat HTTPS.
-4. Odczytaj klucz poleceniem `sudo cat /var/lib/formularze/klucz.txt`, otwórz domenę i wpisz go. Formularz Among Us będzie już na liście.
+4. Odczytaj klucz poleceniem `sudo cat /var/lib/formularze/klucz.txt`, otwórz domenę, wpisz go i załóż konto: login i hasło. Potem włącz kody z aplikacji w zakładce Bezpieczeństwo. Formularz Among Us będzie już na liście.
 
 ## Aktualizacja
 
@@ -48,10 +52,20 @@ Jedyny sekret to klucz organizatora. Program tworzy go przy pierwszym starcie w 
 sudo formularze-aktualizuj
 ```
 
-Polecenie pobiera najnowszą wersję, buduje ją i uruchamia. Domena, port i dane zostają. Gdy nowa wersja nie wystartuje, wraca poprzednia.
+Polecenie pobiera najnowszą wersję, buduje ją i uruchamia. Domena, port i dane zostają. Strona jest przez chwilę wyłączona, bo skrypt robi kopię danych. Gdy nowa wersja nie wystartuje, wraca poprzednia razem z danymi, a dane z nieudanej próby zostają w `/var/lib/formularze.nieudana-<data>`.
 Jeśli instalacja powstała przed wersją 8, tego polecenia jeszcze nie ma. Wtedy raz wykonaj punkt 2 z instalacji.
 
 Przy pierwszym starcie nowej wersji program sam robi kopię formularzy i odpowiedzi w `DANE/kopie` (zostaje 5 ostatnich). Numer wersji widać na dole listy formularzy.
+
+**Aktualizacja do wersji 9.** Klucz z `klucz.txt` przestaje otwierać panel. Przy pierwszym wejściu strona poprosi o założenie konta: jeśli byłeś zalogowany w tej przeglądarce, od razu, a w innej po wpisaniu klucza. Formularze, odpowiedzi i linki dla graczy działają bez zmian.
+
+## Nie mogę się zalogować
+
+```
+sudo formularze-odzyskaj
+```
+
+Polecenie wypisze klucz ważny godzinę. Na stronie logowania wybierz „Nie mogę się zalogować”, wpisz go i ustaw nowe hasło.
 
 ## Dane i kopia zapasowa
 
@@ -59,12 +73,23 @@ W folderze `DANE`:
 
 - `formularze/<id>.json`: pytania i ustawienia,
 - `odpowiedzi/<id>.jsonl`: odpowiedzi, po jednej w wierszu,
-- `klucz.txt`: klucz organizatora. Aby go zmienić, usuń plik i uruchom usługę ponownie.
-- `kopie/`: kopie zrobione przed aktualizacjami, bez klucza,
+- `konto.json`: konto organizatora, zalogowane urządzenia i dziennik,
+- `klucz.txt`: klucz do założenia konta lub odzyskania dostępu, tylko do czasu użycia,
+- `sejf.txt`: znacznik do sprawdzania, czy klucz szyfrujący pasuje,
+- `uszkodzone/`: kopie plików, w których znalazły się nieczytelne wpisy,
+- `kopie/`: kopie zrobione przed aktualizacjami,
 - `wersja.txt`: wersja programu, która ostatnio używała tych danych,
 - `blokada`: pilnuje, żeby na tych samych danych działał tylko jeden program.
 
-Kopia tego folderu to pełna kopia zapasowa. Jeden formularz przyjmuje do 10 000 odpowiedzi i około 20 MB danych.
+Pliki są zaszyfrowane. Pełna kopia zapasowa to ten folder i klucz `/etc/formularze/sejf.klucz`, najlepiej trzymane osobno. Czytelną wersję zapisze `sudo env DANE=/var/lib/formularze SEJF=/etc/formularze/sejf.klucz java -jar /opt/formularze/formularze.jar --odszyfruj /root/dane-jawne`.
+
+Przywrócenie danych z takiego folderu albo ze zwykłej kopii `/var/lib/formularze` (obecne trafią najpierw do `kopie/`):
+
+```
+sudo systemctl stop formularze
+sudo env DANE=/var/lib/formularze SEJF=/etc/formularze/sejf.klucz java -jar /opt/formularze/formularze.jar --przywroc /root/dane-jawne
+sudo systemctl start formularze
+``` Jeden formularz przyjmuje do 10 000 odpowiedzi i około 20 MB danych.
 
 ## Przydatne polecenia
 

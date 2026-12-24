@@ -1,4 +1,5 @@
 import { api, demo } from "./api.js";
+import { entryPage, securityPage } from "./konto.js";
 import { editorPage, emptyForm } from "./edytor.js";
 import { thumbnail } from "./sceny.js";
 import { TEMPLATES } from "./szablony.js";
@@ -27,8 +28,9 @@ async function route() {
     } else {
       const me = await api.me();
       if (mine !== turn) return;
-      if (!me.owner) return loginPage();
-      if (!view) await homePage(mine, me);
+      if (!me.owner || (demo && location.hash === "#logowanie")) return entryPage(root, me, () => { if (demo) location.hash = "start"; else route(); });
+      if (location.hash === "#bezpieczenstwo") await securityPage(root, () => mine === turn);
+      else if (!view) await homePage(mine, me);
       else {
         const form = await api.get(id);
         if (mine !== turn) return;
@@ -45,15 +47,10 @@ async function route() {
   }
 }
 
-function loginPage() {
-  document.title = "Formularze";
-  const key = h("input", { id: "key", type: "password", autocomplete: "current-password" });
-  show(root, h("main", { class: "empty" }, h("h1", {}, "Panel organizatora"),
-    h("p", {}, "Ta część jest dla osoby, która prowadzi formularze. Jeśli chcesz tylko coś wypełnić, otwórz link, który dostajesz od organizatora."),
-    h("form", { onsubmit: async (e) => {
-      e.preventDefault();
-      try { await api.login(key.value); route(); } catch (err) { toast(err.message); key.select(); }
-    } }, h("label", {}, "Klucz z pliku klucz.txt", key), h("button", { type: "submit" }, "Otwórz panel"))));
+async function logout() {
+  if (demo) { location.hash = "logowanie"; return; }
+  try { await api.logout(); } catch (err) { return toast(err.message); }
+  route();
 }
 
 function create() {
@@ -92,9 +89,14 @@ async function homePage(mine, me) {
   const forms = await api.list();
   if (mine !== turn) return;
   document.title = "Formularze";
-  show(root, h("header", { class: "home-head" }, h("div", {}, h("h1", {}, "Formularze"), h("button", { onclick: create }, icon("plus"), "Nowy formularz"))),
+  show(root, h("header", { class: "home-head" }, h("div", {}, h("h1", {}, "Formularze"), h("button", { onclick: create }, icon("plus"), "Nowy formularz")),
+      h("nav", { "aria-label": "Konto" }, h("a", { href: "#bezpieczenstwo" }, icon("shield"), "Bezpieczeństwo"),
+        h("button", { onclick: logout }, icon("out"), "Wyloguj"))),
     demo && h("p", { class: "preview-bar" }, "Wersja pokazowa z przykładowymi odpowiedziami. Twoje zmiany zostają w tej przeglądarce."),
-    h("main", { class: "home" }, forms.length ? h("ul", {}, forms.map((f) => h("li", {},
+    h("main", { class: "home" }, (me.fails > 0 || me.weak) && h("p", { class: "note alert" }, icon("warn"), h("span", {},
+      me.fails > 0 && `Przed Twoim ostatnim logowaniem ktoś ${me.fails === 1 ? "raz podał" : `${me.fails} razy podał`} złe hasło lub kod. `,
+      me.weak && "Do panelu wystarcza teraz samo hasło. ", h("a", { href: "#bezpieczenstwo" }, me.weak ? "Włącz kody z aplikacji" : "Zobacz dziennik"))),
+      forms.length ? h("ul", {}, forms.map((f) => h("li", {},
       h("a", { href: "#edycja-" + f.id },
         h("span", { class: "swatch " + themeClass(f.theme) }, thumbnail(f.theme)),
         h("span", { class: "what" }, h("strong", {}, f.title || "Formularz bez tytułu"), h("span", {}, "Zmieniony " + when(f.updated) + (STATES[f.state] ? ", " + STATES[f.state] : "")))),

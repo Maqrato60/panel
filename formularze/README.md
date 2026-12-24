@@ -9,14 +9,28 @@ Potrzebna jest Java 17 lub nowsza (https://adoptium.net).
 - Windows: kliknij dwukrotnie `start.bat`.
 - Linux i macOS: `./start.sh`
 
-Panel organizatora otworzy się sam w przeglądarce. Jeśli nie, skopiuj adres wypisany w oknie programu.
+Panel organizatora otworzy się sam w przeglądarce. Jeśli nie, skopiuj adres wypisany w oknie programu. Za pierwszym razem załóż tam konto: login i hasło.
 Gdy Windows zapyta o dostęp do sieci, zezwól na sieci prywatne. Inaczej link nie zadziała u innych osób.
 
 ## Kto co widzi
 
 - Osoba z linkiem może tylko otworzyć i wypełnić formularz.
-- Edycja i odpowiedzi wymagają klucza z `dane/klucz.txt`. Nie wysyłaj nikomu tego pliku ani adresu z `klucz=`.
+- Edycja i odpowiedzi wymagają zalogowania na konto organizatora.
 - Link działa w tej samej sieci Wi-Fi, dopóki program jest włączony. Żeby działał w całym internecie, postaw program na serwerze: [HOSTING.md](HOSTING.md).
+
+## Bezpieczeństwo
+
+- Logowanie hasłem, odciskiem palca lub twarzą (klucz dostępu) oraz kodem z aplikacji, z kodami zapasowymi. Włączysz je w panelu, w zakładce Bezpieczeństwo.
+- Po pięciu złych próbach trzeba czekać, coraz dłużej. Urządzenie, na którym już się logowałeś, ma osobny licznik, więc obcy Cię nie zablokuje.
+- Lista zalogowanych urządzeń z możliwością wylogowania i dziennik zdarzeń.
+- Formularze, odpowiedzi, konto i kopie są zaszyfrowane na dysku (AES-256-GCM). Podmieniony lub uszkodzony wpis program odrzuca i zapisuje to w dzienniku.
+- Zmiana zabezpieczeń wymaga podania hasła jeszcze raz.
+
+**Nie pamiętasz hasła?** Uruchom `odzyskaj.bat` (Linux i macOS: `./start.sh --odzyskaj`) i na stronie logowania wybierz „Nie mogę się zalogować”. Formularze i odpowiedzi zostaną.
+
+**Zachowaj klucz szyfrujący.** Bez pliku `dane/sejf.klucz` nikt nie odczyta danych, także Ty. Kopię klucza zapiszesz w zakładce Bezpieczeństwo.
+
+Czego to nie chroni: komputera, na którym działa złośliwy program, ani serwera, na którym ktoś ma uprawnienia administratora. Szyfrowanie nie ma też wsparcia w osobnym układzie, takim jak w telefonach z Samsung Knox. W sieci Wi-Fi bez https hasło można podejrzeć, dlatego panel otwieraj na komputerze z programem.
 
 ## Aktualizacja na komputerze
 
@@ -28,7 +42,8 @@ Numer wersji widać na dole listy formularzy. Na serwerze wystarczy `sudo formul
 
 ## Dane
 
-Wszystko zapisuje się w folderze `dane`. Kopia tego folderu to pełna kopia zapasowa.
+Wszystko zapisuje się w folderze `dane`. Kopia tego folderu, razem z plikiem `sejf.klucz`, to pełna kopia zapasowa. Nikomu jej nie wysyłaj.
+Czytelną wersję danych i kopii z folderu `dane/kopie` zapisze polecenie `java -jar target/formularze.jar --odszyfruj nowy-folder`. Żeby przywrócić dane, zamknij program, uruchom `java -jar target/formularze.jar --przywroc folder` ze wskazaną kopią i włącz go ponownie. Plików wklejonych ręcznie do `dane` program nie przyjmie.
 Zmienne środowiskowe opisuje [HOSTING.md](HOSTING.md).
 
 ## Co potrafi

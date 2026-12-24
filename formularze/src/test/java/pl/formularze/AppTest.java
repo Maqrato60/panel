@@ -2,9 +2,7 @@ package pl.formularze;
 
 import java.io.ByteArrayInputStream;
 import java.util.zip.GZIPInputStream;
-import java.util.zip.ZipFile;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AppTest {
-    private static final String KEY = "tajnykluczdotestow123";
+    private static final String PASSWORD = "zielony parasol tańczy nocą";
     private static final String GOOD = "{\"answers\":{\"nick\":\"Zażółć 🚀\",\"kolor\":\"Zielony\",\"sprzet\":\"Komputer\","
             + "\"dni\":[\"Sobota wieczorem\",\"Środa\"],\"poziom\":4,\"rozmowa\":\"Tylko czat w grze\",\"zasady\":[\"Gram według tych zasad\"]}}";
 
@@ -41,11 +39,23 @@ class AppTest {
 
     private Store store() throws Exception {
         try (InputStream in = App.class.getResourceAsStream("/web/among-us.json")) {
-            return new Store(dir, Json.parseObject(new String(in.readAllBytes(), StandardCharsets.UTF_8)));
+            return new Store(dir, Vault.open(dir, null), Json.parseObject(new String(in.readAllBytes(), StandardCharsets.UTF_8)));
         }
     }
 
-    @BeforeEach void start() throws Exception { app = new App(store(), KEY, "", 0, ""); }
+    private String cookies;
+    private static final Auth.Guest HOME = new Auth.Guest("127.0.0.1", "Chrome", null, null, false);
+
+    private Auth auth() throws Exception { return new Auth(dir, Vault.open(dir, null)); }
+
+    /** Zakłada konto, a ciasteczka zostawia dla wywołań organizatora. */
+    @BeforeEach void start() throws Exception {
+        Auth.rounds = 1000;
+        Auth auth = auth();
+        Auth.Entry entry = auth.setup(HOME, auth.setupKey(), "Leon", PASSWORD);
+        cookies = "sesja=" + entry.session() + "; urzadzenie=" + entry.device();
+        app = new App(store(), auth, "", 0, "");
+    }
 
     @AfterEach void stop() { app.stop(); }
 
@@ -53,7 +63,7 @@ class AppTest {
         HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://localhost:" + app.port() + path))
                 .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
         if (body != null) b.header("Content-Type", "application/json");
-        if (owner) b.header("Cookie", "klucz=" + KEY);
+        if (owner) b.header("Cookie", cookies);
         return http.send(b.build(), HttpResponse.BodyHandlers.ofString());
     }
 
@@ -74,7 +84,7 @@ class AppTest {
         assertEquals(401, call("DELETE", "/api/forms/among-us", null, false).statusCode());
         assertEquals(401, call("GET", "/api/forms/among-us/responses", null, false).statusCode());
         assertEquals(401, call("DELETE", "/api/forms/among-us/responses/x", null, false).statusCode());
-        assertEquals(401, call("POST", "/api/login", "{\"key\":\"zly\"}", false).statusCode());
+        assertEquals(401, call("POST", "/api/login", "{\"name\":\"leon\",\"password\":\"zle\"}", false).statusCode());
     }
 
     @Test void answersSurviveRestartAndCanBeDeleted() throws Exception {
@@ -114,12 +124,14 @@ class AppTest {
 
     @Test void behindHttpsProxy() throws Exception {
         app.stop();
-        app = new App(store(), KEY, "127.0.0.1", 0, "https://formularze.example.com");
-        HttpResponse<String> login = call("POST", "/api/login", "{\"key\":\"" + KEY + "\"}", false);
-        assertTrue(login.headers().firstValue("Set-Cookie").orElse("").endsWith("; Secure"));
+        app = new App(store(), auth(), "127.0.0.1", 0, "https://formularze.example.com");
+        HttpResponse<String> login = call("POST", "/api/login", "{\"name\":\"leon\",\"password\":\"" + PASSWORD + "\"}", false);
+        for (String c : login.headers().allValues("Set-Cookie")) assertTrue(c.startsWith("__Host-") && c.contains("HttpOnly; SameSite=Strict") && c.endsWith("; Secure"), c);
+        assertTrue(login.headers().firstValue("Strict-Transport-Security").isPresent());
+        cookies = String.join("; ", login.headers().allValues("Set-Cookie").stream().map(c -> c.split(";")[0]).toList());
         assertTrue(call("GET", "/api/me", null, true).body().contains("https://formularze.example.com"));
         // Limit liczy się osobno dla każdego gościa; początek nagłówka może podrobić gość, więc liczy się tylko koniec.
-        for (int k = 0; k < 60; k++) assertEquals(401, loginFrom("9.9.9." + k + ", 203.0.113.1"));
+        for (int k = 0; k < 5; k++) assertEquals(401, loginFrom("9.9.9." + k + ", 203.0.113.1"));
         assertEquals(429, loginFrom("8.8.8.8, 203.0.113.1"));
         assertEquals(401, loginFrom("203.0.113.2"));
     }
@@ -127,7 +139,7 @@ class AppTest {
     private int loginFrom(String forwarded) throws Exception {
         return http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + app.port() + "/api/login"))
                 .header("Content-Type", "application/json").header("X-Forwarded-For", forwarded)
-                .POST(HttpRequest.BodyPublishers.ofString("{\"key\":\"zly\"}")).build(), HttpResponse.BodyHandlers.ofString()).statusCode();
+                .POST(HttpRequest.BodyPublishers.ofString("{\"name\":\"leon\",\"password\":\"zle\"}")).build(), HttpResponse.BodyHandlers.ofString()).statusCode();
     }
 
     @Test void retryIsNotCountedTwice() throws Exception {
@@ -141,7 +153,9 @@ class AppTest {
         call("POST", "/api/forms/among-us/responses", GOOD, false);
         Path answers = dir.resolve("odpowiedzi/among-us.jsonl");
         Files.write(answers, new byte[] {'{', '"', (byte) 0xC5}, StandardOpenOption.APPEND);
-        Files.copy(dir.resolve("formularze/among-us.json"), dir.resolve("formularze/kopia.json"));
+        Files.writeString(dir.resolve("formularze/kopia.json"), "{\"title\":\"Kopia\",\"accepting\":true,\"questions\":[]}");
+        // Zaszyfrowany plik przeniesiony pod inny formularz jest odrzucany.
+        Files.copy(dir.resolve("formularze/among-us.json"), dir.resolve("formularze/podrzucony.json"));
         Files.write(dir.resolve("formularze/zepsuty.json"), new byte[] {(byte) 0xB3, 0});
         Store again = store();
         assertEquals(2, again.list().size());
@@ -181,7 +195,7 @@ class AppTest {
 
     @Test void olderFormGetsUniqueColorsAndFullListDoesNotBlock() throws Exception {
         Path file = dir.resolve("formularze/among-us.json");
-        Files.writeString(file, Files.readString(file).replace("\"unique\":true,", "")
+        Files.writeString(file, Json.write(store().get("among-us")).replace("\"unique\":true,", "")
                 .replaceAll("\"options\":\\[\"Czerwony\"[^]]*]", "\"options\":[\"Zielony\"]"));
         Store old = store();
         Map<?, ?> green = (Map<?, ?>) Json.parseObject(GOOD).get("answers");
@@ -381,18 +395,20 @@ class AppTest {
     }
 
     @Test void newVersionKeepsCopyOfData(@TempDir Path data) throws Exception {
-        assertNull(Backup.beforeUpdate(data, "1"));
-        new Store(data, Json.parseObject("{\"id\":\"abc\",\"title\":\"T\",\"questions\":[]}"));
+        Vault vault = Vault.open(data, null);
+        assertNull(Backup.beforeUpdate(data, vault, "1"));
+        new Store(data, vault, Json.parseObject("{\"id\":\"abc\",\"title\":\"T\",\"questions\":[]}"));
         Files.writeString(data.resolve("klucz.txt"), "tajny");
-        assertNull(Backup.beforeUpdate(data, "1"));
-        Path copy = Backup.beforeUpdate(data, "2");
-        try (ZipFile zip = new ZipFile(copy.toFile())) {
-            assertNotNull(zip.getEntry("formularze/abc.json"));
-            assertNull(zip.getEntry("klucz.txt"));
-        }
-        assertNull(Backup.beforeUpdate(data, "2"));
+        assertNull(Backup.beforeUpdate(data, vault, "1"));
+        Path copy = Backup.beforeUpdate(data, vault, "2");
+        Backup.reveal(data, vault, data.resolve("jawne"));
+        String name = copy.getFileName().toString().replace(".zip.sejf", "");
+        assertTrue(Files.readString(data.resolve("jawne/kopie/" + name + "/formularze/abc.json")).contains("\"title\":\"T\""));
+        assertTrue(Files.readString(data.resolve("jawne/formularze/abc.json")).contains("\"title\":\"T\""));
+        assertThrows(java.io.IOException.class, () -> Backup.reveal(data, vault, data.resolve("jawne")));
+        assertNull(Backup.beforeUpdate(data, vault, "2"));
         for (int k = 0; k < 8; k++) Files.writeString(data.resolve("kopie/2020-01-0" + (k + 1) + "_00-00-00.zip"), "");
-        Backup.beforeUpdate(data, "3");
+        Backup.beforeUpdate(data, vault, "3");
         try (var files = Files.list(data.resolve("kopie"))) { assertEquals(5, files.count()); }
     }
 
@@ -401,5 +417,182 @@ class AppTest {
         assertEquals(200, call("GET", "/silnik.wasm", null, false).statusCode());
         assertEquals(404, call("GET", "/../pl/formularze/App.class", null, false).statusCode());
         assertEquals(404, call("GET", "/%2e%2e/dane/klucz.txt", null, false).statusCode());
+    }
+
+    private HttpResponse<String> login(String password, String code) throws Exception {
+        return call("POST", "/api/login", "{\"name\":\" LEON \",\"password\":\"" + password + "\",\"code\":\"" + code + "\"}", false);
+    }
+
+    @Test void keyWorksOnceAndOldAccessDies(@TempDir Path data) throws Exception {
+        // Tak wygląda folder po wersji 8: jawny klucz i jawne odpowiedzi.
+        Files.writeString(data.resolve("klucz.txt"), "staryklucz1234567890");
+        app.stop();
+        Auth auth = new Auth(data, Vault.open(data, null));
+        app = new App(store(), auth, "", 0, "");
+        cookies = "klucz=staryklucz1234567890";
+        assertTrue(call("GET", "/api/me", null, true).body().contains("\"setup\":true"));
+        assertEquals(401, call("GET", "/api/forms", null, true).statusCode());
+        assertEquals(400, call("POST", "/api/setup", "{\"name\":\"leon\",\"password\":\"123456789012\"}", true).statusCode());
+        HttpResponse<String> made = call("POST", "/api/setup", "{\"name\":\"leon\",\"password\":\"" + PASSWORD + "\"}", true);
+        assertEquals(200, made.statusCode());
+        assertEquals(401, call("POST", "/api/setup", "{\"name\":\"obcy\",\"password\":\"" + PASSWORD + "\"}", true).statusCode());
+        assertTrue(Files.notExists(data.resolve("klucz.txt")));
+        assertTrue(!Files.readString(data.resolve("konto.json")).contains("leon"));
+        cookies = made.headers().firstValue("Set-Cookie").orElse("").contains("klucz") ? made.headers().allValues("Set-Cookie").get(1).split(";")[0] : "";
+        assertEquals(200, call("GET", "/api/forms", null, true).statusCode());
+        // Odzyskanie: nowy klucz z plików programu, stare sesje przestają działać.
+        String key = Auth.issueKey(data);
+        assertEquals(200, call("POST", "/api/setup", "{\"key\":\"" + key + "\",\"name\":\"leon\",\"password\":\"" + PASSWORD + "2\"}", false).statusCode());
+        assertEquals(401, call("GET", "/api/forms", null, true).statusCode());
+        // Dobry klucz działa też wtedy, gdy ktoś wcześniej wyczerpał próby hasła.
+        for (int k = 0; k < 6; k++) login("zgaduje haslo", "");
+        assertEquals(429, login("zgaduje haslo", "").statusCode());
+        assertEquals(200, call("POST", "/api/setup", "{\"key\":\"" + Auth.issueKey(data) + "\",\"name\":\"leon\",\"password\":\"" + PASSWORD + "\"}", false).statusCode());
+        String late = Auth.issueKey(data);
+        Files.setLastModifiedTime(data.resolve("klucz.txt"), java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - 2 * 3_600_000));
+        assertEquals(401, call("POST", "/api/setup", "{\"key\":\"" + late + "\",\"name\":\"leon\",\"password\":\"" + PASSWORD + "\"}", false).statusCode());
+    }
+
+    @Test void appCodesFollowTheStandardAndWorkOnce() throws Exception {
+        // Przykład z RFC 6238 (sekret „12345678901234567890”, sekunda 59 i 1111111109).
+        assertEquals("287082", Auth.totp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", 1));
+        assertEquals("081804", Auth.totp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", 1111111109L / 30));
+        String secret = (String) Json.parseObject(call("POST", "/api/security/totp-start", "{}", true).body()).get("secret");
+        assertEquals(400, call("POST", "/api/security/totp-on", "{\"code\":\"000\"}", true).statusCode());
+        long step = System.currentTimeMillis() / 30_000;
+        String now = Auth.totp(secret, step);
+        HttpResponse<String> on = call("POST", "/api/security/totp-on", "{\"code\":\"" + now + "\"}", true);
+        List<Object> codes = new ArrayList<>((List<?>) Json.parseObject(on.body()).get("codes"));
+        assertEquals(10, codes.size());
+        assertTrue(login(PASSWORD, "").body().contains("\"code\":true"));
+        assertEquals(401, login(PASSWORD, now).statusCode());
+        assertEquals(200, login(PASSWORD, Auth.totp(secret, step + 1)).statusCode());
+        assertEquals(200, login(PASSWORD, ((String) codes.get(0)).toLowerCase()).statusCode());
+        assertEquals(401, login(PASSWORD, (String) codes.get(0)).statusCode());
+    }
+
+    @Test void guessingIsStoppedButOwnerIsNot() throws Exception {
+        List<CompletableFuture<Integer>> many = new ArrayList<>();
+        for (int k = 0; k < 40; k++) many.add(CompletableFuture.supplyAsync(() -> {
+            try { return login("zgaduje haslo", "").statusCode(); } catch (Exception e) { throw new RuntimeException(e); }
+        }));
+        assertEquals(5, many.stream().filter(f -> f.join() == 401).count());
+        assertEquals(429, login(PASSWORD, "").statusCode());
+        // Urządzenie, które już było zalogowane, ma własny licznik.
+        assertEquals(200, call("POST", "/api/login", "{\"name\":\"leon\",\"password\":\"" + PASSWORD + "\"}", true).statusCode());
+        assertEquals(Auth.network("2001:db8:1:2::5"), Auth.network("2001:db8:1:2:ffff::9"));
+    }
+
+    @Test void knownPasswordDoesNotAllowGuessingCodes() throws Exception {
+        Auth auth = auth();
+        Auth.Guest owner = new Auth.Guest("203.0.113.8", "", auth.login(new Auth.Guest("203.0.113.8", "", null, null, false), "leon", PASSWORD, null, false).session(), null, false);
+        String secret = (String) auth.startTotp(owner).get("secret");
+        long step = System.currentTimeMillis() / 30_000;
+        List<String> codes = auth.enableTotp(owner, Auth.totp(secret, step - 1));
+        for (int k = 0; k < 20; k++) {
+            Auth.Guest bot = new Auth.Guest("198.51." + k + ".7", "", null, null, false);
+            assertEquals(401, assertThrows(App.HttpError.class, () -> auth.login(bot, "leon", PASSWORD, "000000", false)).status);
+        }
+        Auth.Guest bot = new Auth.Guest("198.51.77.7", "", null, null, false);
+        assertEquals(429, assertThrows(App.HttpError.class, () -> auth.login(bot, "leon", PASSWORD, Auth.totp(secret, step), false)).status);
+        assertTrue(auth.login(bot, "leon", PASSWORD, codes.get(3), false) != null);
+    }
+
+    @Test void attackFromManyNetworksDoesNotLockOutTheOwner() throws Exception {
+        Auth auth = auth();
+        for (int k = 0; k < 150; k++) {
+            Auth.Guest bot = new Auth.Guest("198.51." + k + ".7", "", null, null, false);
+            assertThrows(App.HttpError.class, () -> auth.login(bot, "leon", "zgaduje haslo", null, false));
+        }
+        Auth.Guest bot = new Auth.Guest("203.0.113.7", "", null, null, false);
+        assertEquals(401, assertThrows(App.HttpError.class, () -> auth.login(bot, "leon", "zgaduje haslo", null, false)).status);
+        assertEquals(429, assertThrows(App.HttpError.class, () -> auth.login(bot, "leon", PASSWORD, null, false)).status);
+        assertTrue(auth.isOwner(new Auth.Guest("203.0.113.8", "", auth.login(new Auth.Guest("203.0.113.8", "", null, null, false), "leon", PASSWORD, null, false).session(), null, false)));
+    }
+
+    @Test void sessionsCanBeEndedAndPasswordChangeEndsOthers() throws Exception {
+        HttpResponse<String> other = login(PASSWORD, "");
+        String mine = cookies, theirs = other.headers().firstValue("Set-Cookie").orElse("").split(";")[0];
+        cookies = theirs;
+        assertEquals(200, call("GET", "/api/forms", null, true).statusCode());
+        cookies = mine;
+        assertEquals(400, call("POST", "/api/security/password", "{\"password\":\"krotkie\"}", true).statusCode());
+        assertEquals(200, call("POST", "/api/security/password", "{\"password\":\"cztery losowe słowa tutaj\"}", true).statusCode());
+        assertEquals(200, call("GET", "/api/forms", null, true).statusCode());
+        cookies = theirs;
+        assertEquals(401, call("GET", "/api/forms", null, true).statusCode());
+        cookies = mine;
+        assertEquals(200, call("POST", "/api/logout", "{}", true).statusCode());
+        assertEquals(401, call("GET", "/api/forms", null, true).statusCode());
+        assertEquals(401, call("GET", "/api/security", null, true).statusCode());
+        assertEquals(401, call("POST", "/api/security/data-key", "{}", false).statusCode());
+    }
+
+    @Test void otherSitesCannotActForTheOwner() throws Exception {
+        HttpRequest r = HttpRequest.newBuilder(URI.create("http://localhost:" + app.port() + "/api/forms/among-us")).DELETE()
+                .header("Cookie", cookies).header("Sec-Fetch-Site", "cross-site").build();
+        assertEquals(403, http.send(r, HttpResponse.BodyHandlers.ofString()).statusCode());
+    }
+
+    @Test void filesAreEncryptedAndTamperingIsNoticed(@TempDir Path data) throws Exception {
+        Files.createDirectories(data.resolve("formularze"));
+        Files.createDirectories(data.resolve("odpowiedzi"));
+        Files.writeString(data.resolve("formularze/abc.json"), "{\"title\":\"Tajny tytuł\",\"accepting\":true,\"questions\":[{\"id\":\"a\",\"type\":\"short\",\"title\":\"A\"}]}");
+        Files.writeString(data.resolve("odpowiedzi/abc.jsonl"), "{\"id\":\"r1\",\"sent\":\"2026-01-01T00:00:00Z\",\"answers\":{\"a\":\"Tajna odpowiedź\"}}\n");
+        Vault vault = Vault.open(data, null);
+        Store old = new Store(data, vault, null);
+        assertTrue(old.sealOldFiles());
+        assertTrue(!old.sealOldFiles());
+        old.respond("abc", Map.of("a", "Druga"), null, null);
+        for (String f : List.of("formularze/abc.json", "odpowiedzi/abc.jsonl")) assertTrue(!Files.readString(data.resolve(f)).contains("Tajn"), f);
+        Store again = new Store(data, Vault.open(data, null), null);
+        assertTrue(!again.foundDamage());
+        assertTrue(Json.write(again.responses("abc")).contains("Tajna odpowiedź"));
+
+        Path answers = data.resolve("odpowiedzi/abc.jsonl");
+        String text = Files.readString(answers);
+        Files.writeString(answers, text.replaceFirst("S1:....", "S1:AAAA"));
+        Store changed = new Store(data, vault, null);
+        assertTrue(changed.foundDamage());
+        assertEquals(1, changed.responses("abc").size());
+        assertTrue(!new Store(data, vault, null).foundDamage());
+        try (var kept = Files.list(data.resolve("uszkodzone"))) { assertEquals(1, kept.count()); }
+
+        // Po zaszyfrowaniu wszystkiego jawny wpis musiał ktoś podrzucić.
+        Files.writeString(answers, "{\"id\":\"obcy\",\"answers\":{\"a\":\"Podrzucone\"}}\n", StandardOpenOption.APPEND);
+        Store planted = new Store(data, Vault.open(data, null), null);
+        assertTrue(planted.foundDamage() && planted.responses("abc").size() == 1);
+        // Odszyfrowaną kopię można przywrócić.
+        assertEquals(0, Backup.reveal(data, vault, data.resolve("jawne")));
+        Files.writeString(data.resolve("formularze/nowszy.json"), vault.seal("{\"title\":\"Nowszy\",\"questions\":[]}", "formularz:nowszy"));
+        Files.createDirectories(data.resolve("zla/formularze"));
+        Files.writeString(data.resolve("zla/formularze/abc.json"), "S1:zepsute");
+        assertThrows(java.io.IOException.class, () -> Backup.restore(data, vault, data.resolve("zla")));
+        assertEquals(2, new Store(data, vault, null).list().size());
+        assertEquals(2, Backup.restore(data, vault, data.resolve("jawne")));
+        assertEquals(1, new Store(data, vault, null).responses("abc").size());
+        assertEquals(1, new Store(data, vault, null).list().size());
+        // Zwykła, zaszyfrowana kopia folderu z danymi też się nadaje.
+        assertEquals(2, Backup.restore(data, vault, data));
+        assertEquals(1, new Store(data, vault, null).responses("abc").size());
+
+        // Z innym kluczem program ma odmówić startu, a nie zacząć od pustej listy.
+        Files.writeString(data.resolve("sejf.klucz"), "ab".repeat(32));
+        assertThrows(java.io.IOException.class, () -> Vault.open(data, null));
+        Files.delete(data.resolve("sejf.klucz"));
+        assertThrows(java.io.IOException.class, () -> Vault.open(data, null));
+        Files.delete(data.resolve("sejf.txt"));
+        assertThrows(java.io.IOException.class, () -> Vault.open(data, null));
+        // Klucz spoza folderu danych też pasuje.
+        Path outside = data.resolve("poza.klucz");
+        Files.writeString(outside, vault.recoveryKey());
+        assertTrue(Vault.open(data, outside).separate);
+    }
+
+    @Test void weakPasswordsAreRefused() {
+        for (String bad : List.of("krótkie", "aaaaaaaaaaaaaa", "123456789012", "abcdefghijklm", "qwerty123456", "leonleonleon", "haslo1234567")) {
+            assertThrows(App.HttpError.class, () -> Auth.checkPassword(bad, "leon"), bad);
+        }
+        for (String good : List.of(PASSWORD, "kX9!vbTq2#Lmz", "moja babcia ma 3 koty")) assertEquals(good, Auth.checkPassword(good, "leon"));
     }
 }

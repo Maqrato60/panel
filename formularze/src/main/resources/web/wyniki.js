@@ -11,7 +11,7 @@ function watch(root, form, known) {
   const timer = setInterval(async () => {
     if (!mark.isConnected) return clearInterval(timer);
     if (document.hidden) return;
-    const row = (await api.list().catch(() => [])).find((f) => f.id === form.id);
+    const row = (await api.list(true).catch(() => [])).find((f) => f.id === form.id);
     if (!row || !mark.isConnected || row.responses === known) return;
     clearInterval(timer);
     mark.prepend(h("div", { class: "note fresh", role: "status" }, h("span", {}, row.responses > known ? `Nowe zgłoszenia: ${row.responses - known}` : "Lista zgłoszeń się zmieniła"),

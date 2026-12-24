@@ -3,10 +3,8 @@ package pl.formularze;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.security.SecureRandom;
 import java.time.Instant;
@@ -20,20 +18,32 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
-/** Trzyma formularze i odpowiedzi w zwykłych plikach w folderze „dane”. */
+/** Trzyma formularze i odpowiedzi w plikach w folderze „dane”, zaszyfrowane kluczem z sejfu. */
 final class Store {
     static final int MAX_RESPONSES = 10_000;
     /** Zebrane odpowiedzi są też w pamięci, więc ich rozmiar musi mieć granicę. */
-    static final long MAX_RESPONSES_BYTES = 20L * 1024 * 1024;
+    static final long MAX_RESPONSES_BYTES = 28L * 1024 * 1024;
     private static final String ID = "[a-z0-9-]{3,40}";
     private static final SecureRandom RANDOM = new SecureRandom();
 
+    private final Vault vault;
+    private final Path damagedDir;
     private final Path formsDir;
     private final Path responsesDir;
     private final Map<String, Map<String, Object>> forms = new LinkedHashMap<>();
     private final Map<String, List<Map<String, Object>>> responses = new LinkedHashMap<>();
+    /** Formularze, których pliki trzeba zapisać od nowa, bo pochodzą sprzed szyfrowania. */
+    private final Set<String> plainForms = new HashSet<>(), plainResponses = new HashSet<>();
+    /** Jawne pliki formularzy, których nie da się wczytać. */
+    private final Set<String> badPlainForms = new HashSet<>();
+    private boolean damaged;
 
-    Store(Path root, Map<String, Object> starter) throws IOException {
+    private final Path root;
+
+    Store(Path root, Vault vault, Map<String, Object> starter) throws IOException {
+        this.root = root;
+        this.vault = vault;
+        damagedDir = root.resolve("uszkodzone");
         formsDir = root.resolve("formularze");
         responsesDir = root.resolve("odpowiedzi");
         boolean firstRun = !Files.exists(formsDir);
@@ -51,12 +61,16 @@ final class Store {
         for (Path file : files) {
             String id = file.getFileName().toString().replaceFirst("\\.json$", "");
             if (!id.matches(ID)) continue;
+            String saved = read(file);
             try {
-                Map<String, Object> form = Json.parseObject(read(file));
+                if (!Vault.isSealed(saved)) plainForms.add(id);
+                Map<String, Object> form = Json.parseObject(reveal(saved, "formularz:" + id));
                 form.put("id", id);
                 addUnique(form);
                 forms.put(id, form);
-            } catch (Json.BadJson e) {
+            } catch (Json.BadJson | Vault.Broken e) {
+                damaged = true;
+                if (!Vault.isSealed(saved)) badPlainForms.add(id);
                 System.err.println("Pomijam uszkodzony plik " + file + ": " + e.getMessage());
                 continue;
             }
@@ -66,17 +80,71 @@ final class Store {
                 String text = read(answers);
                 // Urwany ostatni wiersz nie może skleić się z następną odpowiedzią.
                 if (!text.isEmpty() && !text.endsWith("\n")) Files.writeString(answers, "\n", StandardOpenOption.APPEND);
+                int bad = 0;
                 for (String line : text.split("\n")) {
                     if (line.isBlank()) continue;
+                    if (!Vault.isSealed(line)) plainResponses.add(id);
                     try {
-                        list.add(Json.parseObject(line));
-                    } catch (Json.BadJson e) {
-                        System.err.println("Pomijam uszkodzoną odpowiedź w " + answers);
+                        list.add(Json.parseObject(reveal(line, "odpowiedzi:" + id)));
+                    } catch (Json.BadJson | Vault.Broken e) {
+                        bad++;
                     }
+                }
+                if (bad > 0) {
+                    setAside(answers);
+                    System.err.println("Pomijam uszkodzone odpowiedzi (" + bad + ") w " + answers + ". Kopia całego pliku jest w folderze uszkodzone.");
+                    rewrite(id, list); // bez tego każdy start robiłby następną kopię
                 }
             }
             responses.put(id, list);
         }
+    }
+
+    /** Jawne pliki wczytuje tylko przy przejściu ze starszej wersji. Później są traktowane jak podrzucone. */
+    private String reveal(String saved, String context) {
+        return Vault.isSealed(saved) || vault.allSealed() ? vault.open(saved, context) : saved;
+    }
+
+    /** Następny zapis pominąłby nieczytelne wiersze, dlatego najpierw cały plik trafia do folderu „uszkodzone”. */
+    private void setAside(Path answers) throws IOException {
+        damaged = true;
+        Files.createDirectories(damagedDir);
+        Path kept = damagedDir.resolve(Instant.now().toString().replaceAll("[:.]", "-") + "_" + answers.getFileName() + ".sejf");
+        Vault.createPrivate(kept);
+        try (var out = vault.sealing(Files.newOutputStream(kept), "uszkodzone")) { Files.copy(answers, out); }
+    }
+
+    /** Czy przy wczytywaniu trafiły się pliki uszkodzone albo zmienione poza programem. */
+    boolean foundDamage() { return damaged; }
+
+    /** Szyfruje pliki zapisane przez starszą wersję. Przerwane w połowie, dokończy się przy następnym starcie. */
+    synchronized boolean sealOldFiles() {
+        boolean any = !plainForms.isEmpty() || !plainResponses.isEmpty();
+        for (String id : plainForms) if (forms.containsKey(id)) save(id, forms.get(id));
+        for (String id : plainResponses) if (responses.containsKey(id)) rewrite(id, responses.get(id));
+        plainForms.clear();
+        plainResponses.clear();
+        try {
+            // Nieczytelne jawne pliki trafiają zaszyfrowane do folderu „uszkodzone”, żeby nic nie zostało na wierzchu.
+            for (String id : badPlainForms) {
+                setAside(formFile(id));
+                Files.delete(formFile(id));
+                if (vault.allSealed() || !Files.exists(responsesFile(id))) continue;
+                setAside(responsesFile(id));
+                Files.delete(responsesFile(id));
+            }
+            badPlainForms.clear();
+            if (!vault.allSealed()) vault.finish(root);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return any;
+    }
+
+    synchronized boolean allSealed() { return vault.allSealed() && !Backup.hasPlainCopies(root); }
+
+    private String line(String id, Map<String, Object> response) {
+        return vault.seal(Json.write(response), "odpowiedzi:" + id) + "\n";
     }
 
     /** Formularze zapisane przed wprowadzeniem zajętych opcji nie mają jeszcze tego ustawienia. */
@@ -257,7 +325,7 @@ final class Store {
         response.put("sent", Instant.now().toString());
         response.put("answers", Rules.cleanAnswers(form, answers, taken(form)));
         try {
-            Files.writeString(responsesFile(id), Json.write(response) + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            Files.writeString(responsesFile(id), line(id, response), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -319,7 +387,7 @@ final class Store {
 
     private void rewrite(String id, List<Map<String, Object>> list) {
         StringBuilder b = new StringBuilder();
-        for (Map<String, Object> r : list) b.append(Json.write(r)).append('\n');
+        for (Map<String, Object> r : list) b.append(line(id, r));
         replace(responsesFile(id), b.toString());
         responses.put(id, list);
     }
@@ -377,20 +445,13 @@ final class Store {
     }
 
     private void save(String id, Map<String, Object> form) {
-        replace(formFile(id), Json.write(form));
+        replace(formFile(id), vault.seal(Json.write(form), "formularz:" + id));
         forms.put(id, form);
     }
 
-    /** Najpierw plik tymczasowy, potem podmiana, żeby przerwany zapis nie zniszczył danych. */
-    private static void replace(Path file, String content) {
+    static void replace(Path file, String content) {
         try {
-            Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
-            Files.writeString(tmp, content);
-            try {
-                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
-            }
+            Vault.writePrivate(file, content);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

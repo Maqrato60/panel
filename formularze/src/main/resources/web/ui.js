@@ -64,14 +64,15 @@ export function paint(el, color) {
 const PATHS = {
   back: "M15 5l-7 7 7 7", up: "M6 15l6-6 6 6", down: "M6 9l6 6 6-6", plus: "M12 5v14M5 12h14", close: "M6 6l12 12M18 6L6 18",
   eye: "M2 12c5-8 15-8 20 0-5 8-15 8-20 0zM12 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z", share: "M12 15V4M8 8l4-4 4 4M5 12v8h14v-8",
+  shield: "M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6zM8.500 12l2.500 2.500 4.500-5", warn: "M12 4l9 16H3zM12 10v4M12 17v.1", out: "M10 4H5v16h5M14 8l4 4-4 4M18 12H9",
   trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5", copy: "M9 9h11v11H9zM5 15H4V4h11v1",
 };
 export const icon = (name) => drawing(`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"><path d="${PATHS[name]}"/></svg>`);
 
-export function qrPicture(rows) {
+export function qrPicture(rows, label = "Kod QR z linkiem do formularza") {
   const size = rows.length + 8; // margines 4 pól, wymagany przez skanery
   const path = rows.flatMap((row, y) => row.map((dark, x) => (dark ? `M${x + 4} ${y + 4}h1v1h-1z` : ""))).join("");
-  return drawing(`<svg class="qr" viewBox="0 0 ${size} ${size}" role="img" aria-label="Kod QR z linkiem do formularza" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h${size}v${size}H0z"/><path fill="#000" d="${path}"/></svg>`);
+  return drawing(`<svg class="qr" viewBox="0 0 ${size} ${size}" role="img" aria-label="${label}" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h${size}v${size}H0z"/><path fill="#000" d="${path}"/></svg>`);
 }
 
 export function stars(count = 90) {
