@@ -865,18 +865,25 @@ def post_now(pid):
     return redirect(url_for("index"))
 
 
+def remove_post(p):
+    """Usuwa post; plik filmu kasuje tylko, gdy nie używa go żaden inny post (duplikaty dzielą plik)."""
+    db.run("DELETE FROM targets WHERE post_id=?", (p["id"],))
+    db.run("DELETE FROM posts WHERE id=?", (p["id"],))
+    path = video_path(p)
+    if not any(video_path(o) == path for o in db.q("SELECT * FROM posts")):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
 @app.route("/posts/<int:pid>/delete", methods=["POST"])
 def post_delete(pid):
     p = get_post_or_404(pid)
     if db.q("SELECT 1 FROM targets WHERE post_id=? AND status='running'", (pid,)):
         flash("Ten film właśnie się wysyła - poczekaj chwilę.", "error")
         return redirect(url_for("index"))
-    db.run("DELETE FROM targets WHERE post_id=?", (pid,))
-    db.run("DELETE FROM posts WHERE id=?", (pid,))
-    try:
-        os.remove(video_path(p))
-    except OSError:
-        pass
+    remove_post(p)
     flash("Usunięto z planera.", "ok")
     return redirect(url_for("index"))
 
@@ -1384,6 +1391,18 @@ def api_create():
                    request.form.get("description", "").strip()[:5000], publish_at, want)
     p = db.q("SELECT * FROM posts WHERE id=? AND user_id=?", (pid, g.uid), one=True)
     return jsonify(ok=True, post=post_json(p, db.q("SELECT * FROM targets WHERE post_id=?", (pid,)))), 201
+
+
+@app.route("/api/posts/<int:pid>", methods=["DELETE"])
+def api_delete(pid):
+    """Usuwa post z planera (np. duplikat). Nie da się usunąć posta, który właśnie się wysyła."""
+    p = db.q("SELECT * FROM posts WHERE id=? AND user_id=?", (pid, g.uid), one=True)
+    if not p:
+        return jsonify(error="Nie ma takiego posta."), 404
+    if db.q("SELECT 1 FROM targets WHERE post_id=? AND status='running'", (pid,)):
+        return jsonify(error="Ten film właśnie się wysyła - spróbuj za chwilę."), 409
+    remove_post(p)
+    return jsonify(ok=True)
 
 
 @app.route("/api/posts/<int:pid>/video", methods=["POST"])
