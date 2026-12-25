@@ -659,5 +659,113 @@ def pringles():
          under=(250, 215, 70))
 
 
+# ---------------- seria 5: najmocniejsze haczyki ----------------
+POTATO = (196, 150, 90)
+PINK = (250, 150, 190)
+
+
+def panziemniak():
+    film('PAN ZIEMNIAK', (200, 60, 40), [('Kiedyś trzeba było mieć…', 54, None)],
+         [('I', 'potato', 360, 560, 1.7, 'trzeba'), ('T', 'PRAWDZIWEGO ZIEMNIAKA?!', 'ziemniaka', 860, 64, RED)],
+         'zabawka z warzywa',
+         [('Rok', [('Y', '1952', 'Rok'), ('M', 190, 580, 'George', 'George Lerner'), ('I', 'potato', 480, 600, 0.9, 'oczy'),
+                   ('T', 'oczy, nos i usta', 'usta', 860, 60, INK, True)]),
+          (('Ziemniak', 2), [('I', 'potato', 360, 540, 1.6, ('Ziemniak', 2)), ('T', 'z kuchni!', 'kuchni', 840, 90, RED, True)]),
+          (('pierwszą', 0), [('I', 'tv', 360, 520, 1.5, 'pierwszą'), ('T', '1. reklama zabawki w TV', 'telewizji', 840, 50, INK, True)]),
+          ('gniją', [('I', 'potato', 360, 520, 1.3, 'gniją', (130, 120, 60)), ('X', 200, 400, 520, 640, 'narzekają'),
+                     ('T', 'ziemniaki gniją', 'gniją', 820, 70, RED)]),
+          (('Tysiąc', 1), [('Y', '1964', ('Tysiąc', 1)), ('I', 'potato', 360, 540, 1.4, 'plastikowe', (230, 170, 80)),
+                      ('T', 'plastikowe ciało', 'plastikowe', 840, 70, GREEN, True)]),
+          (('Dziś', 0), [('D', 'Dziś'), ('I', 'potato', 360, 520, 1.4, 'Dziś'), ('I', 'star', 560, 360, 0.8, 'filmach'),
+                         ('T', 'gwiazda filmów', 'filmach', 840, 70, INK, True)])])
+
+
+def supersoaker():
+    film('SUPER SOAKER', (40, 120, 220), [('Wymyślił mnie…', 70, None)],
+         [('I', 'squirt', 340, 560, 1.4, 'mnie'), ('I', 'rocket', 590, 760, 0.6, 'inżynier'), ('T', 'INŻYNIER NASA?!', 'inżynier', 940, 84, RED)],
+         'pistolet na wodę',
+         [('Rok', [('Y', '1982', 'Rok'), ('M', 190, 580, 'Lonnie', 'Lonnie Johnson'), ('I', 'box', 480, 600, 1.0, 'lodówki', WHITE),
+                   ('T', 'nowa lodówka', 'lodówki', 860, 64, INK, True)]),
+          ('Podłącza', [('I', 'squirt', 300, 560, 1.2, 'dyszę'), ('T', 'woda przez całą łazienkę!', 'łazienkę', 860, 50, BLUE, True)]),
+          ('Robi', [('I', 'squirt', 360, 540, 1.6, 'pistolet'), ('T', 'pistolet na wodę', 'wodę', 840, 70, INK, True)]),
+          ('Firmy', [('M', 360, 560, 'Firmy', None, 1.3), ('X', 220, 420, 500, 700, 'odrzucają'), ('T', 'odrzucony przez lata', 'lata', 860, 56, RED)]),
+          (('Tysiąc', 1), [('Y', '1990', ('Tysiąc', 1)), ('I', 'house', 360, 540, 1.0, 'sklepów'), ('T', 'w sklepach!', 'sklepów', 820, 80, GREEN, True)]),
+          (('Dziś', 0), [('D', 'Dziś'), ('I', 'money', 360, 540, 1.3, 'Dziś'), ('T', 'ponad 1 MLD $', 'miliard', 840, 84, GREEN, True)])])
+
+
+def popsicle():
+    film('LÓD NA PATYKU', (240, 80, 90), [('Wymyślił mnie…', 70, None)],
+         [('I', 'popsicle', 360, 520, 1.6, 'mnie'), ('T', '11-LATEK?!', 'jedenastolatek', 900, 120, RED)],
+         'przypadek z kubkiem',
+         [('Rok', [('Y', '1905', 'Rok'), ('M', 190, 600, 'Frank', 'Frank, 11 lat', 1.0), ('I', 'cup', 480, 600, 1.0, 'kubku'),
+                   ('T', 'napój + patyczek', 'patyczkiem', 860, 64, INK, True)]),
+          ('Zapomina', [('I', 'cup', 360, 520, 1.1, 'Zapomina'), ('I', 'star', 200, 330, 0.5, 'noc'), ('I', 'star', 520, 300, 0.4, 'noc'),
+                        ('T', 'cała noc na mrozie', 'noc', 840, 60, BLUE, True)]),
+          ('Rano', [('I', 'popsicle', 360, 520, 1.5, 'zamarznięty', (250, 120, 60)), ('T', 'ZAMARZŁ!', 'zamarznięty', 860, 100, BLUE, True)]),
+          ('Po', [('M', 200, 580, 'dzieci', 'tata Frank'), ('I', 'popsicle', 460, 560, 0.8, 'dzieci', GREEN), ('I', 'popsicle', 560, 560, 0.8, 'dzieci', PURP)]),
+          (('Tysiąc', 1), [('Y', '1924', ('Tysiąc', 1)), ('I', 'doc', 360, 540, 1.0, 'patent'), ('T', 'patent', 'patent', 820, 90, GREEN, True)]),
+          (('Dzieci', 1), [('I', 'popsicle', 360, 520, 1.4, ('Dzieci', 1)), ('T', 'POPSICLE', 'Popsicle', 840, 100, RED, True)])])
+
+
+def frisbee():
+    film('FRISBEE', (250, 120, 30), [('Byłem…', 90, None)],
+         [('I', 'disc', 360, 540, 1.8, 'Byłem', (200, 205, 215)), ('T', 'BLACHĄ PO CIEŚCIE?!', 'cieście', 860, 72, RED)],
+         'talerz, który lata',
+         [('Miasto', [('I', 'house', 220, 560, 0.9, 'Piekarnia'), ('I', 'disc', 500, 580, 0.9, 'blachach', (200, 205, 215)),
+                      ('T', 'piekarnia Frisbie', 'Frisbie', 860, 64, INK, True)]),
+          ('Studenci', [('M', 160, 600, 'Studenci'), ('I', 'disc', 360, 420, 0.6, 'rzucają', (200, 205, 215)), ('M', 560, 600, 'rzucają'),
+                        ('T', '„FRISBIE!”', ('Frisbie', 1), 860, 96, RED, True)]),
+          ('Tysiąc', [('Y', '1948', 'Tysiąc'), ('M', 200, 580, 'Walter', 'W. Morrison'), ('I', 'disc', 480, 560, 1.0, 'plastikowy', ORANGE),
+                      ('T', 'plastikowy talerz', 'talerz', 860, 64, INK, True)]),
+          ('Firma', [('I', 'disc', 360, 540, 1.3, 'Firma', RED), ('T', 'nazwa: FRISBEE', ('Frisbee', 1), 840, 70, GREEN, True)]),
+          (('Dziś', 0), [('D', 'Dziś'), ('M', 160, 620, 'Dziś'), ('I', 'disc', 360, 420, 0.7, 'latam', ORANGE), ('M', 560, 620, 'parku'),
+                         ('T', 'w każdym parku', 'parku', 860, 64, GREEN)])])
+
+
+def teddy():
+    film('MIŚ TEDDY', BROWN, [('Mam imię…', 84, None)],
+         [('I', 'bear', 360, 560, 2.2, 'imię', BROWN), ('T', 'PO PREZYDENCIE?!', 'prezydencie', 880, 80, RED)],
+         'najsłynniejsza przytulanka',
+         [('Rok', [('Y', '1902', 'Rok'), ('M', 200, 580, 'Prezydent', 'T. Roosevelt'), ('I', 'flag', 500, 500, 0.7, 'polowaniu',
+                   [RED, WHITE, RED, WHITE, RED])]),
+          ('Odmawia', [('I', 'bear', 360, 560, 1.6, 'niedźwiedzia', BROWN), ('T', 'NIE strzela', 'Odmawia', 860, 80, GREEN, True)]),
+          ('Gazety', [('I', 'doc', 360, 540, 1.2, 'Gazety'), ('T', 'rysunek w gazetach', 'rysunek', 840, 58, INK, True)]),
+          ('Sklepikarz', [('M', 190, 580, 'Sklepikarz', 'M. Michtom'), ('I', 'bear', 490, 580, 1.2, 'misia', BROWN),
+                          ('T', '„Teddy”', ('Teddy', 1), 860, 100, RED, True)]),
+          ('Tak', [('M', 360, 560, 'prezydenta', 'Teddy = Theodore'), ('T', 'przezwisko prezydenta', 'prezydenta', 860, 50, INK, True)]),
+          (('Dziś', 0), [('D', 'Dziś'), ('I', 'bed', 360, 560, 1.2, 'Dziś'), ('I', 'bear', 360, 470, 0.7, 'łóżek', BROWN),
+                         ('T', 'w milionach łóżek', 'łóżek', 840, 60, GREEN)])])
+
+
+def wd40():
+    film('WD-40', (40, 80, 170), [('Chroniłem przed rdzą…', 58, None)],
+         [('I', 'can', 250, 580, 1.4, 'Chroniłem', BLUE), ('I', 'rocket', 500, 560, 1.2, 'rakiety'), ('T', 'RAKIETY?!', 'rakiety', 900, 110, RED)],
+         'płyn z 40. próby',
+         [('Rok', [('Y', '1953', 'Rok'), ('I', 'factory', 360, 560, 1.0, 'firma'), ('T', 'płyn, który wypiera wodę', 'wodę', 860, 50, INK, True)]),
+          ('Trzydzieści', [('T', '39 prób', 'Trzydzieści', 560, 110, RED), ('X', 180, 460, 540, 660, 'udaje')]),
+          ('Czterdziesta', [('T', 'próba nr 40', 'Czterdziesta', 520, 96, GREEN, True), ('I', 'can', 360, 760, 1.0, 'nazwa', BLUE),
+                            ('T', 'Water Displacement 40', 'nazwa', 1000, 44, INK)]),
+          ('Chronię', [('I', 'rocket', 360, 560, 1.5, 'Chronię'), ('T', 'rakiety Atlas', 'Atlas', 860, 72, INK, True)]),
+          ('Pracownicy', [('M', 220, 580, 'Pracownicy'), ('I', 'can', 330, 600, 0.6, 'wynoszą', BLUE), ('I', 'house', 520, 580, 0.8, 'domu'),
+                          ('T', 'wynoszą mnie do domu', 'domu', 860, 54, RED, True)]),
+          (('Tysiąc', 1), [('Y', '1958', ('Tysiąc', 1)), ('I', 'can', 260, 560, 0.9, 'sklepów', BLUE), ('I', 'can', 460, 560, 0.9, 'sklepów', BLUE),
+                      ('T', 'w sklepach', 'sklepów', 820, 76, GREEN, True)]),
+          (('Dziś', 0), [('D', 'Dziś'), ('I', 'garage', 360, 540, 1.3, 'Dziś'), ('T', 'w każdym garażu', 'garażu', 840, 64, GREEN)])])
+
+
+def guma():
+    film('GUMA BALONOWA', PINK, [('Wymyślił mnie…', 70, None)],
+         [('I', 'gum', 360, 520, 1.6, 'mnie'), ('T', 'KSIĘGOWY?!', 'księgowy', 880, 110, RED)],
+         'różowy balon',
+         [('Rok', [('Y', '1928', 'Rok'), ('M', 190, 580, 'Walter', 'Walter Diemer'), ('I', 'chart', 480, 580, 0.8, 'księgowym'),
+                   ('T', 'księgowy w fabryce', 'fabryce', 860, 58, INK, True)]),
+          ('Po', [('I', 'pot', 360, 560, 1.2, 'miesza'), ('T', 'eksperymenty po pracy', 'gumy', 860, 52, INK, True)]),
+          ('Wychodzi', [('M', 250, 600, 'Wychodzi'), ('I', 'gum', 440, 480, 0.9, 'balony'), ('T', 'BALONY!', 'balony', 860, 100, RED, True)]),
+          ('Jedyny', [('I', 'jar', 360, 540, 1.2, 'barwnik', PINK), ('T', 'tylko różowy barwnik', 'różowy', 840, 56, (230, 80, 140), True)]),
+          ('Dlatego', [('I', 'gum', 360, 540, 1.5, 'Dlatego'), ('T', 'różowa do dziś', 'różowa', 840, 76, (230, 80, 140))]),
+          ('Pierwsza', [('I', 'house', 360, 540, 1.0, 'partia'), ('T', 'wyprzedana w 1 popołudnie', 'popołudnie', 840, 50, GREEN, True)])],
+         under=PINK)
+
+
 if __name__ == '__main__':
     globals()[os.environ['FILM']]()

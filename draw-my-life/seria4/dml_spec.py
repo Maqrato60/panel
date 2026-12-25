@@ -823,3 +823,45 @@ def film(name, col, hook_lines, hook_items, sub, scenes, under=INK):
         WIN[:] = [st, starts[i + 1][0] if i + 1 < len(starts) else TOTAL + 0.9]
         lst.append((st, scene(items), True))
     run(name, lst)
+
+
+# --- ikony do serii 5 ---
+@icon
+def i_potato(dr, x, y, s, t, c):
+    pts = [(x + 110 * s * math.cos(a) * (1 + 0.08 * math.sin(3 * a)), y + 80 * s * math.sin(a) * (1 + 0.1 * math.cos(2 * a)))
+           for a in [i * math.pi / 15 for i in range(30)]]
+    shape(dr, pts, t, c or (196, 150, 90), 0.4, 5)
+    for dx, dy in ((-45, -20), (30, 25), (60, -30)):
+        dr.fill(circle(x + dx * s, y + dy * s, 6 * s, n=8), t + 0.45, (120, 80, 40), 0.1)
+
+
+@icon
+def i_squirt(dr, x, y, s, t, c):
+    col = c or (250, 190, 30)
+    shape(dr, [(x - 120 * s, y - 30 * s), (x + 80 * s, y - 30 * s), (x + 80 * s, y + 10 * s), (x - 120 * s, y + 10 * s)], t, col, 0.3)
+    shape(dr, [(x - 100 * s, y + 10 * s), (x - 60 * s, y + 10 * s), (x - 75 * s, y + 100 * s), (x - 115 * s, y + 100 * s)], t + 0.3, col, 0.15)
+    shape(dr, circle(x - 10 * s, y - 75 * s, 45 * s, n=20), t + 0.45, (90, 170, 240), 0.2, 4)
+    dr.line([(x + 85 * s + i * 14 * s, y - 10 * s + (i * 1.6) ** 2 * s) for i in range(12)], t + 0.7, 0.3, 8, (60, 150, 230))
+
+
+@icon
+def i_popsicle(dr, x, y, s, t, c):
+    dr.line([(x, y + 60 * s), (x, y + 170 * s)], t, 0.2, 14, (215, 175, 115))
+    shape(dr, [(x - 60 * s, y + 70 * s)] + circle(x, y - 60 * s, 60 * s, 180, 360, 14) + [(x + 60 * s, y + 70 * s)], t + 0.2,
+          c or (240, 80, 90), 0.35, 5)
+
+
+@icon
+def i_rocket(dr, x, y, s, t, c):
+    shape(dr, [(x, y - 160 * s), (x + 45 * s, y - 80 * s), (x + 45 * s, y + 90 * s), (x - 45 * s, y + 90 * s), (x - 45 * s, y - 80 * s)], t,
+          c or (235, 235, 240), 0.4)
+    for sg in (-1, 1):
+        shape(dr, [(x + sg * 45 * s, y + 30 * s), (x + sg * 85 * s, y + 110 * s), (x + sg * 45 * s, y + 90 * s)], t + 0.4, RED, 0.12)
+    shape(dr, circle(x, y - 40 * s, 20 * s, n=14), t + 0.55, (120, 190, 240), 0.1, 4)
+    shape(dr, [(x - 25 * s, y + 95 * s), (x + 25 * s, y + 95 * s), (x, y + 160 * s)], t + 0.65, ORANGE, 0.12, 4)
+
+
+@icon
+def i_gum(dr, x, y, s, t, c):
+    shape(dr, circle(x, y, 100 * s, n=34), t, c or (250, 150, 190), 0.45, 5)
+    dr.line(circle(x - 30 * s, y - 35 * s, 30 * s, 200, 290, 8), t + 0.5, 0.15, 5, WHITE)
