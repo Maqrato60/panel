@@ -182,6 +182,29 @@ export type ActiveEvent = {
 	endsAt: number,
 }
 
+-- Osiągnięcie: cel liczony z postępów firmy, z jednorazową nagrodą.
+export type AchievementKind =
+	"units"
+	| "contracts"
+	| "factories"
+	| "tenders"
+	| "research"
+	| "designs"
+	| "revenue"
+	| "reputation"
+	| "loansRepaid"
+	| "events"
+
+export type Achievement = {
+	id: string,
+	name: string,
+	description: string,
+	kind: AchievementKind,
+	target: number,
+	rewardMoney: number,
+	rewardReputation: number,
+}
+
 -- Oferta kredytowa banku (katalog).
 export type LoanProduct = {
 	id: string,
@@ -244,6 +267,8 @@ export type Profile = {
 	event: ActiveEvent?,
 	lastEventId: string?,
 	nextEventAt: number,
+	-- v5: osiągnięcia (id -> os.time() zdobycia)
+	achievements: { [string]: number },
 }
 
 -- Wynik każdej akcji zwracany klientowi.

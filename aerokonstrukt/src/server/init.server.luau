@@ -12,6 +12,7 @@ local ORDER = {
 	"Company",
 	"Bank",
 	"Market",
+	"Trophies",
 	"ContractBoard",
 	"Lab",
 	"Competition",
