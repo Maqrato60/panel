@@ -1,6 +1,6 @@
 --!strict
 -- Interfejs gry budowany w kodzie: górny pasek, zakładki (Produkcja, Kontrakty,
--- Przetargi, Badania, Fabryki, Bank, Magazyn), ekran wyboru siedziby i powiadomienia.
+-- Przetargi, Badania, Fabryki, Bank, Osiągnięcia, Magazyn), ekran wyboru siedziby i powiadomienia.
 -- Wyświetla wyłącznie stan od serwera; przyciski tylko wysyłają prośby.
 
 local Players = game:GetService("Players")
@@ -9,6 +9,7 @@ local TweenService = game:GetService("TweenService")
 
 local Catalog = require(ReplicatedStorage.Shared.Catalog)
 local Config = require(ReplicatedStorage.Shared.Config)
+local Achievements = require(ReplicatedStorage.Shared.Logic.Achievements)
 local Economy = require(ReplicatedStorage.Shared.Logic.Economy)
 local Events = require(ReplicatedStorage.Shared.Logic.Events)
 local Finance = require(ReplicatedStorage.Shared.Logic.Finance)
@@ -24,7 +25,15 @@ local ClientState = require(script.Parent.ClientState)
 type Snapshot = Types.Snapshot
 type Profile = Types.Profile
 type Spec = Types.Spec
-type Tab = "fabryki" | "produkcja" | "kontrakty" | "przetargi" | "badania" | "bank" | "magazyn"
+type Tab =
+	"fabryki"
+	| "produkcja"
+	| "kontrakty"
+	| "przetargi"
+	| "badania"
+	| "bank"
+	| "trofea"
+	| "magazyn"
 type Timer = { label: TextLabel, bar: Frame?, finishAt: number, total: number, prefix: string }
 
 local GameUI = {}
@@ -977,6 +986,67 @@ local function renderBank(profile: Profile)
 	end
 end
 
+local function renderTrophies(profile: Profile)
+	local total = #Catalog.AchievementList
+	heading(`Osiągnięcia: {Achievements.unlockedCount(profile)}/{total}`, 1)
+	label(
+		content,
+		"Cele zdobywasz same, grając. Za każdy dostajesz jednorazową nagrodę.",
+		13,
+		COLORS.muted
+	).LayoutOrder =
+		2
+	-- Najpierw niezdobyte (od najbliższych celu), potem zdobyte.
+	type Item = { achievement: Types.Achievement, ratio: number, done: boolean }
+	local items: { Item } = {}
+	for _, achievement in Catalog.AchievementList do
+		local done = Achievements.isUnlocked(profile, achievement)
+		local ratio =
+			math.clamp(Achievements.progress(profile, achievement) / achievement.target, 0, 1)
+		table.insert(items, { achievement = achievement, ratio = ratio, done = done })
+	end
+	table.sort(items, function(a, b)
+		if a.done ~= b.done then
+			return not a.done
+		end
+		if a.ratio ~= b.ratio then
+			return a.ratio > b.ratio
+		end
+		return a.achievement.name < b.achievement.name
+	end)
+	local order = 3
+	for _, item in items do
+		local achievement = item.achievement
+		local c = card(content, order)
+		order += 1
+		local reward = Format.money(achievement.rewardMoney)
+			.. (
+				if achievement.rewardReputation > 0
+					then `  ·  ★ {achievement.rewardReputation}`
+					else ""
+			)
+		if item.done then
+			label(c, `🏆 <b>{achievement.name}</b>`, 15, COLORS.good)
+			label(c, `{achievement.description}  ·  nagroda odebrana: {reward}`, 13, COLORS.muted)
+		else
+			label(c, `<b>{achievement.name}</b>`, 15)
+			local current =
+				math.min(Achievements.progress(profile, achievement), achievement.target)
+			local shown = if achievement.kind == "revenue"
+				then `{Format.money(current)} / {Format.money(achievement.target)}`
+				else `{current} / {achievement.target}`
+			label(
+				c,
+				`{achievement.description}  ·  {shown}  ·  nagroda: {reward}`,
+				13,
+				COLORS.muted
+			)
+			local bar = progressBar(c)
+			bar.Size = UDim2.new(item.ratio, 0, 1, 0)
+		end
+	end
+end
+
 local function renderWarehouse(profile: Profile)
 	local used = Production.warehouseUsed(profile)
 	local capacity = Production.warehouseCapacity(profile)
@@ -1149,6 +1219,8 @@ function GameUI.render()
 		renderResearch(profile)
 	elseif currentTab == "bank" then
 		renderBank(profile)
+	elseif currentTab == "trofea" then
+		renderTrophies(profile)
 	else
 		renderWarehouse(profile)
 	end
@@ -1241,6 +1313,7 @@ local function buildShell()
 		{ id = "badania", text = "Badania" },
 		{ id = "fabryki", text = "Fabryki" },
 		{ id = "bank", text = "Bank" },
+		{ id = "trofea", text = "Osiągnięcia" },
 		{ id = "magazyn", text = "Magazyn" },
 	}
 	for index, def in tabDefs do
