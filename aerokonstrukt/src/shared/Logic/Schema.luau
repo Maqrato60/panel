@@ -9,7 +9,7 @@ type Profile = Types.Profile
 
 local Schema = {}
 
-Schema.CURRENT_VERSION = 4
+Schema.CURRENT_VERSION = 5
 
 function Schema.newProfile(now: number): Profile
 	return {
@@ -45,6 +45,7 @@ function Schema.newProfile(now: number): Profile
 		loans = {},
 		event = nil,
 		nextEventAt = 0,
+		achievements = {},
 	}
 end
 
@@ -72,6 +73,12 @@ local MIGRATIONS: { [number]: (any) -> any } = {
 	[3] = function(data)
 		data.nextEventAt = data.nextEventAt or 0
 		data.stats.eventsSeen = data.stats.eventsSeen or 0
+		return data
+	end,
+	-- v4 -> v5: osiągnięcia. Zdobywa się je przy pierwszym sprawdzeniu, więc
+	-- starzy gracze od razu dostaną to, na co już zapracowali.
+	[4] = function(data)
+		data.achievements = data.achievements or {}
 		return data
 	end,
 }

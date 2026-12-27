@@ -1,6 +1,7 @@
 --!strict
 -- Testy czystej logiki, uruchamiane poza Robloxem: `luau tests/run.luau`
 
+local Achievements = require("../src/shared/Logic/Achievements")
 local Catalog = require("../src/shared/Catalog")
 local Config = require("../src/shared/Config")
 local Contracts = require("../src/shared/Logic/Contracts")
@@ -599,6 +600,65 @@ test("wydarzenia: wpływ na ceny, materiały i tempo", function()
 	eq(offer.unitPrice, math.floor(price * 1.25))
 	eq(offer.advance, math.floor(offer.unitPrice * offer.quantity * Config.ADVANCE_SHARE))
 	eq(offer.penalty, math.floor(offer.unitPrice * offer.quantity * Config.PENALTY_SHARE))
+end)
+
+test("schemat: migracja v4 -> v5 (osiągnięcia)", function()
+	local old: any = Schema.newProfile(0)
+	old.version = 4
+	old.achievements = nil
+	local migrated = Schema.migrate(old)
+	eq(migrated.version, Schema.CURRENT_VERSION)
+	assert(migrated.achievements and next(migrated.achievements) == nil, "puste osiągnięcia")
+end)
+
+test("osiągnięcia: katalog", function()
+	local seen = {}
+	for _, achievement in Catalog.AchievementList do
+		assert(Validate.id(achievement.id), `id {achievement.id}`)
+		assert(not seen[achievement.id], `powtórzone id {achievement.id}`)
+		seen[achievement.id] = true
+		assert(
+			achievement.target > 0 and achievement.rewardMoney >= 0,
+			`parametry {achievement.id}`
+		)
+	end
+	-- Cele „wszystko” muszą być osiągalne przy obecnym katalogu.
+	eq(Catalog.Achievements.innowator.target, #Catalog.TechList, "wszystkie badania")
+	eq(Catalog.Achievements.imperium.target, #Catalog.LocationList, "wszystkie lokalizacje")
+end)
+
+test("osiągnięcia: zdobycie, nagroda i brak powtórek", function()
+	local profile = Schema.newProfile(0)
+	eq(#Achievements.check(profile, 10), 0, "nowa firma nic nie ma")
+	profile.stats.unitsBuilt = 1
+	local money = profile.money
+	local unlocked = Achievements.check(profile, 20)
+	eq(#unlocked, 1)
+	eq(unlocked[1].id, "pierwszy_lot")
+	eq(profile.achievements.pierwszy_lot, 20)
+	eq(profile.money, money + Catalog.Achievements.pierwszy_lot.rewardMoney)
+	eq(profile.reputation, Catalog.Achievements.pierwszy_lot.rewardReputation)
+	eq(#Achievements.check(profile, 30), 0, "nagroda tylko raz")
+	eq(Achievements.unlockedCount(profile), 1)
+
+	-- Kilka celów naraz (np. stary gracz po migracji).
+	profile.stats.unitsBuilt = 150
+	profile.stats.contractsCompleted = 5
+	profile.factories.kowno = { lines = { Production.newLine() }, builtAt = 0 }
+	profile.factories.rzeszow = { lines = { Production.newLine() }, builtAt = 0 }
+	profile.factories.gdansk = { lines = { Production.newLine() }, builtAt = 0 }
+	unlocked = Achievements.check(profile, 40)
+	local ids = {}
+	for _, achievement in unlocked do
+		ids[achievement.id] = true
+	end
+	assert(ids.seria and ids.slowny and ids.ekspansja, "seria, słowny, ekspansja")
+	assert(not ids.gigafabryka, "1000 maszyn jeszcze nie")
+
+	profile.reputation = Config.REPUTATION_MAX - 1
+	profile.stats.revenue = 1_000_000
+	Achievements.check(profile, 50)
+	assert(profile.reputation <= Config.REPUTATION_MAX, "reputacja nie przekracza maksimum")
 end)
 
 test("format", function()

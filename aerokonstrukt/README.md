@@ -35,6 +35,14 @@ odblokowuje coraz większe maszyny.
 - **Fabryka 3D** — każdy gracz dostaje działkę z halami (po jednej na fabrykę),
   liniami z aktualnie budowaną maszyną, lampkami stanu i płytą z gotowymi maszynami.
 
+## Aktualizacja 27.12.2026 — Osiągnięcia
+
+- Nowa zakładka **Osiągnięcia**: 18 celów, od pierwszej maszyny po fabrykę
+  w każdej lokalizacji, 1000 reputacji i 20 mln zł przychodu.
+- Za każde osiągnięcie jednorazowa nagroda w gotówce (bez podatku) i często
+  reputacji. Paski postępu pokazują, ile brakuje; najbliższe cele są na górze.
+- Starzy gracze od razu dostaną osiągnięcia, na które już zapracowali.
+
 ## Aktualizacja 20.12.2026 — Wydarzenia rynkowe
 
 - Co 5–10 minut gry na rynku dzieje się coś nowego: **boom na drony**, akcja
@@ -68,7 +76,7 @@ src/shared/            → ReplicatedStorage.Shared
   Logic/               czysta logika (testowana poza Robloxem)
     Production, Economy, Contracts, Schema, Validate,
     Products (modele + projekty), Research, Tenders, Finance (kredyty),
-    Events (wydarzenia rynkowe)
+    Events (wydarzenia rynkowe), Achievements (osiągnięcia)
 src/server/            → ServerScriptService.Server
   init.server.luau     start w dwóch fazach (init → start), jawna kolejność
   Systems/
@@ -79,6 +87,7 @@ src/server/            → ServerScriptService.Server
     ContractBoard      oferty, podpisywanie, dostawy, terminy
     Bank               kredyty: zaciąganie i wcześniejsza spłata
     Market             wydarzenia rynkowe (losowanie, start, koniec)
+    Trophies           sprawdzanie osiągnięć i wypłata nagród
     Lab                badania i biuro konstrukcyjne (projekty)
     Competition        rywale AI, przetargi, przejmowanie ofert
     World              działki i hale 3D budowane z części
