@@ -1120,6 +1120,7 @@ local function renderWarehouse(profile: Profile)
 		`Kredyty spłacone: {profile.stats.loansRepaid}  ·  spóźnione raty: {profile.stats.latePayments}  ·  wydarzenia rynkowe: {profile.stats.eventsSeen}`,
 		14
 	)
+	label(c, `Osiągnięcia: {Achievements.unlockedCount(profile)}/{#Catalog.AchievementList}`, 14)
 end
 
 local function renderOnboarding(profile: Profile)
@@ -1203,6 +1204,11 @@ function GameUI.render()
 
 	for tab, btn in tabButtons do
 		btn.BackgroundColor3 = if tab == currentTab then COLORS.accent else COLORS.button
+	end
+	local trophiesButton = tabButtons["trofea" :: Tab]
+	if trophiesButton then
+		trophiesButton.Text =
+			`Osiągnięcia {Achievements.unlockedCount(profile)}/{#Catalog.AchievementList}`
 	end
 
 	clearContent()
