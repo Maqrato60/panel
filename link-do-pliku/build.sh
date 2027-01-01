@@ -1,7 +1,8 @@
 #!/bin/sh
-# Wymaga: apt-get install gcc-mingw-w64-x86-64
+# Buduje LinkDoPliku.exe (Windows, 64 bity).
+# Wymaga: Go oraz apt-get install gcc-mingw-w64-x86-64 (windres do ikony i manifestu).
 set -e
 cd "$(dirname "$0")"
-x86_64-w64-mingw32-windres app.rc -O coff -o app.res
-x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Wno-unused-parameter -municode -mwindows -static -s main.c app.res -o LinkDoPliku.exe -lwininet -lshell32 -lgdi32
-rm app.res
+x86_64-w64-mingw32-windres app.rc -O coff -o rsrc_windows_amd64.syso
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o LinkDoPliku.exe .
+rm rsrc_windows_amd64.syso
